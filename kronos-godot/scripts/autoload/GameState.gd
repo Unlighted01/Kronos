@@ -141,12 +141,13 @@ const ITEM_DEFINITIONS: Dictionary = {
 		"icon": "🌿",
 		"category": "cosmetic",
 		"slot": "head",
+		"sprite_path": "res://assets/sprites/items/cosmetics/laurel_wreath.png",
 		"price": 0,
 		"unlock_level": 1,
 		"description": "Golden laurel wreath awarded to true Kindred Spirits.",
 		"joy_boost": 50.0
 	},
-# Wearable Cosmetics
+	# Wearable Cosmetics
 	# Head
 	"cosmetic_crown": {
 		"id": "cosmetic_crown",
@@ -154,6 +155,7 @@ const ITEM_DEFINITIONS: Dictionary = {
 		"icon": "👑",
 		"category": "cosmetic",
 		"slot": "head",
+		"sprite_path": "res://assets/sprites/items/cosmetics/crown.png",
 		"price": 600,
 		"description": "A glittering royal crown with jewels."
 	},
@@ -163,6 +165,7 @@ const ITEM_DEFINITIONS: Dictionary = {
 		"icon": "🧙",
 		"category": "cosmetic",
 		"slot": "head",
+		"sprite_path": "res://assets/sprites/items/cosmetics/wizard.png",
 		"price": 900,
 		"description": "Pointed starry sorcerer hat of deep focus."
 	},
@@ -172,6 +175,7 @@ const ITEM_DEFINITIONS: Dictionary = {
 		"icon": "🧶",
 		"category": "cosmetic",
 		"slot": "head",
+		"sprite_path": "res://assets/sprites/items/cosmetics/beanie.png",
 		"price": 280,
 		"description": "Cozy knitted winter beanie for chilly focus sessions."
 	},
@@ -181,6 +185,7 @@ const ITEM_DEFINITIONS: Dictionary = {
 		"icon": "👨‍🍳",
 		"category": "cosmetic",
 		"slot": "head",
+		"sprite_path": "res://assets/sprites/items/cosmetics/chef.png",
 		"price": 320,
 		"description": "Crisp white baker hat for kitchen connoisseurs."
 	},
@@ -190,6 +195,7 @@ const ITEM_DEFINITIONS: Dictionary = {
 		"icon": "🧢",
 		"category": "cosmetic",
 		"slot": "head",
+		"sprite_path": "res://assets/sprites/items/cosmetics/cap.png",
 		"price": 240,
 		"description": "Retro backwards cap with vintage sporty flair."
 	},
@@ -200,6 +206,7 @@ const ITEM_DEFINITIONS: Dictionary = {
 		"icon": "🕶️",
 		"category": "cosmetic",
 		"slot": "face",
+		"sprite_path": "res://assets/sprites/items/cosmetics/shades.png",
 		"price": 350,
 		"description": "Dark pixel shades for max swagger."
 	},
@@ -209,6 +216,7 @@ const ITEM_DEFINITIONS: Dictionary = {
 		"icon": "👓",
 		"category": "cosmetic",
 		"slot": "face",
+		"sprite_path": "res://assets/sprites/items/cosmetics/glasses.png",
 		"price": 220,
 		"description": "Cute circular wireframe spectacles for deep study."
 	},
@@ -218,6 +226,7 @@ const ITEM_DEFINITIONS: Dictionary = {
 		"icon": "🧐",
 		"category": "cosmetic",
 		"slot": "face",
+		"sprite_path": "res://assets/sprites/items/cosmetics/monocle.png",
 		"price": 400,
 		"description": "Distinguished single lens with golden chain."
 	},
@@ -228,6 +237,7 @@ const ITEM_DEFINITIONS: Dictionary = {
 		"icon": "🎀",
 		"category": "cosmetic",
 		"slot": "neck",
+		"sprite_path": "res://assets/sprites/items/cosmetics/bow.png",
 		"price": 200,
 		"description": "A charming red bow to wear proudly."
 	},
@@ -237,6 +247,7 @@ const ITEM_DEFINITIONS: Dictionary = {
 		"icon": "🧣",
 		"category": "cosmetic",
 		"slot": "neck",
+		"sprite_path": "res://assets/sprites/items/cosmetics/scarf.png",
 		"price": 300,
 		"description": "Warm flannel tartan scarf wrapped cozily."
 	},
@@ -246,6 +257,7 @@ const ITEM_DEFINITIONS: Dictionary = {
 		"icon": "🔔",
 		"category": "cosmetic",
 		"slot": "neck",
+		"sprite_path": "res://assets/sprites/items/cosmetics/bell.png",
 		"price": 250,
 		"description": "Silken red collar with jingling golden bell."
 	},
@@ -479,6 +491,7 @@ const ITEM_DEFINITIONS: Dictionary = {
 		"icon": "🧥",
 		"category": "cosmetic",
 		"slot": "body",
+		"sprite_path": "res://assets/sprites/items/cosmetics/jacket.png",
 		"price": 800,
 		"description": "Sporty retro jacket for the active companion."
 	},
@@ -488,6 +501,7 @@ const ITEM_DEFINITIONS: Dictionary = {
 		"icon": "🌌",
 		"category": "cosmetic",
 		"slot": "body",
+		"sprite_path": "res://assets/sprites/items/cosmetics/robe.png",
 		"price": 1100,
 		"description": "Starry robes. Pairs perfectly with the Wizard Hat."
 	},
@@ -497,6 +511,7 @@ const ITEM_DEFINITIONS: Dictionary = {
 		"icon": "🧶",
 		"category": "cosmetic",
 		"slot": "body",
+		"sprite_path": "res://assets/sprites/items/cosmetics/cardigan.png",
 		"price": 750,
 		"description": "Oversized knitted cardigan for late night study."
 	},
@@ -506,6 +521,7 @@ const ITEM_DEFINITIONS: Dictionary = {
 		"icon": "🎧",
 		"category": "cosmetic",
 		"slot": "head",
+		"sprite_path": "res://assets/sprites/items/cosmetics/headphones.png",
 		"price": 950,
 		"description": "Cancel out the noise and focus."
 	},
@@ -515,6 +531,7 @@ const ITEM_DEFINITIONS: Dictionary = {
 		"icon": "🎨",
 		"category": "cosmetic",
 		"slot": "head",
+		"sprite_path": "res://assets/sprites/items/cosmetics/beret.png",
 		"price": 400,
 		"description": "An artist's inspiration."
 	},
@@ -524,6 +541,7 @@ const ITEM_DEFINITIONS: Dictionary = {
 		"icon": "👼",
 		"category": "cosmetic",
 		"slot": "head",
+		"sprite_path": "res://assets/sprites/items/cosmetics/halo.png",
 		"price": 1500,
 		"description": "A floating ring of golden light."
 	},
@@ -533,6 +551,7 @@ const ITEM_DEFINITIONS: Dictionary = {
 		"icon": "🕶️",
 		"category": "cosmetic",
 		"slot": "face",
+		"sprite_path": "res://assets/sprites/items/cosmetics/visor.png",
 		"price": 850,
 		"description": "Holographic tactical readout visor."
 	},
@@ -542,6 +561,7 @@ const ITEM_DEFINITIONS: Dictionary = {
 		"icon": "😊",
 		"category": "cosmetic",
 		"slot": "face",
+		"sprite_path": "res://assets/sprites/items/cosmetics/blush.png",
 		"price": 300,
 		"description": "Permanent cute flushed cheeks."
 	},

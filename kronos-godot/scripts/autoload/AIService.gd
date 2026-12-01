@@ -149,13 +149,17 @@ func explain_concept(question: String, answer: String, callback: Callable = Call
 		return
 		
 	var prompt = """
-You are a warm, supportive study pet companion in Kronos.
-A student is struggling to recall this flashcard. Explain the underlying concept using an intuitive real-world analogy (Explain Like I'm 5 / ELI5) in 2 short, memorable sentences.
+You are an ancient scholarly companion living in the Tower of Urania in Kronos.
+A student is grappling with this concept. Explain the underlying mechanism using a vivid, memorable physical analogy in exactly 2 short, punchy sentences.
+
+CRITICAL ANTI-SLOP CONSTRAINTS:
+- BANNED: Never say 'Certainly!', 'Great question!', 'Delve', 'Landscape', 'Testament', or 'In today's world'.
+- NO conversational throat-clearing, greetings, or conclusions.
 
 Question: %s
 Answer: %s
 
-Return ONLY the 2-sentence analogy text with NO conversational filler or markdown.
+Return ONLY the 2-sentence analogy text with NO surrounding formatting.
 """ % [question, answer]
 
 	_retry_count = 0
@@ -191,32 +195,40 @@ func grade_oral_answer(question: String, expected_answer: String, user_explanati
 			callback.call(false, {}, "Another request is already in progress.")
 		return
 		
-	var tone_instruction = "You are a warm, encouraging Ghibli-style study pet companion."
-	if personality == "professor":
-		tone_instruction = "You are a sharp, intellectually rigorous Socratic professor companion."
+	var tone_instruction = "You are a loyal Greek temple companion in the Tower of Urania."
+	if personality == "professor" or pet_name.to_lower().contains("owl") or pet_name.to_lower().contains("barnaby"):
+		tone_instruction = "You are Barnaby the Scholar Owl: an intellectually rigorous Socratic academic. You demand precise conceptual clarity with dry, witty, classical elegance."
+	elif personality == "fox" or pet_name.to_lower().contains("kitsune") or pet_name.to_lower().contains("fox"):
+		tone_instruction = "You are Kitsune the Celestial Fox: perceptive, inquisitive, and challenging assumptions with clever leading hints."
+	elif personality == "zen" or pet_name.to_lower().contains("cappy") or pet_name.to_lower().contains("capybara"):
+		tone_instruction = "You are Cappy the Zen Capybara: calm, unhurried, offering serene Stoic wisdom in few words."
 	elif personality == "hype":
-		tone_instruction = "You are an enthusiastic, energetic anime hype pet companion!"
+		tone_instruction = "You are an enthusiastic guardian companion celebrating every breakthrough!"
 		
 	var prompt = """
-%s Your student is taking an oral study exam with you in the Study Library.
-Evaluate the student's natural-language answer to the flashcard question based on semantic and conceptual understanding, NOT rigid verbatim wording.
+%s Your student is taking an oral study examination with you in the Tower of Urania.
+Evaluate the student's natural-language answer based on semantic and conceptual understanding, NOT verbatim wording.
+
+ANTI-SLOP DIRECTIVES:
+- BANNED WORDS/PHRASES: 'Delve', 'Certainly!', 'Great job!', 'Testament', 'Keep in mind', 'It is important to remember'.
+- Feedback must be strictly 1-2 sentences maximum, speaking directly in your authored character voice.
 
 Question: %s
 Reference Answer: %s
 Student's Natural Explanation: %s
 
 Grading Criteria:
-- Score 5: Full conceptual mastery. The student captured the core mechanism/definition in their own words.
-- Score 3-4: Partial understanding. Mentioned some key ideas but missed an essential detail.
-- Score 1-2: Incorrect or major misunderstanding.
+- Score 5: Full conceptual mastery. Core mechanism captured in student's own words.
+- Score 3-4: Partial understanding. Identified key elements but missing a vital nuance.
+- Score 1-2: Incorrect or fundamental misconception.
 
 Return ONLY a valid JSON object:
 {
   "score": 5,
   "verdict": "mastered",
-  "feedback": "1-2 encouraging sentences from %s reacting to the answer in character.",
-  "follow_up_hint": "If partial or missed, a 1-sentence Socratic hint guiding them to the missing piece, otherwise empty string.",
-  "eli5_analogy": "If score < 4, a punchy 1-sentence real-world analogy to make the concept stick, otherwise empty string."
+  "feedback": "1-2 in-character sentences from %s reacting with authenticity.",
+  "follow_up_hint": "If partial or missed, a 1-sentence Socratic question pointing to the missing nuance, otherwise empty string.",
+  "eli5_analogy": "If score < 4, a punchy 1-sentence physical analogy, otherwise empty string."
 }
 """ % [tone_instruction, question, expected_answer, user_explanation, pet_name]
 
@@ -275,7 +287,6 @@ func _request_gemini(prompt: String) -> void:
 	var json_body = JSON.stringify(payload)
 	var err = _http_client.request(url, headers, HTTPClient.METHOD_POST, json_body)
 	if err != OK:
-		print("[AIService] Gemini request dispatch failed with code: ", err)
 		_handle_failure("Failed to dispatch Gemini HTTP request (Error Code: %d)" % err)
 
 func _request_openai(prompt: String) -> void:

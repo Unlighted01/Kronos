@@ -91,6 +91,7 @@ func _connect_ui_signals() -> void:
 		if visible:
 			_refresh_active_tab()
 	)
+	_bind_all_tactile_buttons()
 
 func _connect_event_bus() -> void:
 	EventBus.coins_changed.connect(_on_coins_changed)
@@ -146,10 +147,10 @@ func _on_tab_bar_gui_input(event: InputEvent) -> void:
 func _on_tab_changed(tab_idx: int) -> void:
 	if title_label:
 		match tab_idx:
-			0: title_label.text = "◈ SHOP"
-			1: title_label.text = "◈ TASKS"
-			2: title_label.text = "◈ DAILY QUESTS"
-			3: title_label.text = "◈ TROPHIES"
+			0: title_label.text = "◈ AGORA"
+			1: title_label.text = "◈ PARCHMENTS"
+			2: title_label.text = "◈ SACRED TRIALS"
+			3: title_label.text = "◈ LAURELS"
 			
 	var buttons: Array = [tab_shop_btn, tab_tasks_btn, tab_quests_btn, tab_trophies_btn]
 	for i in range(buttons.size()):
@@ -575,7 +576,7 @@ func _create_task_row(task: Dictionary) -> Control:
 	# Active Focus Marker Button
 	var active_btn: Button = Button.new()
 	active_btn.custom_minimum_size = Vector2(24, 20)
-	active_btn.text = "🎯" if is_active else "⭐"
+	active_btn.text = "✦" if is_active else "◇"
 	active_btn.add_theme_font_size_override("font_size", 8)
 	active_btn.tooltip_text = "Set as active focus task"
 	active_btn.modulate = Color(0.96, 0.62, 0.04) if is_active else Color(0.6, 0.6, 0.6, 0.6)
@@ -616,7 +617,7 @@ func _populate_quests_tab() -> void:
 	banner.custom_minimum_size = Vector2(0, 22)
 	banner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var b_lbl: Label = Label.new()
-	b_lbl.text = "📜 DAILY PET QUEST BOARD"
+	b_lbl.text = "SACRED DAILY TRIALS"
 	b_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b_lbl.add_theme_font_size_override("font_size", 8)
 	b_lbl.modulate = Color(0.96, 0.62, 0.04)
@@ -776,7 +777,7 @@ func _populate_trophies_tab() -> void:
 	var pct: int = int((float(unlocked_count) / float(maxi(1, total_count))) * 100.0)
 	
 	if trophy_progress_label:
-		trophy_progress_label.text = "🏆 Trophies: %d / %d (%d%%)" % [unlocked_count, total_count, pct]
+		trophy_progress_label.text = "Laurels Claimed: %d / %d (%d%%)" % [unlocked_count, total_count, pct]
 		
 	for ach in ach_list:
 		var card: PanelContainer = _create_trophy_card(ach)
@@ -841,7 +842,7 @@ func _create_trophy_card(ach: Dictionary) -> PanelContainer:
 	if is_unlocked:
 		var reward_lbl: Label = Label.new()
 		var r_str: String = "Claimed: "
-		if r_coins > 0: r_str += "+%d 🪙 " % r_coins
+		if r_coins > 0: r_str += "+%d G " % r_coins
 		if r_xp > 0: r_str += "+%d XP " % r_xp
 		if r_item != "": r_str += "🎁 %s" % r_item
 		reward_lbl.text = r_str
@@ -856,3 +857,29 @@ func _create_trophy_card(ach: Dictionary) -> PanelContainer:
 		vbox.add_child(prog_lbl)
 		
 	return card
+
+func _bind_all_tactile_buttons() -> void:
+	var btns: Array[Button] = [
+		close_btn, tab_shop_btn, tab_tasks_btn, tab_quests_btn, tab_trophies_btn,
+		rooms_filter_btn, pets_filter_btn, treats_filter_btn, cosmetics_filter_btn, decor_filter_btn,
+		add_task_btn
+	]
+	for b in btns:
+		if b:
+			_bind_tactile_spring(b)
+
+func _bind_tactile_spring(btn: Button) -> void:
+	if not btn or btn.is_connected("button_down", _on_tactile_btn_down.bind(btn)):
+		return
+	btn.pivot_offset = btn.size * 0.5
+	btn.button_down.connect(_on_tactile_btn_down.bind(btn))
+	btn.button_up.connect(_on_tactile_btn_up.bind(btn))
+
+func _on_tactile_btn_down(btn: Button) -> void:
+	btn.pivot_offset = btn.size * 0.5
+	var tw = btn.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(btn, "scale", Vector2(0.94, 0.94), 0.05)
+
+func _on_tactile_btn_up(btn: Button) -> void:
+	var tw = btn.create_tween().set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(btn, "scale", Vector2.ONE, 0.22)

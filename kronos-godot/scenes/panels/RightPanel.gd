@@ -99,6 +99,7 @@ func _ready() -> void:
 	_refresh_bag_tab()
 	_refresh_config_ui()
 	_on_tab_changed(0)
+	_bind_all_tactile_buttons()
 
 func _connect_ui_signals() -> void:
 	if close_btn:
@@ -211,8 +212,8 @@ func _on_tab_changed(tab_idx: int) -> void:
 		return
 	match tab_idx:
 		0: title_label.text = "◈ VITALS"
-		1: title_label.text = "◈ INVENTORY BAG"
-		2: title_label.text = "◈ SETTINGS"
+		1: title_label.text = "◈ SATCHEL"
+		2: title_label.text = "◈ SANCTUM CONFIG"
 		
 	var buttons: Array = [tab_vitals_btn, tab_bag_btn, tab_config_btn]
 	for i in range(buttons.size()):
@@ -283,7 +284,7 @@ func _refresh_vitals_tab() -> void:
 		
 	# Streak
 	if streak_badge:
-		streak_badge.text = "%d 🔥" % GameState.streak
+		streak_badge.text = "%d SESSIONS" % GameState.streak
 		
 	# Call Companion Button State
 	if call_pet_btn:
@@ -1183,3 +1184,29 @@ func _create_pet_icon_control(species: String, target_size: Vector2 = Vector2(24
 	row_icon.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	return row_icon
 
+
+func _bind_all_tactile_buttons() -> void:
+	var btns: Array[Button] = [
+		close_btn, pet_prev_btn, pet_next_btn,
+		tab_vitals_btn, tab_bag_btn, tab_config_btn,
+		call_pet_btn, pin_btn, apply_timer_btn, manual_save_btn
+	]
+	for b in btns:
+		if b:
+			_bind_tactile_spring(b)
+
+func _bind_tactile_spring(btn: Button) -> void:
+	if not btn or btn.is_connected("button_down", _on_tactile_btn_down.bind(btn)):
+		return
+	btn.pivot_offset = btn.size * 0.5
+	btn.button_down.connect(_on_tactile_btn_down.bind(btn))
+	btn.button_up.connect(_on_tactile_btn_up.bind(btn))
+
+func _on_tactile_btn_down(btn: Button) -> void:
+	btn.pivot_offset = btn.size * 0.5
+	var tw = btn.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(btn, "scale", Vector2(0.94, 0.94), 0.05)
+
+func _on_tactile_btn_up(btn: Button) -> void:
+	var tw = btn.create_tween().set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(btn, "scale", Vector2.ONE, 0.22)

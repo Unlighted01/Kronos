@@ -90,19 +90,19 @@ theme_override_constants/separation = 4
 custom_minimum_size = Vector2(56, 20)
 layout_mode = 2
 theme_override_font_sizes/font_size = 7
-text = "💖 VITALS"
+text = "VITALS"
 
 [node name="TabBagBtn" type="Button" parent="VBox/TabBarScroll/TabHBox"]
 custom_minimum_size = Vector2(46, 20)
 layout_mode = 2
 theme_override_font_sizes/font_size = 7
-text = "🎒 BAG"
+text = "SATCHEL"
 
 [node name="TabConfigBtn" type="Button" parent="VBox/TabBarScroll/TabHBox"]
 custom_minimum_size = Vector2(60, 20)
 layout_mode = 2
 theme_override_font_sizes/font_size = 7
-text = "⚙️ CONFIG"
+text = "SANCTUM"
 
 [node name="TabContainer" type="TabContainer" parent="VBox"]
 layout_mode = 2
@@ -315,7 +315,7 @@ layout_mode = 2
 layout_mode = 2
 theme_override_colors/font_color = Color(0.960784, 0.619608, 0.0431373, 1)
 theme_override_font_sizes/font_size = 8
-text = "🔥 0 FOCUS STREAK"
+text = "0 FOCUS STREAK"
 horizontal_alignment = 1
 
 [node name="CallPetCard" type="PanelContainer" parent="VBox/TabContainer/VITALS/ScrollContainer/VitalsVBox"]
@@ -326,7 +326,7 @@ custom_minimum_size = Vector2(0, 22)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.309804, 0.819608, 0.909804, 1)
 theme_override_font_sizes/font_size = 8
-text = "🔔 CALL COMPANION HERE"
+text = "SUMMON COMPANION"
 
 [node name="BAG" type="Control" parent="VBox/TabContainer"]
 visible = false
@@ -409,7 +409,7 @@ text = "ALWAYS ON TOP"
 [node name="PinButton" type="Button" parent="VBox/TabContainer/CONFIG/ScrollContainer/ConfigVBox/PinCard/VBox"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "📌 PIN TO TOP"
+text = "PIN WINDOW"
 
 [node name="AudioCard" type="PanelContainer" parent="VBox/TabContainer/CONFIG/ScrollContainer/ConfigVBox"]
 layout_mode = 2
@@ -500,12 +500,12 @@ theme_override_constants/separation = 4
 [node name="TimerNotifBtn" type="Button" parent="VBox/TabContainer/CONFIG/ScrollContainer/ConfigVBox/AudioCard/VBox/NotifsRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "🔔 TIMER ALERTS"
+text = "TIMER CHIMES"
 
 [node name="PetNudgeBtn" type="Button" parent="VBox/TabContainer/CONFIG/ScrollContainer/ConfigVBox/AudioCard/VBox/NotifsRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "🐾 PET NUDGES"
+text = "COMPANION NUDGES"
 
 [node name="TimerCard" type="PanelContainer" parent="VBox/TabContainer/CONFIG/ScrollContainer/ConfigVBox"]
 layout_mode = 2
@@ -610,7 +610,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.309804, 0.819608, 0.909804, 1)
 theme_override_font_sizes/font_size = 7
-text = "🤖 AI API (BYOK)"
+text = "ORACLE KEY (BYOK)"
 
 [node name="AIHelpBtn" type="Button" parent="VBox/TabContainer/CONFIG/ScrollContainer/ConfigVBox/AICard/VBox/AIHeaderRow"]
 layout_mode = 2
@@ -697,7 +697,7 @@ text = "DATA PERSISTENCE"
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 7
-text = "💾 SAVE GAME"
+text = "PRESERVE PROGRESS"
 
 [node name="SaveStatusLabel" type="Label" parent="VBox/TabContainer/CONFIG/ScrollContainer/ConfigVBox/SaveCard/VBox"]
 layout_mode = 2

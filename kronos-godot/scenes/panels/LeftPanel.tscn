@@ -72,7 +72,7 @@ layout_mode = 2
 [node name="BuffStatusLabel" type="Label" parent="VBox/BuffBanner/HBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 8
-text = "⚡ ENERGY BUFF ACTIVE"
+text = "OLYMPIAN FOCUS ACTIVE"
 
 [node name="Spacer" type="Control" parent="VBox/BuffBanner/HBox"]
 layout_mode = 2
@@ -97,25 +97,25 @@ theme_override_constants/separation = 4
 custom_minimum_size = Vector2(50, 20)
 layout_mode = 2
 theme_override_font_sizes/font_size = 7
-text = "🛒 SHOP"
+text = "AGORA"
 
 [node name="TabTasksBtn" type="Button" parent="VBox/TabBarScroll/TabHBox"]
 custom_minimum_size = Vector2(52, 20)
 layout_mode = 2
 theme_override_font_sizes/font_size = 7
-text = "📝 TASKS"
+text = "PARCHMENTS"
 
 [node name="TabQuestsBtn" type="Button" parent="VBox/TabBarScroll/TabHBox"]
 custom_minimum_size = Vector2(56, 20)
 layout_mode = 2
 theme_override_font_sizes/font_size = 7
-text = "📜 QUESTS"
+text = "TRIALS"
 
 [node name="TabTrophiesBtn" type="Button" parent="VBox/TabBarScroll/TabHBox"]
 custom_minimum_size = Vector2(64, 20)
 layout_mode = 2
 theme_override_font_sizes/font_size = 7
-text = "🏆 TROPHIES"
+text = "LAURELS"
 
 [node name="TabContainer" type="TabContainer" parent="VBox"]
 layout_mode = 2
@@ -139,31 +139,31 @@ theme_override_constants/separation = 2
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 7
-text = "🏠 Rooms"
+text = "Biomes"
 
 [node name="PetsFilterBtn" type="Button" parent="VBox/TabContainer/SHOP/FilterHBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 7
-text = "🐾 Pets"
+text = "Companions"
 
 [node name="TreatsFilterBtn" type="Button" parent="VBox/TabContainer/SHOP/FilterHBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 7
-text = "🥐 Treats"
+text = "Offerings"
 
 [node name="CosmeticsFilterBtn" type="Button" parent="VBox/TabContainer/SHOP/FilterHBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 7
-text = "👗 Style"
+text = "Panoply"
 
 [node name="DecorFilterBtn" type="Button" parent="VBox/TabContainer/SHOP/FilterHBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 7
-text = "🪴 Decor"
+text = "Relics"
 
 [node name="ShopScroll" type="ScrollContainer" parent="VBox/TabContainer/SHOP"]
 layout_mode = 2
@@ -247,7 +247,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.960784, 0.784314, 0.258824, 1)
 theme_override_font_sizes/font_size = 7
-text = "🏆 Trophies: 0 / 16 (0%)"
+text = "Laurels Claimed: 0 / 16 (0%)"
 
 [node name="TrophiesScroll" type="ScrollContainer" parent="VBox/TabContainer/TROPHIES"]
 layout_mode = 2
