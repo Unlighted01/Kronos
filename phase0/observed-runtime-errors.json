@@ -1,0 +1,13 @@
+{
+  "policy": "Recorded as existing correctness defects; no repair during game-only audit",
+  "phase": "Opening legacy studio",
+  "messages": [
+    "ERROR: Node not found: \"ModalOverlay/Center/ImportModal/VBox/SubjInput\" (relative to \"/root/MainWorkspace/ProductivityStudio/RootPanel/VBox/ContentArea/TabContainer/DeckTab/DeckStudioTab\").",
+    "ERROR: Node not found: \"Scroll/ContentVBox/TopRow/CapacityCard/VBox/MeterBox/FillSegment\" (relative to \"/root/MainWorkspace/ProductivityStudio/RootPanel/VBox/ContentArea/TabContainer/TasksTab/TasksStudioTab\").",
+    "ERROR: Node not found: \"ModalOverlay/Center/TaskModal/VBox/MetaRow/CategoryInput\" (relative to \"/root/MainWorkspace/ProductivityStudio/RootPanel/VBox/ContentArea/TabContainer/TasksTab/TasksStudioTab\").",
+    "ERROR: Node not found: \"ModalOverlay/Center/TaskModal/VBox/MetaRow/PriorityOption\" (relative to \"/root/MainWorkspace/ProductivityStudio/RootPanel/VBox/ContentArea/TabContainer/TasksTab/TasksStudioTab\").",
+    "ERROR: Node not found: \"ModalOverlay/Center/TaskModal/VBox/MetaRow2/StatusOption\" (relative to \"/root/MainWorkspace/ProductivityStudio/RootPanel/VBox/ContentArea/TabContainer/TasksTab/TasksStudioTab\").",
+    "ERROR: Node not found: \"ModalOverlay/Center/TaskModal/VBox/MetaRow2/PomodoroSpinBox\" (relative to \"/root/MainWorkspace/ProductivityStudio/RootPanel/VBox/ContentArea/TabContainer/TasksTab/TasksStudioTab\")."
+  ],
+  "count": 6
+}

@@ -1,0 +1,33 @@
+{
+  "prop_source": {
+    "file": "content/care/props.png",
+    "bytes": 1234780,
+    "sha256": "A598A7990BDC2624740A45020FF92F52ECD2467F2A0E2F15298DAD42486DA452"
+  },
+  "reason": "Initial 1024px pet imports left compact private RAM near/above its 150 MiB mean goal. 768px imports preserve sources and small-window clarity while cutting base pet texture payload by 4.08 MiB.",
+  "imports": {
+    "combined_base_rgba8_mib": 6.25,
+    "mipmaps": false,
+    "shiba_max_edge": 768,
+    "prop_base_rgba8_mib": 1.0,
+    "pet_base_rgba8_mib": 5.25,
+    "prop_max_edge": 512
+  },
+  "shiba_sources": [
+    {
+      "file": "expression.png",
+      "sha256": "989571FB963A745062022A22454642E1FB6D35EB5E17D3831CC36BA8A56A3750",
+      "unchanged": true
+    },
+    {
+      "file": "motion.png",
+      "sha256": "4D3C023C34A6CF8705DEBBA26D1250CD8C173C2525EAD0B34F4C5475DBD7302C",
+      "unchanged": true
+    },
+    {
+      "file": "sleep.png",
+      "sha256": "2589E7396DA3EDC1FF453A956D71E813AB79DC252FDFD0EE7B2FBBF71BD5BB31",
+      "unchanged": true
+    }
+  ]
+}

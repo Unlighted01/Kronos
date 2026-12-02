@@ -51,6 +51,7 @@ web_modules/
 .godot/
 *.translation
 export_presets.cfg
+!kronos-game/export_presets.cfg
 
 # Optional npm cache directory
 .npm
@@ -150,13 +151,22 @@ node_modules/
 dist/
 dist-electron/
 release/
-!release/Kronos-v1.0-Windows.zip
+
 
 # Documentation (local only)
 docs/
 
 # Assets archive tracked, unzipped assets directory ignored
 kronos-godot/assets/
-!assets.zip
 
 
+
+
+# Development source only: never publish local players or build products
+*.exe
+*.pck
+*.dll
+*.pdb
+*.msi
+*.zip
+**/.work/

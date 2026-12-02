@@ -1,0 +1,35 @@
+; Clean game-only runtime. Legacy kronos-godot is not a dependency.
+config_version=5
+
+[application]
+config/name="KronosGame"
+config/description="A quiet woodland companion"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+run/main_scene="res://main.tscn"
+run/max_fps=30
+run/low_processor_mode=true
+run/low_processor_mode_sleep_usec=33333
+
+[display]
+window/size/viewport_width=1
+window/size/viewport_height=1
+window/size/borderless=true
+window/size/transparent=true
+window/size/no_focus=true
+window/per_pixel_transparency/allowed=true
+window/subwindows/embed_subwindows=false
+window/dpi/allow_hidpi=true
+
+[physics]
+common/physics_ticks_per_second=60
+common/physics_interpolation=true
+2d/default_gravity=750.0
+3d/active=false
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+viewport/transparent_background=true
+
+[audio]
+driver/enable_input=false

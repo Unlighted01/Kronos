@@ -1,0 +1,4 @@
+ticks_ms,mode,fps,process_sec,physics_sec,engine_static_bytes,nodes,resources,draw_calls,texture_bytes,render_bytes,window_visible,tree_paused,render_loop,physics_enabled,presentation_live,cache_count,frames_drawn,native_handle,native_menu,tray_visible,world_seconds,pinned_requested,app_mode,width,height,logical_width,logical_height
+2470,preflight,18.0,0.005463,0.000324,0.0,168.0,27.0,15.0,5808135.0,12219751.0,true,false,true,true,true,2,31,329860,true,true,0.075,false,0,320,144,320,144
+3513,preflight,30.0,0.001853,0.000399,0.0,168.0,30.0,15.0,6594567.0,13006183.0,true,false,true,true,true,5,61,329860,true,true,2.155,false,0,320,144,320,144
+4535,preflight,30.0,0.045728,0.000448,0.0,168.0,30.0,67.0,7432199.0,18128087.0,true,false,true,true,true,5,93,395396,true,true,2.171,false,1,420,320,420,320

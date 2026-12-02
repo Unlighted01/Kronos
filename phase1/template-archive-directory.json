@@ -1,0 +1,282 @@
+[
+  {
+    "name": "templates/android_debug.apk",
+    "method": 8,
+    "crc": 366651729,
+    "compressed": 125834876,
+    "size": 127260725,
+    "offset": 0
+  },
+  {
+    "name": "templates/android_release.apk",
+    "method": 8,
+    "crc": 3664308436,
+    "compressed": 103949600,
+    "size": 104803333,
+    "offset": 125834961
+  },
+  {
+    "name": "templates/android_source.zip",
+    "method": 8,
+    "crc": 4143174433,
+    "compressed": 214421853,
+    "size": 214418211,
+    "offset": 229784648
+  },
+  {
+    "name": "templates/icudt_godot.dat",
+    "method": 8,
+    "crc": 527368271,
+    "compressed": 2821420,
+    "size": 4797472,
+    "offset": 444206587
+  },
+  {
+    "name": "templates/ios.zip",
+    "method": 8,
+    "crc": 882373429,
+    "compressed": 198442872,
+    "size": 202976946,
+    "offset": 447028090
+  },
+  {
+    "name": "templates/linux_debug.arm32",
+    "method": 8,
+    "crc": 1751032629,
+    "compressed": 25304372,
+    "size": 67185452,
+    "offset": 645471037
+  },
+  {
+    "name": "templates/linux_debug.arm64",
+    "method": 8,
+    "crc": 1018131324,
+    "compressed": 26888836,
+    "size": 68160800,
+    "offset": 670775494
+  },
+  {
+    "name": "templates/linux_debug.x86_32",
+    "method": 8,
+    "crc": 4210665413,
+    "compressed": 27639768,
+    "size": 75323448,
+    "offset": 697664415
+  },
+  {
+    "name": "templates/linux_debug.x86_64",
+    "method": 8,
+    "crc": 1369231321,
+    "compressed": 27395601,
+    "size": 73703800,
+    "offset": 725304269
+  },
+  {
+    "name": "templates/linux_release.arm32",
+    "method": 8,
+    "crc": 3352776619,
+    "compressed": 25954721,
+    "size": 65784612,
+    "offset": 752699956
+  },
+  {
+    "name": "templates/linux_release.arm64",
+    "method": 8,
+    "crc": 837840375,
+    "compressed": 27531394,
+    "size": 67079432,
+    "offset": 778654764
+  },
+  {
+    "name": "templates/linux_release.x86_32",
+    "method": 8,
+    "crc": 2410318174,
+    "compressed": 28774265,
+    "size": 75679864,
+    "offset": 806186245
+  },
+  {
+    "name": "templates/linux_release.x86_64",
+    "method": 8,
+    "crc": 657452044,
+    "compressed": 28311148,
+    "size": 73519416,
+    "offset": 834960598
+  },
+  {
+    "name": "templates/macos.zip",
+    "method": 8,
+    "crc": 696677195,
+    "compressed": 122879307,
+    "size": 123597580,
+    "offset": 863271834
+  },
+  {
+    "name": "templates/version.txt",
+    "method": 0,
+    "crc": 1150721213,
+    "compressed": 13,
+    "size": 13,
+    "offset": 986151218
+  },
+  {
+    "name": "templates/web_debug.zip",
+    "method": 8,
+    "crc": 1164101725,
+    "compressed": 10319220,
+    "size": 10342534,
+    "offset": 986151310
+  },
+  {
+    "name": "templates/web_dlink_debug.zip",
+    "method": 8,
+    "crc": 3188515842,
+    "compressed": 12014872,
+    "size": 12125435,
+    "offset": 996470611
+  },
+  {
+    "name": "templates/web_dlink_nothreads_debug.zip",
+    "method": 8,
+    "crc": 811834724,
+    "compressed": 11903704,
+    "size": 12014273,
+    "offset": 1008485570
+  },
+  {
+    "name": "templates/web_dlink_nothreads_release.zip",
+    "method": 8,
+    "crc": 1106934867,
+    "compressed": 11457146,
+    "size": 11549046,
+    "offset": 1020389371
+  },
+  {
+    "name": "templates/web_dlink_release.zip",
+    "method": 8,
+    "crc": 1572260274,
+    "compressed": 11476267,
+    "size": 11568406,
+    "offset": 1031846616
+  },
+  {
+    "name": "templates/web_nothreads_debug.zip",
+    "method": 8,
+    "crc": 2521048025,
+    "compressed": 10210682,
+    "size": 10232720,
+    "offset": 1043322972
+  },
+  {
+    "name": "templates/web_nothreads_release.zip",
+    "method": 8,
+    "crc": 2036152553,
+    "compressed": 10221796,
+    "size": 10245903,
+    "offset": 1053533745
+  },
+  {
+    "name": "templates/web_release.zip",
+    "method": 8,
+    "crc": 401988564,
+    "compressed": 10264243,
+    "size": 10290815,
+    "offset": 1063755634
+  },
+  {
+    "name": "templates/windows_debug_arm64_console.exe",
+    "method": 8,
+    "crc": 846896335,
+    "compressed": 61044,
+    "size": 159744,
+    "offset": 1074019960
+  },
+  {
+    "name": "templates/windows_debug_arm64.exe",
+    "method": 8,
+    "crc": 1286165294,
+    "compressed": 30674174,
+    "size": 98958848,
+    "offset": 1074081103
+  },
+  {
+    "name": "templates/windows_debug_x86_32_console.exe",
+    "method": 8,
+    "crc": 3993070265,
+    "compressed": 77926,
+    "size": 192000,
+    "offset": 1104755368
+  },
+  {
+    "name": "templates/windows_debug_x86_32.exe",
+    "method": 8,
+    "crc": 1907327509,
+    "compressed": 35642869,
+    "size": 113264640,
+    "offset": 1104833394
+  },
+  {
+    "name": "templates/windows_debug_x86_64_console.exe",
+    "method": 8,
+    "crc": 2615479594,
+    "compressed": 76459,
+    "size": 188928,
+    "offset": 1140476355
+  },
+  {
+    "name": "templates/windows_debug_x86_64.exe",
+    "method": 8,
+    "crc": 2852782436,
+    "compressed": 34252108,
+    "size": 103176704,
+    "offset": 1140552914
+  },
+  {
+    "name": "templates/windows_release_arm64_console.exe",
+    "method": 8,
+    "crc": 988095793,
+    "compressed": 61044,
+    "size": 159744,
+    "offset": 1174805114
+  },
+  {
+    "name": "templates/windows_release_arm64.exe",
+    "method": 8,
+    "crc": 3661920185,
+    "compressed": 29035023,
+    "size": 91662336,
+    "offset": 1174866259
+  },
+  {
+    "name": "templates/windows_release_x86_32_console.exe",
+    "method": 8,
+    "crc": 566851934,
+    "compressed": 77927,
+    "size": 192000,
+    "offset": 1203901375
+  },
+  {
+    "name": "templates/windows_release_x86_32.exe",
+    "method": 8,
+    "crc": 2796773840,
+    "compressed": 39399657,
+    "size": 122176000,
+    "offset": 1203979404
+  },
+  {
+    "name": "templates/windows_release_x86_64_console.exe",
+    "method": 8,
+    "crc": 3009174634,
+    "compressed": 76459,
+    "size": 188928,
+    "offset": 1243379155
+  },
+  {
+    "name": "templates/windows_release_x86_64.exe",
+    "method": 8,
+    "crc": 518542888,
+    "compressed": 37890306,
+    "size": 109268480,
+    "offset": 1243455716
+  }
+]

@@ -1,0 +1,178 @@
+{
+	"checks": [
+		{
+			"name": "fresh profile",
+			"passed": true
+		},
+		{
+			"name": "first save",
+			"passed": true
+		},
+		{
+			"name": "replace existing save",
+			"passed": true
+		},
+		{
+			"name": "roundtrip",
+			"passed": true
+		},
+		{
+			"name": "corrupt primary recovers last valid backup",
+			"passed": true
+		},
+		{
+			"name": "recovered state can be persisted",
+			"passed": true
+		},
+		{
+			"name": "newer schema does not downgrade to backup",
+			"passed": true
+		},
+		{
+			"name": "newer schema is read-only",
+			"passed": true
+		},
+		{
+			"name": "no valid backup requires recovery",
+			"passed": true
+		},
+		{
+			"name": "atomic fixture",
+			"passed": true
+		},
+		{
+			"name": "failed final rename reports failure",
+			"passed": true
+		},
+		{
+			"name": "failed rename preserves primary",
+			"passed": true
+		},
+		{
+			"name": "nonfinite time rejected",
+			"passed": true
+		},
+		{
+			"name": "dangling room rejected",
+			"passed": true
+		},
+		{
+			"name": "invalid scale rejected",
+			"passed": true
+		},
+		{
+			"name": "offline interval applied once",
+			"passed": true
+		},
+		{
+			"name": "reload does not reclaim elapsed interval",
+			"passed": true
+		},
+		{
+			"name": "same monotonic checkpoint not duplicated",
+			"passed": true
+		},
+		{
+			"name": "wall clock jump cannot multiply running time",
+			"passed": true
+		},
+		{
+			"name": "offline interval capped at eight hours",
+			"passed": true
+		},
+		{
+			"name": "backwards clock does not reset durable watermark",
+			"passed": true
+		},
+		{
+			"name": "long suspended interval capped",
+			"passed": true
+		},
+		{
+			"name": "catalog rejects traversal",
+			"passed": true
+		},
+		{
+			"name": "catalog rejects foreign resource roots",
+			"passed": true
+		},
+		{
+			"name": "lazy resource 0",
+			"passed": true
+		},
+		{
+			"name": "lazy resource 1",
+			"passed": true
+		},
+		{
+			"name": "lazy resource 2",
+			"passed": true
+		},
+		{
+			"name": "lazy resource 3",
+			"passed": true
+		},
+		{
+			"name": "lazy resource 4",
+			"passed": true
+		},
+		{
+			"name": "lazy resource 5",
+			"passed": true
+		},
+		{
+			"name": "lazy resource 6",
+			"passed": true
+		},
+		{
+			"name": "lazy resource 7",
+			"passed": true
+		},
+		{
+			"name": "lazy resource 8",
+			"passed": true
+		},
+		{
+			"name": "lazy resource 9",
+			"passed": true
+		},
+		{
+			"name": "lazy resource 10",
+			"passed": true
+		},
+		{
+			"name": "lazy resource 11",
+			"passed": true
+		},
+		{
+			"name": "cache stays bounded",
+			"passed": true
+		},
+		{
+			"name": "inactive cache release",
+			"passed": true
+		},
+		{
+			"name": "negative-coordinate monitor clamping",
+			"passed": true
+		},
+		{
+			"name": "removed monitor position recovers",
+			"passed": true
+		},
+		{
+			"name": "first profile lease",
+			"passed": true
+		},
+		{
+			"name": "second process writer refused",
+			"passed": true
+		},
+		{
+			"name": "released lease reusable",
+			"passed": true
+		}
+	],
+	"failed": 0,
+	"passed": 43
+}

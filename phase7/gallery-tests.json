@@ -1,0 +1,50 @@
+{
+	"checks": [
+		{
+			"name": "four shared-art review lanes",
+			"passed": true
+		},
+		{
+			"name": "clip selector controls every lane",
+			"passed": true
+		},
+		{
+			"name": "left lane mirrored",
+			"passed": true
+		},
+		{
+			"name": "silhouette has flat material",
+			"passed": true
+		},
+		{
+			"name": "quarter-speed control",
+			"passed": true
+		},
+		{
+			"name": "pause controls all timers",
+			"passed": true
+		},
+		{
+			"name": "attachment and proxy toggles",
+			"passed": true
+		},
+		{
+			"name": "step advances all paused poses",
+			"passed": true
+		},
+		{
+			"name": "cancel button selects idle",
+			"passed": true
+		},
+		{
+			"name": "cancel replaces action token",
+			"passed": true
+		},
+		{
+			"name": "resume releases timer pause",
+			"passed": true
+		}
+	],
+	"failed": 0,
+	"passed": 11
+}

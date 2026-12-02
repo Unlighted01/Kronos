@@ -1,0 +1,12 @@
+{
+  "selector_area": [
+    285,
+    176,
+    125,
+    23
+  ],
+  "dark_pixels_wardrobe": 101,
+  "dark_pixels_care": 101,
+  "meaning": "Final exported room selector renders identically in Care and Wardrobe tabs. Visibility/layout also covered by WoodlandTests.",
+  "different_pixels": 0
+}

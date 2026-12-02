@@ -1,0 +1,25 @@
+{
+	"checks": [
+		{
+			"name": "official matching release",
+			"passed": true
+		},
+		{
+			"name": "small transparent default retained",
+			"passed": true
+		},
+		{
+			"name": "restart fixture reaches partial berry",
+			"passed": true
+		},
+		{
+			"name": "restart fixture reaches garden",
+			"passed": true
+		}
+	],
+	"current": "room_garden",
+	"failed": 0,
+	"passed": 4,
+	"stage": "restart-save",
+	"trips": 1
+}

@@ -1,0 +1,19 @@
+{
+  "removed_files": 3735,
+  "removed_bytes": 192671928.0,
+  "verified_absent": [
+    "assets.zip",
+    "release/Kronos-v1.0-Windows.zip",
+    "kronos-godot/assets",
+    "kronos-godot/.godot",
+    "kronos-godot/icon.png",
+    "kronos-godot/icon.png.import",
+    "kronos-godot/tests/companion_showcase_preview.png",
+    "kronos-godot/tests/companion_showcase_preview.png.import",
+    "kronos-godot/themes/pixel_theme.tres",
+    "kronos-godot/data/PetFrameAnchors.gd",
+    "kronos-godot/data/pet_frame_anchors.json",
+    "phase0/.work"
+  ],
+  "completed_utc": "2026-12-01T12:04:31.0257452Z"
+}

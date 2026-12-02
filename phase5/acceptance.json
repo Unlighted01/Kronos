@@ -1,0 +1,308 @@
+{
+  "legacy": [
+    {
+      "file": "kronos_save.json",
+      "unchanged": true
+    },
+    {
+      "file": "kronos_save.bak",
+      "unchanged": true
+    },
+    {
+      "file": "kronos_dtr.json",
+      "unchanged": true
+    }
+  ],
+  "scope": "60 sec per cumulative outfit stage; not a new 30-minute soak. Physical OS suspend/resume, alternate DPI/monitors and 8GB iGPU remain open.",
+  "compact_logical_size": [
+    320,
+    144
+  ],
+  "menu_logical_size": [
+    420,
+    320
+  ],
+  "accepted": true,
+  "tests": [
+    {
+      "suite": "core-test-results",
+      "passed": 43,
+      "failed": 0
+    },
+    {
+      "suite": "shiba-tests",
+      "passed": 183,
+      "failed": 0
+    },
+    {
+      "suite": "gallery-tests",
+      "passed": 11,
+      "failed": 0
+    },
+    {
+      "suite": "physics-15",
+      "passed": 29,
+      "failed": 0
+    },
+    {
+      "suite": "physics-30",
+      "passed": 29,
+      "failed": 0
+    },
+    {
+      "suite": "physics-60",
+      "passed": 29,
+      "failed": 0
+    },
+    {
+      "suite": "room-soak",
+      "passed": 6,
+      "failed": 0
+    },
+    {
+      "suite": "room-input-tests",
+      "passed": 19,
+      "failed": 0
+    },
+    {
+      "suite": "ledger-tests",
+      "passed": 30,
+      "failed": 0
+    },
+    {
+      "suite": "care-flow-15",
+      "passed": 33,
+      "failed": 0
+    },
+    {
+      "suite": "care-flow-30",
+      "passed": 33,
+      "failed": 0
+    },
+    {
+      "suite": "care-flow-60",
+      "passed": 33,
+      "failed": 0
+    },
+    {
+      "suite": "care-reach-15",
+      "passed": 6,
+      "failed": 0
+    },
+    {
+      "suite": "care-reach-30",
+      "passed": 6,
+      "failed": 0
+    },
+    {
+      "suite": "care-reach-60",
+      "passed": 6,
+      "failed": 0
+    },
+    {
+      "suite": "costume-tests",
+      "passed": 354,
+      "failed": 0
+    }
+  ],
+  "checks_passed": 850.0,
+  "release_checks": 11,
+  "matrix_entries": 336,
+  "costume_base_rgba8_mib": 0.5625,
+  "source": [
+    {
+      "path": "care\\CareDirector.gd",
+      "sha256": "A1235A76E9A6C04F089C25251A467210639B629C0B040CAFAAEA03C3654F7E24"
+    },
+    {
+      "path": "care\\CareLedger.gd",
+      "sha256": "9524CA4CDD456F499B72B79263969B66E647F348214BB44928DA6E8F7C8E495E"
+    },
+    {
+      "path": "care\\CareProps.gd",
+      "sha256": "834B6FD28ED04738DE315121139B8A0007F36DEC07D88BA8683218F5500F194E"
+    },
+    {
+      "path": "care\\CareRoom.gd",
+      "sha256": "3BED9FE11A5D3F52E9784700A20ACA9827B79522AA854BFAEF6DC44C97A7AB18"
+    },
+    {
+      "path": "care\\CareView.gd",
+      "sha256": "075217CEA628B55093BFF5A989543555ED81A563879E54F578E10770BAA60101"
+    },
+    {
+      "path": "care\\FoodCue.gd",
+      "sha256": "2328FC756B92E18468AA739EF0D3803D4A451EC645ECF2558E455AED9B30D725"
+    },
+    {
+      "path": "content\\care\\props.json",
+      "sha256": "08FFC55F7D6513C0705F4F99767D65E8C8229D478FE4A367EA0A952E879111BE"
+    },
+    {
+      "path": "content\\care\\props.png",
+      "sha256": "A598A7990BDC2624740A45020FF92F52ECD2467F2A0E2F15298DAD42486DA452"
+    },
+    {
+      "path": "content\\care\\props.png.import",
+      "sha256": "87C3D1AA1571138618D309591B688DE24793DC9379D27924780C68AB2D56D8C6"
+    },
+    {
+      "path": "content\\costumes\\bandana.png",
+      "sha256": "3767C7E8F0063977AB91C55482D6B051921B03447A77B6024FD07FB760F0F7A7"
+    },
+    {
+      "path": "content\\costumes\\bandana.png.import",
+      "sha256": "25A5D940E08625E1E13F5F61F085B45FF999E066CE21D51C9ECB7C5C07B6AA0B"
+    },
+    {
+      "path": "content\\costumes\\cap.png",
+      "sha256": "04D4744F647CD1D9EC804121DE649C7C63D80CD69C8620473EED5FDFE67B0AF1"
+    },
+    {
+      "path": "content\\costumes\\cap.png.import",
+      "sha256": "E5CF117E5C0A2946FB2666B20BA4912969BC677BCABCF648BC00BE98D43886E4"
+    },
+    {
+      "path": "content\\costumes\\frames.json",
+      "sha256": "4C56C6FE3CDBE499D4A944FD00BC936C4CA2AE1DDDBF7D84989EF589B9F49A3C"
+    },
+    {
+      "path": "content\\costumes\\vest.png",
+      "sha256": "95CBF5B2FCF7E868C4031F56DA47EED5D475411E5D3B586298EFC636ECBB7452"
+    },
+    {
+      "path": "content\\costumes\\vest.png.import",
+      "sha256": "09D18B25B6F92E3A044F5266FAB5259B8FE8DF22EC17EE0923B7698E212073E7"
+    },
+    {
+      "path": "content\\shiba\\expression.png",
+      "sha256": "989571FB963A745062022A22454642E1FB6D35EB5E17D3831CC36BA8A56A3750"
+    },
+    {
+      "path": "content\\shiba\\expression.png.import",
+      "sha256": "AF141ACA92A93DC3393D35B543D7A4D229374E2582D44195699D8299829641AA"
+    },
+    {
+      "path": "content\\shiba\\frames.json",
+      "sha256": "153D2232A1D386A43106EAF7428BD097132FD3330E66254CBEDD8E63B06301F1"
+    },
+    {
+      "path": "content\\shiba\\motion.png",
+      "sha256": "4D3C023C34A6CF8705DEBBA26D1250CD8C173C2525EAD0B34F4C5475DBD7302C"
+    },
+    {
+      "path": "content\\shiba\\motion.png.import",
+      "sha256": "1AE8AFD3A87661BA1DF87FCD35B6F703515BA9C49ECCB3C7FBAA7D048CEC496D"
+    },
+    {
+      "path": "content\\shiba\\sleep.png",
+      "sha256": "2589E7396DA3EDC1FF453A956D71E813AB79DC252FDFD0EE7B2FBBF71BD5BB31"
+    },
+    {
+      "path": "content\\shiba\\sleep.png.import",
+      "sha256": "3BD5D6779656DFF155F6127147B12AF8FC28BB419D3C53BCC9626FD0D534B698"
+    },
+    {
+      "path": "core\\ContentCatalog.gd",
+      "sha256": "005B5DD8E3A0F745584DD8631157EB9AE7D1B14FB7EC24A1934EDD52BF2C4424"
+    },
+    {
+      "path": "core\\ProfileLease.gd",
+      "sha256": "C2C116ED4A9D8395FBB70AD02A014BDD2E61444C3EEE635D396CE196B139E53D"
+    },
+    {
+      "path": "core\\SaveRepository.gd",
+      "sha256": "DD74A526FEA9041FBD8C76E8E0FECFC749E1531ADAEDD8EB9D51BE3C78076CEC"
+    },
+    {
+      "path": "core\\StateFormat.gd",
+      "sha256": "9566943CB65851047C7C4C23F201FD4ACF329B603898084E75013D5D52528476"
+    },
+    {
+      "path": "core\\WorldSession.gd",
+      "sha256": "67AE3CEE39BD2D584B6EEF0A51B38674674B6CADF79FFB8D8CE06F49EEEC7252"
+    },
+    {
+      "path": "costumes\\CostumeSet.gd",
+      "sha256": "6C334BC8BB526588E57394D3972174CA0B2ED5F2ADC1558507EAB953F854BE55"
+    },
+    {
+      "path": "costumes\\Wardrobe.gd",
+      "sha256": "7F1DB75AC667A984BF0E0721DA6FFE3729F78F70F27539CAA9F40C0C8C37301E"
+    },
+    {
+      "path": "costumes\\WardrobeMenu.gd",
+      "sha256": "D758421B47C084C89C0922733AB965D6DBCF3EBEA10D44D70E0F41D720E88789"
+    },
+    {
+      "path": "desktop\\DesktopShell.gd",
+      "sha256": "AF1E989BCCC936E277ED1F0EA20C4ECA511A8B6DA2C739D6A1CB7168B32B9225"
+    },
+    {
+      "path": "export_presets.cfg",
+      "sha256": "9485771799149390B441A554002752E77A912754B78A0FD582853E7CC3897BC0"
+    },
+    {
+      "path": "Main.gd",
+      "sha256": "0D2A7D63E128678A224DD08BA36B695985699B579F8A80E4A2A61DC078D3A383"
+    },
+    {
+      "path": "main.tscn",
+      "sha256": "ACD752D0C72946BF32DD5711217651C1C42CFEF63700C152990A650E31AA42CA"
+    },
+    {
+      "path": "pet\\Gallery.gd",
+      "sha256": "9D3818F0E05A9063FB3C972D98DFA9B46FDE0141186F841BA7C2B704A2F6D9C8"
+    },
+    {
+      "path": "pet\\gallery.tscn",
+      "sha256": "9A1D895EFF64A53185B6DF4F114512999870EAE98177E23DA83347510EAC4FFE"
+    },
+    {
+      "path": "pet\\PetPresentation.gd",
+      "sha256": "D93D3112E9F272C1021001BB318EB7D777D7446B63D089092F5FC12F9FDE596B"
+    },
+    {
+      "path": "pet\\ShibaActor.gd",
+      "sha256": "07368EC6F8C1F5D6A52A1B4D158FB576226F63DD81678FDC906B9A3AD5D863DA"
+    },
+    {
+      "path": "pet\\ShibaAnimations.gd",
+      "sha256": "A68CF64D730EEE0A9FB2B3210CB6DCBC40EB17ACA529D8742622E27BB20EDECF"
+    },
+    {
+      "path": "pet\\silhouette.gdshader",
+      "sha256": "D6E97BF4488818F37FF49A670B44E5A3028044C2B7F828B3F3C65B61A583ED79"
+    },
+    {
+      "path": "Placeholder.gd",
+      "sha256": "3C8891B066D2FC8960B91855EBC20BDEF30D12D8897AA6B07DAD499316122CA7"
+    },
+    {
+      "path": "project.godot",
+      "sha256": "F32D3E41C313B573C7ADC7EF58CB13FB9A483458ABFC15CB2118C05A00C1BF1B"
+    },
+    {
+      "path": "room\\RoomLayout.gd",
+      "sha256": "85E7A5340C4053463C13DD7F9627504202D936BC78F27B235BC1E71457218E1B"
+    },
+    {
+      "path": "room\\RoomView.gd",
+      "sha256": "7450F46BB9EFC2E38DF648CB195B006FF2F363BB9D8D7D2763008348CE8281FA"
+    },
+    {
+      "path": "room\\ShibaController.gd",
+      "sha256": "DDC5BFD33C4B2EAA1B40471CFEBBC255FB494E6031FE92180858BAB6EB858D35"
+    },
+    {
+      "path": "room\\TestRoom.gd",
+      "sha256": "BA762B269261AE1FF31C5CFCDAA59C65702F0DD91AD0E7910D1EF61CE5E8A267"
+    },
+    {
+      "path": "room\\ToyBody.gd",
+      "sha256": "E2A175F75C882F33A12C6CCB8CCAD98D4A2D78DD379C921F27A7A0CBAF6EE159"
+    }
+  ],
+  "checked_utc": "2026-12-02T09:24:41.3232053Z",
+  "run": "costume-release-verified"
+}

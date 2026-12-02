@@ -1,0 +1,4 @@
+{
+  "reason": "Stopped for reachable-ball regression: floor beneath ledge and ledge access failed new six-position test.",
+  "accepted": false
+}

@@ -1,0 +1,20 @@
+{
+  "engine": "4.7.2 stable release",
+  "main_scene": "res://pet/gallery.tscn",
+  "built_utc": "2026-12-02T01:15:00.3911611Z",
+  "files": [
+    {
+      "file": "C:\\Users\\netne\\Codes\\Kronos\\Kronos\\release\\shiba-gallery\\KronosGallery.exe",
+      "bytes": 109268480,
+      "sha256": "D34D36F3BE1A6C49C56525AE86469B92E4F417DDF0B43CF00DD80C385C4B0562"
+    },
+    {
+      "file": "C:\\Users\\netne\\Codes\\Kronos\\Kronos\\release\\shiba-gallery\\KronosGallery.pck",
+      "bytes": 2193392,
+      "sha256": "5756ACEFA24D68FF01193171A4078407057D6B09F8D80445D9E5A515FB343456"
+    }
+  ],
+  "staged_project": "C:\\Users\\netne\\Codes\\Kronos\\Kronos\\phase2\\.work\\gallery-project-40d407ea070548fa90471ebc2d664434",
+  "source_project": "C:\\Users\\netne\\Codes\\Kronos\\Kronos\\kronos-game",
+  "game_source_unchanged": true
+}

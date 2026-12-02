@@ -1,0 +1,23 @@
+{
+	"checks": [
+		{
+			"name": "matching official release",
+			"passed": true
+		},
+		{
+			"name": "small transparent player default",
+			"passed": true
+		},
+		{
+			"name": "autonomous pet, no permanent care panel",
+			"passed": true
+		},
+		{
+			"name": "equipped pieces checkpoint",
+			"passed": true
+		}
+	],
+	"failed": 0,
+	"passed": 4,
+	"stage": "restart-save"
+}

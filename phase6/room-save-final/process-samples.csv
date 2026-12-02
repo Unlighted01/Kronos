@@ -1,0 +1,6 @@
+"utc","elapsed_sec","cpu_total_sec","cpu_machine_pct","private_bytes","working_set_bytes","private_working_set_bytes","gpu_busiest_engine_pct","gpu_dedicated_bytes","gpu_shared_bytes","native_handle","native_visible","native_topmost","dpi","pinned_requested"
+"2026-12-02T10:43:57.2505325Z","0","0",,"116338688","132702208","55545856","0","6443008","8568832","0","False","False","0",
+"2026-12-02T10:43:58.2599363Z","1.68","0.796875","3.952","130232320","149823488",,,,,"0","False","False","0",
+"2026-12-02T10:43:59.2824462Z","2.696","0.875","0.6409","130232320","149823488",,,,,"657656","True","False","96","false"
+"2026-12-02T10:44:00.3031619Z","3.717","0.9375","0.5105","130232320","149827584",,,,,"657656","True","False","96","false"
+"2026-12-02T10:44:01.3280652Z","4.743","1.03125","0.7611","135348224","153608192",,,,,"657656","True","False","96","false"

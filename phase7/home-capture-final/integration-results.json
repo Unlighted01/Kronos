@@ -1,0 +1,53 @@
+{
+	"checks": [
+		{
+			"name": "official matching release",
+			"passed": true
+		},
+		{
+			"name": "small transparent default retained",
+			"passed": true
+		},
+		{
+			"name": "home-compact remains truly transparent",
+			"passed": true
+		},
+		{
+			"name": "room draws no floor ramps or platforms",
+			"passed": true
+		},
+		{
+			"name": "wardrobe fits its tab",
+			"passed": true
+		},
+		{
+			"name": "autonomy announces doorway intent",
+			"passed": true
+		},
+		{
+			"name": "doorway-intent remains truly transparent",
+			"passed": true
+		},
+		{
+			"name": "autonomous route reaches garden",
+			"passed": true
+		},
+		{
+			"name": "garden-compact remains truly transparent",
+			"passed": true
+		},
+		{
+			"name": "room selector and wardrobe fit",
+			"passed": true
+		},
+		{
+			"name": "garden doorway returns home",
+			"passed": true
+		}
+	],
+	"current": "room_home",
+	"failed": 0,
+	"passed": 11,
+	"stage": "capture",
+	"trips": 2
+}

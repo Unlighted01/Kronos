@@ -1,0 +1,32 @@
+{
+  "engine": "4.7.2.stable.official.ed1daf0bf",
+  "branch": "rebuild/game-only",
+  "built_utc": "2026-12-02T02:12:10.0537881Z",
+  "art": "Three new storybook Shiba atlases; bounded imports and authored animation metadata",
+  "files": [
+    {
+      "preset": "Windows Release",
+      "file": "C:\\Users\\netne\\Codes\\Kronos\\Kronos\\release\\game-only-phase3\\Kronos.exe",
+      "bytes": 109268480,
+      "sha256": "D34D36F3BE1A6C49C56525AE86469B92E4F417DDF0B43CF00DD80C385C4B0562"
+    },
+    {
+      "preset": "Windows Release",
+      "file": "C:\\Users\\netne\\Codes\\Kronos\\Kronos\\release\\game-only-phase3\\Kronos.pck",
+      "bytes": 2212676,
+      "sha256": "273E343F263B65D6451196FA583FAB60B09A2016CDFD7BE482DDFBD60E0E2AEC"
+    },
+    {
+      "preset": "Windows Benchmark",
+      "file": "C:\\Users\\netne\\Codes\\Kronos\\Kronos\\phase3\\.work\\benchmark\\Kronos.exe",
+      "bytes": 109268480,
+      "sha256": "D34D36F3BE1A6C49C56525AE86469B92E4F417DDF0B43CF00DD80C385C4B0562"
+    },
+    {
+      "preset": "Windows Benchmark",
+      "file": "C:\\Users\\netne\\Codes\\Kronos\\Kronos\\phase3\\.work\\benchmark\\Kronos.pck",
+      "bytes": 2261892,
+      "sha256": "CAAFB748762B11FB9E7CBAEB4538CA2B57985DE6BE6C7A3AF84A5C1B51490623"
+    }
+  ]
+}

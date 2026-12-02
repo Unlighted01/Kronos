@@ -1,0 +1,134 @@
+{
+	"checks": [
+		{
+			"name": "matching release engine",
+			"passed": true
+		},
+		{
+			"name": "native tray available",
+			"passed": true
+		},
+		{
+			"name": "single page at motion stage",
+			"passed": true
+		},
+		{
+			"name": "three pages at full art stage",
+			"passed": true
+		},
+		{
+			"name": "hidden art cycle 0",
+			"passed": true
+		},
+		{
+			"name": "hidden art cycle 1",
+			"passed": true
+		},
+		{
+			"name": "hidden art cycle 2",
+			"passed": true
+		},
+		{
+			"name": "hidden art cycle 3",
+			"passed": true
+		},
+		{
+			"name": "hidden art cycle 4",
+			"passed": true
+		},
+		{
+			"name": "hidden art cycle 5",
+			"passed": true
+		},
+		{
+			"name": "hidden art cycle 6",
+			"passed": true
+		},
+		{
+			"name": "hidden art cycle 7",
+			"passed": true
+		},
+		{
+			"name": "hidden art cycle 8",
+			"passed": true
+		},
+		{
+			"name": "hidden art cycle 9",
+			"passed": true
+		},
+		{
+			"name": "hidden art cycle 10",
+			"passed": true
+		},
+		{
+			"name": "hidden art cycle 11",
+			"passed": true
+		},
+		{
+			"name": "hidden art cycle 12",
+			"passed": true
+		},
+		{
+			"name": "hidden art cycle 13",
+			"passed": true
+		},
+		{
+			"name": "hidden art cycle 14",
+			"passed": true
+		},
+		{
+			"name": "hidden art cycle 15",
+			"passed": true
+		},
+		{
+			"name": "hidden art cycle 16",
+			"passed": true
+		},
+		{
+			"name": "hidden art cycle 17",
+			"passed": true
+		},
+		{
+			"name": "hidden art cycle 18",
+			"passed": true
+		},
+		{
+			"name": "hidden art cycle 19",
+			"passed": true
+		},
+		{
+			"name": "no retained actor nodes after 20 cycles",
+			"passed": true
+		},
+		{
+			"name": "no frames during entire inactive sample",
+			"passed": true
+		},
+		{
+			"name": "world stopped for inactive sample",
+			"passed": true
+		},
+		{
+			"name": "restore recreates Shiba from native tray callback",
+			"passed": true
+		},
+		{
+			"name": "restore accounts elapsed time",
+			"passed": true
+		}
+	],
+	"engine": {
+		"build": "official",
+		"hash": "ed1daf0bf001b61586d9930840f2f1394092c079",
+		"hex": 263938,
+		"major": 4,
+		"minor": 7,
+		"patch": 2,
+		"status": "stable",
+		"string": "4.7.2-stable (official)",
+		"timestamp": 0
+	},
+	"failed": 0,
+	"passed": 29,
+	"smoke": false
+}

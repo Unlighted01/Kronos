@@ -1,0 +1,25 @@
+{
+	"checks": [
+		{
+			"name": "official matching release",
+			"passed": true
+		},
+		{
+			"name": "small transparent default retained",
+			"passed": true
+		},
+		{
+			"name": "restart fixture reaches partial berry",
+			"passed": true
+		},
+		{
+			"name": "offline departure is durable data",
+			"passed": true
+		}
+	],
+	"current": "room_home",
+	"failed": 0,
+	"passed": 4,
+	"stage": "offline-save",
+	"trips": 0
+}

@@ -1,0 +1,15 @@
+{
+  "tool": "built-in image_gen",
+  "prompts": [
+    "Use case: illustration-story. A single original 2D game prop sprite, a small open arched woodland-home doorway made of warm oak and woven twigs with a few ivy leaves and tiny amber hinge details. Soft gouache, fine warm-brown contours, cream highlights. Miniature woodland storybook style matching a cheeky red-and-cream Shiba. FRONT VIEW, clear silhouette at 40x60 game pixels. Standalone upright doorway with its opening GENUINELY TRANSPARENT so the desktop can be seen through it; no black, no filled panel, no wall, floor, shadow, scenery, text, grid or characters. Generous real alpha padding. Door frame only, tasteful ivy on outside.",
+    "Use case: illustration-story. Original transparent 2D game sprite atlas, exactly TWO equal square cells in ONE horizontal row. Left cell: a small open arched garden gate/doorway made of mossy pale branches, with two fern leaves outside the posts and a small cream flower. Front view, upright, transparent opening, no wall. Right cell: one compact low cluster of woodland ferns, three broad moss-green fronds and two tiny cream flowers, freestanding, side-on silhouette. Soft gouache, warm-brown fine contours, cream highlights; miniature woodland storybook game art matching an illustrated Shiba. Readable at 30-60 game pixels. Both isolated with generous transparent spacing. NO filled background, dark door interior, floor, shadows, labels, grid, characters or full scene. Genuine transparent alpha including inside doorway."
+  ],
+  "revision_prompt": "Edit this game prop to be a clean transparent cutout. Preserve the painted oak/ivy arch itself exactly. REMOVE every brown/gold glow, haze, shadow and colored background OUTSIDE the wooden frame AND INSIDE the opening; those regions must be fully transparent alpha, including all space between the posts. Keep warm brown detail that is actually part of the wood. Do not replace the background with black. No added scene or elements.",
+  "assets": [
+    "kronos-game/content/rooms/home.png",
+    "kronos-game/content/rooms/garden.png"
+  ],
+  "chosen_source": "exec-c07cb146-9479-48a3-b1f2-19664ca95003.png",
+  "notes": "Both room-local source PNGs use the clean two-cell garden atlas unchanged. Home uses a warm runtime tint. The separate oak-door generation and glow-removal revision were rejected because residual glow weakened desktop transparency.",
+  "import": "Lossless; no mipmaps; home max edge256 (256x128 RGBA8=0.125MiB), garden512 (512x256=0.5MiB). Only the current room atlas is retained. Alpha bounds stored separately in frames.json."
+}

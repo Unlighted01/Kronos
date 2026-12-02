@@ -1,3 +1,5 @@
+> **Legacy architecture reference.** Current modules are in [kronos-game](kronos-game/README.md): two streamed woodland rooms, flat production routes, autonomous doorways, durable care/outfits and small transparent presentation. See [Phase 7A Home](phase7/README.md), [measured report](phase7/PHASE7_HOME_REPORT.md) and [Phase 0 decisions](phase0/PHASE0_REPORT.md). Legacy assets are absent from this checkout.
+
 # ⏳ KRONOS — Master Codebase Connections & Architecture Overview
 
 > **Single-Source-of-Truth Architectural Blueprint for Humans & AI Agents**  

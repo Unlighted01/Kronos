@@ -1,0 +1,82 @@
+{
+	"checks": [
+		{
+			"name": "isolated physics space",
+			"passed": true
+		},
+		{
+			"name": "compact center maps correctly",
+			"passed": true
+		},
+		{
+			"name": "resize keeps fixed world size",
+			"passed": true
+		},
+		{
+			"name": "resize does not move pet",
+			"passed": true
+		},
+		{
+			"name": "expanded center maps correctly",
+			"passed": true
+		},
+		{
+			"name": "left input takes manual ownership",
+			"passed": true
+		},
+		{
+			"name": "opposite keys cancel",
+			"passed": true
+		},
+		{
+			"name": "remaining held key keeps movement",
+			"passed": true
+		},
+		{
+			"name": "focus loss clears all keys",
+			"passed": true
+		},
+		{
+			"name": "roam shortcut restores autonomy",
+			"passed": true
+		},
+		{
+			"name": "scaled pointer picks ball",
+			"passed": true
+		},
+		{
+			"name": "leaving viewport cancels drag",
+			"passed": true
+		},
+		{
+			"name": "window-level mouse release ends drag",
+			"passed": true
+		},
+		{
+			"name": "snapshot cancels held toy",
+			"passed": true
+		},
+		{
+			"name": "old physics world is freed",
+			"passed": true
+		},
+		{
+			"name": "snapshot restores pet position",
+			"passed": true
+		},
+		{
+			"name": "restore starts with safe velocities",
+			"passed": true
+		},
+		{
+			"name": "restored airborne pet lands safely",
+			"passed": true
+		},
+		{
+			"name": "game keys cannot activate a focused header button",
+			"passed": true
+		}
+	],
+	"failed": 0,
+	"passed": 19
+}

@@ -1,0 +1,51 @@
+{
+	"checks": [
+		{
+			"name": "matching official release",
+			"passed": true
+		},
+		{
+			"name": "small transparent player default",
+			"passed": true
+		},
+		{
+			"name": "autonomous pet, no permanent care panel",
+			"passed": true
+		},
+		{
+			"name": "compact framebuffer has actual transparent pixels",
+			"passed": true
+		},
+		{
+			"name": "compact is rendered, not blank",
+			"passed": true
+		},
+		{
+			"name": "care and wardrobe available on demand",
+			"passed": true
+		},
+		{
+			"name": "wardrobe fits inside stage",
+			"passed": true
+		},
+		{
+			"name": "preview updates pet without changing save",
+			"passed": true
+		},
+		{
+			"name": "closing menu cancels preview",
+			"passed": true
+		},
+		{
+			"name": "preview loads only its texture",
+			"passed": true
+		},
+		{
+			"name": "cancel releases preview GPU texture",
+			"passed": true
+		}
+	],
+	"failed": 0,
+	"passed": 11,
+	"stage": "capture"
+}

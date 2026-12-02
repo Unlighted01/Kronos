@@ -1,0 +1,44 @@
+{
+  "files": [
+    {
+      "name": "templates/version.txt",
+      "bytes": 13,
+      "zip_crc32": 1150721213,
+      "sha256": "38885C88F75ABBC797A1DB7559719800279A00CFB9FA8B2E2868A7F6F84BAD2E",
+      "installed_path": "C:\\Users\\netne\\AppData\\Roaming\\Godot\\export_templates\\4.7.2.stable\\version.txt"
+    },
+    {
+      "name": "templates/windows_debug_x86_64_console.exe",
+      "bytes": 188928,
+      "zip_crc32": 2615479594,
+      "sha256": "5514C7645EE897A01F540D3CF22EDE5BADF92394521A08BFAB66A54D7369E6E6",
+      "installed_path": "C:\\Users\\netne\\AppData\\Roaming\\Godot\\export_templates\\4.7.2.stable\\windows_debug_x86_64_console.exe"
+    },
+    {
+      "name": "templates/windows_debug_x86_64.exe",
+      "bytes": 103176704,
+      "zip_crc32": 2852782436,
+      "sha256": "51498B72B3A237F882EBD7D1787F06A4BC1EAF0572DAAB93837ADCFD3CFDC107",
+      "installed_path": "C:\\Users\\netne\\AppData\\Roaming\\Godot\\export_templates\\4.7.2.stable\\windows_debug_x86_64.exe"
+    },
+    {
+      "name": "templates/windows_release_x86_64_console.exe",
+      "bytes": 188928,
+      "zip_crc32": 3009174634,
+      "sha256": "52BDCAE9068E8D23B840E5C63B0C1798FFE2CB66144E5C4BC7AF11FB8C8600DF",
+      "installed_path": "C:\\Users\\netne\\AppData\\Roaming\\Godot\\export_templates\\4.7.2.stable\\windows_release_x86_64_console.exe"
+    },
+    {
+      "name": "templates/windows_release_x86_64.exe",
+      "bytes": 109268480,
+      "zip_crc32": 518542888,
+      "sha256": "D34D36F3BE1A6C49C56525AE86469B92E4F417DDF0B43CF00DD80C385C4B0562",
+      "installed_path": "C:\\Users\\netne\\AppData\\Roaming\\Godot\\export_templates\\4.7.2.stable\\windows_release_x86_64.exe"
+    }
+  ],
+  "selection": "Windows x86_64 debug/release and console wrappers only",
+  "version": "4.7.2.stable",
+  "official_archive": "https://godot-releases.nbg1.your-objectstorage.com/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz",
+  "verification": "Official HTTPS source, exact ZIP entry sizes and CRC32, per-file SHA256 recorded; complete 1.28-GB archive SHA256 not verified because only selected ranges were downloaded.",
+  "official_release": "https://github.com/godotengine/godot-builds/releases/tag/4.7.2-stable"
+}

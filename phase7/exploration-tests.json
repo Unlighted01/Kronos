@@ -1,0 +1,956 @@
+{
+	"checks": [
+		{
+			"name": "fresh exploration valid",
+			"passed": true
+		},
+		{
+			"name": "unknown destination rejected",
+			"passed": true
+		},
+		{
+			"name": "same room does not create trip",
+			"passed": true
+		},
+		{
+			"name": "failed journey write leaves state unchanged",
+			"passed": true
+		},
+		{
+			"name": "duplicate destination reuses journey",
+			"passed": true
+		},
+		{
+			"name": "stale token cannot transfer",
+			"passed": true
+		},
+		{
+			"name": "transfer commits discovery and safe arrival",
+			"passed": true
+		},
+		{
+			"name": "completed trip cannot replay",
+			"passed": true
+		},
+		{
+			"name": "short hide resumes an approach",
+			"passed": true
+		},
+		{
+			"name": "due hidden journey resolves once in data",
+			"passed": true
+		},
+		{
+			"name": "nonfinite room positions rejected",
+			"passed": true
+		},
+		{
+			"name": "cross-room object identity rejected",
+			"passed": true
+		},
+		{
+			"name": "home scene has isolated physics world",
+			"passed": true
+		},
+		{
+			"name": "fixture reaches partial meal",
+			"passed": true
+		},
+		{
+			"name": "transition cancels stale feeding callback",
+			"passed": true
+		},
+		{
+			"name": "door handoff loads garden",
+			"passed": true
+		},
+		{
+			"name": "old pet freed before replacement",
+			"passed": true
+		},
+		{
+			"name": "garden uses mirrored flat routes",
+			"passed": true
+		},
+		{
+			"name": "home page evicted and garden page loaded",
+			"passed": true
+		},
+		{
+			"name": "garden has no home bowl/bed interactions",
+			"passed": true
+		},
+		{
+			"name": "home food is not consumed in garden",
+			"passed": true
+		},
+		{
+			"name": "return home restores preview and room",
+			"passed": true
+		},
+		{
+			"name": "partial home meal completes once after return",
+			"passed": true
+		},
+		{
+			"name": "same food unit retained across rooms",
+			"passed": true
+		},
+		{
+			"name": "fixture holds room ball",
+			"passed": true
+		},
+		{
+			"name": "door approach releases dragged ball",
+			"passed": true
+		},
+		{
+			"name": "100 room transitions finish",
+			"passed": true
+		},
+		{
+			"name": "100 transitions keep one pet and viewport",
+			"passed": true
+		},
+		{
+			"name": "100 transitions keep nodes bounded",
+			"passed": true
+		},
+		{
+			"name": "room/content cache remains at eight pages or fewer",
+			"passed": true
+		},
+		{
+			"name": "food trust and all equipment survive 100 switches",
+			"passed": true
+		},
+		{
+			"name": "autonomy announces room intent before departure",
+			"passed": true
+		},
+		{
+			"name": "autonomous pet walks to garden doorway",
+			"passed": true
+		},
+		{
+			"name": "garden far ground waypoint reachable",
+			"passed": true
+		},
+		{
+			"name": "garden doorway returns home from far ground waypoint",
+			"passed": true
+		},
+		{
+			"name": "rooms objects and outfit survive disk reload",
+			"passed": true
+		},
+		{
+			"name": "schema 3 migration preserves care/outfit",
+			"passed": true
+		}
+	],
+	"failed": 0,
+	"passed": 37,
+	"samples": [
+		{
+			"cache": 7,
+			"index": 0,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 1,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 2,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 3,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 4,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 5,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 6,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 7,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 8,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 9,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 10,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 11,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 12,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 13,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 14,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 15,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 16,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 17,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 18,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 19,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 20,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 21,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 22,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 23,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 24,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 25,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 26,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 27,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 28,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 29,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 30,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 31,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 32,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 33,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 34,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 35,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 36,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 37,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 38,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 39,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 40,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 41,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 42,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 43,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 44,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 45,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 46,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 47,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 48,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 49,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 50,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 51,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 52,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 53,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 54,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 55,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 56,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 57,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 58,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 59,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 60,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 61,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 62,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 63,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 64,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 65,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 66,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 67,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 68,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 69,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 70,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 71,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 72,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 73,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 74,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 75,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 76,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 77,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 78,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 79,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 80,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 81,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 82,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 83,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 84,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 85,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 86,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 87,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 88,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 89,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 90,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 91,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 92,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 93,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 94,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 95,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 96,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 97,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 98,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_garden",
+			"viewports": 1
+		},
+		{
+			"cache": 7,
+			"index": 99,
+			"nodes": 141,
+			"pets": 1,
+			"room": "room_home",
+			"viewports": 1
+		}
+	]
+}

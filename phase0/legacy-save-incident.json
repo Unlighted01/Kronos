@@ -1,0 +1,23 @@
+{
+  "incident": "Initial bundled-release smoke launch used its embedded legacy configuration and wrote normal save files. No pre-run snapshot exists, so no automatic rollback was attempted. Accepted source benchmark uses isolated Final profile.",
+  "files": [
+    {
+      "name": "kronos_save.json",
+      "bytes": 3746,
+      "last_write_utc": "2026-12-01T11:35:13.7387092Z",
+      "sha256": "97636565DB5729BDEC2FCE2C1EE455771C11762ADDE46FECAF766D02BDD7A7E2"
+    },
+    {
+      "name": "kronos_save.bak",
+      "bytes": 3745,
+      "last_write_utc": "2026-12-01T11:35:13.7377084Z",
+      "sha256": "F5B850E6581875FD2A25FD76678422D36B9F331C56BE9433F7DC5784FCF44BBE"
+    },
+    {
+      "name": "kronos_dtr.json",
+      "bytes": 2,
+      "last_write_utc": "2026-12-01T11:35:29.2314170Z",
+      "sha256": "4F53CDA18C2BAA0C0354BB5F9A3ECBE5ED12AB4D8E11BA873C2F11161202B945"
+    }
+  ]
+}

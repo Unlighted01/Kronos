@@ -1,0 +1,7 @@
+{
+  "engine_exe_bytes": 109210112,
+  "runtime_version": "4.7.1.stable.official.a13da4feb",
+  "removed_embedded_pack_bytes": 2964588,
+  "accepted": false,
+  "outcome": "Temporary payload-stripped executable was rejected as invalid by Windows, restored immediately from original ZIP, and NOT used for accepted measurements."
+}

@@ -1,0 +1,86 @@
+{
+	"checks": [
+		{
+			"name": "Home has only invisible boundary colliders",
+			"passed": true
+		},
+		{
+			"name": "all Home waypoints share one ground level",
+			"passed": true
+		},
+		{
+			"name": "Home atlas bounded to half MiB RGBA8",
+			"passed": true
+		},
+		{
+			"name": "doorway opening has true alpha",
+			"passed": true
+		},
+		{
+			"name": "compact care paper is absent",
+			"passed": true
+		},
+		{
+			"name": "idle Home label does not cover desktop",
+			"passed": true
+		},
+		{
+			"name": "compact buttons have accessible names and focus",
+			"passed": true
+		},
+		{
+			"name": "Care opens without wardrobe table",
+			"passed": true
+		},
+		{
+			"name": "room selector stays with menu tabs",
+			"passed": true
+		},
+		{
+			"name": "Wardrobe replaces Care panel",
+			"passed": true
+		},
+		{
+			"name": "room selector remains visible in Wardrobe tab",
+			"passed": true
+		},
+		{
+			"name": "room selector fits menu tabs",
+			"passed": true
+		},
+		{
+			"name": "wardrobe content fits menu bounds",
+			"passed": true
+		},
+		{
+			"name": "switching back to care discards try-on",
+			"passed": true
+		},
+		{
+			"name": "repeated fern touches retain at most one tween",
+			"passed": true
+		},
+		{
+			"name": "fern returns to rest without perpetual animation",
+			"passed": true
+		},
+		{
+			"name": "shared paper and ink meet text contrast",
+			"passed": true
+		},
+		{
+			"name": "flat doorway route still reaches garden",
+			"passed": true
+		},
+		{
+			"name": "garden also has no elevated collision geometry",
+			"passed": true
+		},
+		{
+			"name": "Home art unloads on room change",
+			"passed": true
+		}
+	],
+	"failed": 0,
+	"passed": 20
+}

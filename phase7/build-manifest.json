@@ -1,0 +1,32 @@
+{
+  "engine": "4.7.2.stable.official.ed1daf0bf",
+  "files": [
+    {
+      "preset": "Windows Release",
+      "file": "C:\\Users\\netne\\Codes\\Kronos\\Kronos\\release\\game-only-phase7\\Kronos.exe",
+      "bytes": 109268480,
+      "sha256": "D34D36F3BE1A6C49C56525AE86469B92E4F417DDF0B43CF00DD80C385C4B0562"
+    },
+    {
+      "preset": "Windows Release",
+      "file": "C:\\Users\\netne\\Codes\\Kronos\\Kronos\\release\\game-only-phase7\\Kronos.pck",
+      "bytes": 1962396,
+      "sha256": "628DAC17C195744C181D01CAFB01BB88431ACA0627867797FD560EFB517235D9"
+    },
+    {
+      "preset": "Windows Benchmark",
+      "file": "C:\\Users\\netne\\Codes\\Kronos\\Kronos\\phase7\\.work\\benchmark\\Kronos.exe",
+      "bytes": 109268480,
+      "sha256": "D34D36F3BE1A6C49C56525AE86469B92E4F417DDF0B43CF00DD80C385C4B0562"
+    },
+    {
+      "preset": "Windows Benchmark",
+      "file": "C:\\Users\\netne\\Codes\\Kronos\\Kronos\\phase7\\.work\\benchmark\\Kronos.pck",
+      "bytes": 2091924,
+      "sha256": "6D376A3B2F7FCA6269F95F30D88598F823F54D9A3E6DFF4F3922F909752E48D1"
+    }
+  ],
+  "built_utc": "2026-12-02T13:10:22.2607438Z",
+  "branch": "rebuild/game-only",
+  "art": "Storybook Home arch/fern512x256; shared Shiba/care/costumes; no mipmaps, no terrain"
+}

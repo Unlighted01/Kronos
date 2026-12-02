@@ -1,0 +1,139 @@
+{
+  "sampled_private_peak_mib": 147.9219,
+  "modes": [
+    {
+      "mode": "compact_visible",
+      "engine_samples": 142,
+      "sample_span_sec": 142.748,
+      "state_pass": true,
+      "invalid_state_samples": 0,
+      "native_visibility_pass": true,
+      "invalid_native_samples": 0,
+      "os_samples": 118,
+      "cpu_machine_pct": 0.5863,
+      "private_mib": {
+        "p95": 140.1445,
+        "samples": 118,
+        "max": 140.1445,
+        "min": 136.3086,
+        "mean": 138.4039
+      },
+      "working_set_mib": {
+        "p95": 151.6758,
+        "samples": 118,
+        "max": 151.6914,
+        "min": 151.4727,
+        "mean": 151.5719
+      },
+      "private_working_set_mib": {
+        "p95": 81.0703,
+        "samples": 23,
+        "max": 81.0703,
+        "min": 80.9648,
+        "mean": 81.0348
+      },
+      "gpu_engine_pct": {
+        "p95": 0.0,
+        "samples": 23,
+        "max": 0.0,
+        "min": 0.0,
+        "mean": 0.0
+      },
+      "gpu_dedicated_mib": {
+        "p95": 21.3828,
+        "samples": 23,
+        "max": 21.3828,
+        "min": 18.8828,
+        "mean": 20.2959
+      },
+      "gpu_shared_mib": {
+        "p95": 27.1562,
+        "samples": 23,
+        "max": 27.1562,
+        "min": 27.1562,
+        "mean": 27.1562
+      },
+      "fps": {
+        "p95": 31.0,
+        "samples": 142,
+        "max": 31.0,
+        "min": 16.0,
+        "mean": 29.7817
+      },
+      "process_ms": {
+        "p95": 20.813,
+        "samples": 142,
+        "max": 517.34,
+        "min": 1.154,
+        "mean": 12.6838
+      },
+      "physics_ms": {
+        "p95": 18.712,
+        "samples": 142,
+        "max": 46.671,
+        "min": 0.139,
+        "mean": 2.004
+      },
+      "cached_pages": {
+        "p95": 4.0,
+        "samples": 142,
+        "max": 4.0,
+        "min": 4.0,
+        "mean": 4.0
+      },
+      "nodes": {
+        "p95": 100.0,
+        "samples": 142,
+        "max": 100.0,
+        "min": 100.0,
+        "mean": 100.0
+      },
+      "resources": {
+        "p95": 26.0,
+        "samples": 142,
+        "max": 26.0,
+        "min": 26.0,
+        "mean": 26.0
+      },
+      "engine_texture_mib": {
+        "p95": 10.3379,
+        "samples": 142,
+        "max": 10.3379,
+        "min": 10.3379,
+        "mean": 10.3379
+      },
+      "engine_render_mib": {
+        "p95": 20.5501,
+        "samples": 142,
+        "max": 20.5501,
+        "min": 20.5464,
+        "mean": 20.5492
+      },
+      "frames_drawn_delta": 4222.0,
+      "world_seconds_delta": 141.836,
+      "memory_goal_mib": 150,
+      "memory_ceiling_mib": 250,
+      "cpu_goal_pct": 1.0,
+      "memory_goal_pass": true,
+      "memory_ceiling_pass": true,
+      "cpu_pass": true,
+      "reference_gpu_limits": {
+        "shared_max_mib": 64,
+        "dedicated_max_mib": 64,
+        "engine_mean_pct": 1.0
+      },
+      "gpu_pass": true
+    }
+  ],
+  "notes": [
+    "Fifteen minutes per active mode plus five minutes hidden at 30 FPS / 60-Hz physics. Framebuffer capture is a separate review run. Warmups and three-second OS boundary margins excluded.",
+    "FPS is main-loop cadence; static views render only on change. Minimized/disabled render counters can be stale; frames_drawn is the inactivity proof.",
+    "Engine static-memory monitor is unavailable/zero in the release template, not zero actual engine RAM.",
+    "Reference GPU limits apply to this care room with three Shiba atlases and one 512px prop page on the measured RTX 3050, not all GPUs or future content.",
+    "No real OS sleep, alternate monitor topology or system DPI change was performed; clock gaps and monitor bounds have automated coverage."
+  ],
+  "native_topmost_verified": false,
+  "runtime": "Official 4.7.2 release; instrumented verification preset",
+  "sampled_working_set_peak_mib": 152.1641,
+  "logical_processors": 12
+}

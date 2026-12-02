@@ -1,0 +1,430 @@
+{
+  "note": "RGBA8 estimate is base-level pixel payload only, not runtime memory; excludes mipmaps, compression, driver allocations and node overhead. Opaque corners are diagnostic, not proof of an unwanted background.",
+  "rgba8_base_bytes": 17810764.0,
+  "categories": [
+    {
+      "category": "items",
+      "bytes": 61371.0,
+      "count": 103
+    },
+    {
+      "category": "pets",
+      "bytes": 228894.0,
+      "count": 177
+    },
+    {
+      "category": "plants",
+      "bytes": 18993.0,
+      "count": 8
+    },
+    {
+      "category": "rooms",
+      "bytes": 3820934.0,
+      "count": 142
+    },
+    {
+      "category": "ui",
+      "bytes": 1067711.0,
+      "count": 46
+    }
+  ],
+  "png_count": 476,
+  "duplicate_pixel_files": [
+    {
+      "paths": [
+        "sprites/pets/capybara/walk_2.png",
+        "sprites/pets/capybara/walk_5.png"
+      ],
+      "count": 2
+    },
+    {
+      "paths": [
+        "sprites/items/feeding/onigiri_stage_1.png",
+        "sprites/items/feeding/sushi_stage_1.png"
+      ],
+      "count": 2
+    },
+    {
+      "paths": [
+        "sprites/items/sushi.png",
+        "sprites/items/feeding/onigiri_stage_0.png",
+        "sprites/items/feeding/sushi_stage_0.png"
+      ],
+      "count": 3
+    },
+    {
+      "paths": [
+        "sprites/pets/cat/nap_1.png",
+        "sprites/pets/cat/nap_3.png"
+      ],
+      "count": 2
+    },
+    {
+      "paths": [
+        "sprites/items/croissant.png",
+        "sprites/items/feeding/croissant_stage_0.png"
+      ],
+      "count": 2
+    },
+    {
+      "paths": [
+        "sprites/items/boba.png",
+        "sprites/items/feeding/boba_stage_0.png"
+      ],
+      "count": 2
+    },
+    {
+      "paths": [
+        "sprites/items/energy_drink.png",
+        "sprites/items/feeding/energy_drink_stage_0.png"
+      ],
+      "count": 2
+    },
+    {
+      "paths": [
+        "sprites/items/ramen.png",
+        "sprites/items/feeding/ramen_stage_0.png"
+      ],
+      "count": 2
+    },
+    {
+      "paths": [
+        "sprites/pets/redpanda/walk_2.png",
+        "sprites/pets/redpanda/walk_4.png"
+      ],
+      "count": 2
+    },
+    {
+      "paths": [
+        "sprites/pets/bunny/walk_1.png",
+        "sprites/pets/bunny/walk_5.png"
+      ],
+      "count": 2
+    },
+    {
+      "paths": [
+        "sprites/pets/fox/walk_1.png",
+        "sprites/pets/fox/walk_4.png"
+      ],
+      "count": 2
+    },
+    {
+      "paths": [
+        "sprites/items/matcha.png",
+        "sprites/items/feeding/matcha_stage_0.png"
+      ],
+      "count": 2
+    },
+    {
+      "paths": [
+        "sprites/items/pancake.png",
+        "sprites/items/feeding/pancake_stage_0.png"
+      ],
+      "count": 2
+    },
+    {
+      "paths": [
+        "sprites/pets/redpanda/walk_1.png",
+        "sprites/pets/redpanda/walk_5.png"
+      ],
+      "count": 2
+    },
+    {
+      "paths": [
+        "sprites/items/bento.png",
+        "sprites/items/feeding/bento_stage_0.png"
+      ],
+      "count": 2
+    },
+    {
+      "paths": [
+        "sprites/pets/cat/victory_1.png",
+        "sprites/pets/cat/victory_3.png"
+      ],
+      "count": 2
+    },
+    {
+      "paths": [
+        "sprites/items/donut.png",
+        "sprites/items/feeding/donut_stage_0.png"
+      ],
+      "count": 2
+    },
+    {
+      "paths": [
+        "sprites/items/coffee.png",
+        "sprites/items/feeding/coffee_stage_0.png"
+      ],
+      "count": 2
+    },
+    {
+      "paths": [
+        "sprites/items/feeding/onigiri_stage_2.png",
+        "sprites/items/feeding/sushi_stage_2.png"
+      ],
+      "count": 2
+    },
+    {
+      "paths": [
+        "sprites/items/mystery_box.png",
+        "sprites/items/feeding/mystery_box_stage_0.png"
+      ],
+      "count": 2
+    },
+    {
+      "paths": [
+        "sprites/pets/fox/walk_0.png",
+        "sprites/pets/fox/walk_5.png"
+      ],
+      "count": 2
+    }
+  ],
+  "variants": [
+    {
+      "Path": "sprites/pets/shiba/test_idle_0.png",
+      "Width": 32,
+      "Height": 32
+    },
+    {
+      "Path": "sprites/rooms/livingroom/amphora_hires.png",
+      "Width": 186,
+      "Height": 242
+    },
+    {
+      "Path": "sprites/rooms/livingroom/amphora_preview.png",
+      "Width": 60,
+      "Height": 78
+    },
+    {
+      "Path": "sprites/rooms/livingroom/brazier_hires.png",
+      "Width": 216,
+      "Height": 310
+    },
+    {
+      "Path": "sprites/rooms/livingroom/ceiling_tile_hires.png",
+      "Width": 294,
+      "Height": 195
+    },
+    {
+      "Path": "sprites/rooms/livingroom/chandelier_hires.png",
+      "Width": 123,
+      "Height": 280
+    },
+    {
+      "Path": "sprites/rooms/livingroom/column_drapes_hires.png",
+      "Width": 110,
+      "Height": 359
+    },
+    {
+      "Path": "sprites/rooms/livingroom/column_hires.png",
+      "Width": 118,
+      "Height": 376
+    },
+    {
+      "Path": "sprites/rooms/livingroom/column_preview.png",
+      "Width": 84,
+      "Height": 276
+    },
+    {
+      "Path": "sprites/rooms/livingroom/cornucopia_hires.png",
+      "Width": 235,
+      "Height": 216
+    },
+    {
+      "Path": "sprites/rooms/livingroom/couch_hires.png",
+      "Width": 513,
+      "Height": 326
+    },
+    {
+      "Path": "sprites/rooms/livingroom/couch_preview.png",
+      "Width": 252,
+      "Height": 162
+    },
+    {
+      "Path": "sprites/rooms/livingroom/firewood_hires.png",
+      "Width": 203,
+      "Height": 240
+    },
+    {
+      "Path": "sprites/rooms/livingroom/floor_amphora_hires.png",
+      "Width": 193,
+      "Height": 272
+    },
+    {
+      "Path": "sprites/rooms/livingroom/floor_tile_hires.png",
+      "Width": 373,
+      "Height": 376
+    },
+    {
+      "Path": "sprites/rooms/livingroom/floor_tile_preview.png",
+      "Width": 96,
+      "Height": 96
+    },
+    {
+      "Path": "sprites/rooms/livingroom/food_platter_hires.png",
+      "Width": 212,
+      "Height": 137
+    },
+    {
+      "Path": "sprites/rooms/livingroom/hanging_herbs_hires.png",
+      "Width": 229,
+      "Height": 256
+    },
+    {
+      "Path": "sprites/rooms/livingroom/hearth_hires.png",
+      "Width": 409,
+      "Height": 410
+    },
+    {
+      "Path": "sprites/rooms/livingroom/hearth_preview.png",
+      "Width": 240,
+      "Height": 240
+    },
+    {
+      "Path": "sprites/rooms/livingroom/ivy_vines_hires.png",
+      "Width": 270,
+      "Height": 259
+    },
+    {
+      "Path": "sprites/rooms/livingroom/lyre_hires.png",
+      "Width": 147,
+      "Height": 386
+    },
+    {
+      "Path": "sprites/rooms/livingroom/marble_bust_hires.png",
+      "Width": 102,
+      "Height": 259
+    },
+    {
+      "Path": "sprites/rooms/livingroom/mosaic_medallion_hires.png",
+      "Width": 228,
+      "Height": 239
+    },
+    {
+      "Path": "sprites/rooms/livingroom/olive_planter_hires.png",
+      "Width": 268,
+      "Height": 230
+    },
+    {
+      "Path": "sprites/rooms/livingroom/pillar_pedestal_hires.png",
+      "Width": 158,
+      "Height": 420
+    },
+    {
+      "Path": "sprites/rooms/livingroom/rug_hires.png",
+      "Width": 410,
+      "Height": 198
+    },
+    {
+      "Path": "sprites/rooms/livingroom/sconces_hires.png",
+      "Width": 96,
+      "Height": 134
+    },
+    {
+      "Path": "sprites/rooms/livingroom/scroll_shelf_hires.png",
+      "Width": 260,
+      "Height": 213
+    },
+    {
+      "Path": "sprites/rooms/livingroom/shield_hires.png",
+      "Width": 260,
+      "Height": 284
+    },
+    {
+      "Path": "sprites/rooms/livingroom/table_hires.png",
+      "Width": 497,
+      "Height": 227
+    },
+    {
+      "Path": "sprites/rooms/livingroom/table_preview.png",
+      "Width": 312,
+      "Height": 144
+    },
+    {
+      "Path": "sprites/rooms/livingroom/tapestry_hires.png",
+      "Width": 230,
+      "Height": 355
+    },
+    {
+      "Path": "sprites/rooms/livingroom/thurible_hires.png",
+      "Width": 158,
+      "Height": 240
+    },
+    {
+      "Path": "sprites/rooms/livingroom/white_dove_hires.png",
+      "Width": 143,
+      "Height": 116
+    },
+    {
+      "Path": "sprites/rooms/livingroom/interactions/shiba_table_0_hires.png",
+      "Width": 452,
+      "Height": 422
+    },
+    {
+      "Path": "sprites/rooms/livingroom/interactions/shiba_table_1_hires.png",
+      "Width": 452,
+      "Height": 422
+    },
+    {
+      "Path": "sprites/rooms/livingroom/interactions/shiba_table_2_hires.png",
+      "Width": 452,
+      "Height": 422
+    },
+    {
+      "Path": "sprites/rooms/livingroom/interactions/shiba_table_3_hires.png",
+      "Width": 452,
+      "Height": 422
+    }
+  ],
+  "sizes": [
+    {
+      "Name": "32, 32",
+      "Count": 223
+    },
+    {
+      "Name": "16, 16",
+      "Count": 89
+    },
+    {
+      "Name": "12, 12",
+      "Count": 8
+    },
+    {
+      "Name": "20, 20",
+      "Count": 8
+    },
+    {
+      "Name": "16, 10",
+      "Count": 4
+    },
+    {
+      "Name": "452, 422",
+      "Count": 4
+    },
+    {
+      "Name": "92, 74",
+      "Count": 4
+    },
+    {
+      "Name": "64, 24",
+      "Count": 4
+    },
+    {
+      "Name": "48, 16",
+      "Count": 4
+    },
+    {
+      "Name": "32, 48",
+      "Count": 4
+    },
+    {
+      "Name": "380, 88",
+      "Count": 3
+    },
+    {
+      "Name": "84, 116",
+      "Count": 2
+    }
+  ],
+  "png_bytes": 5197903.0
+}

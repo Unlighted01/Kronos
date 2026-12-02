@@ -1,0 +1,33 @@
+{
+	"checks": [
+		{
+			"name": "official matching release",
+			"passed": true
+		},
+		{
+			"name": "small transparent default retained",
+			"passed": true
+		},
+		{
+			"name": "garden and discovery restore",
+			"passed": true
+		},
+		{
+			"name": "one restored pet and room",
+			"passed": true
+		},
+		{
+			"name": "costume and partial food restore",
+			"passed": true
+		},
+		{
+			"name": "offline outcome cannot replay",
+			"passed": true
+		}
+	],
+	"current": "room_garden",
+	"failed": 0,
+	"passed": 6,
+	"stage": "offline-resume",
+	"trips": 1
+}

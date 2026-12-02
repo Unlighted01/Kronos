@@ -1,0 +1,9 @@
+{
+  "pack_sha256": "5756ACEFA24D68FF01193171A4078407057D6B09F8D80445D9E5A515FB343456",
+  "exit_code": 0,
+  "mode": "Headless exported gallery startup, five frames",
+  "passed": true,
+  "stderr": "",
+  "stdout": "Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org\r\n\r\n",
+  "checked_utc": "2026-12-02T01:16:29.4182652Z"
+}

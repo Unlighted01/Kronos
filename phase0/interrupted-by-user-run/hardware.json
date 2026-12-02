@@ -1,0 +1,37 @@
+{
+  "pack_sha256": "E3DAA8DB06D42591626FC8D9D66C30230587866FC3821262D08C31B027443352",
+  "gpu": [
+    {
+      "Name": "NVIDIA GeForce RTX 3050",
+      "DriverVersion": "32.0.16.1714",
+      "CurrentHorizontalResolution": 1920,
+      "CurrentVerticalResolution": 1080,
+      "CurrentRefreshRate": 100
+    }
+  ],
+  "displays": [
+    {
+      "primary": true,
+      "working_area": "{X=0,Y=0,Width=1920,Height=1080}",
+      "bounds": "{X=0,Y=0,Width=1920,Height=1080}"
+    }
+  ],
+  "captured_utc": "2026-12-01T11:41:40.3835123Z",
+  "cpu": {
+    "Name": "AMD Ryzen 5 5600 6-Core Processor              ",
+    "NumberOfCores": 6,
+    "NumberOfLogicalProcessors": 12
+  },
+  "computer": {
+    "TotalPhysicalMemory": 17126776832
+  },
+  "source_commit": "1f81a0a0668ee3aa4676c637a3bcb536677b013c",
+  "runtime_sha256": "AB1824F85BFD8E0E4128182C000C4003A3E042245B2967848D089B2A04B22424",
+  "caveat": "Exact current source running standalone in Godot 4.7.2 editor-capable executable, without editor UI or debugger. NOT an exported release baseline. Matching release templates unavailable; bundled 4.7.1 executable has embedded older content and did not run the new probe. Measurement-only autoload; separate generated save namespace; fixture established by startup smoke test.",
+  "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+  "os": {
+    "Caption": "Microsoft Windows 11 Pro",
+    "Version": "10.0.26300",
+    "BuildNumber": "26300"
+  }
+}

@@ -1,3 +1,5 @@
+> **Game-only rebuild — Phase 7A Home visual benchmark.** Run release/game-only-phase7 or open [kronos-game/project.godot](kronos-game/project.godot) in Godot 4.7.2. An autonomous storybook Shiba lives in a 320×144 transparent overlay with woodland props, a quieter menu and no ramps/platforms. Review Home before expanding the look. [Controls/build](phase7/README.md) · [visual and measured report](phase7/PHASE7_HOME_REPORT.md) · [roadmap](GAME_ONLY_REBUILD_PLAN.md). Physical sleep/display and low-end hardware checks remain open. Documentation below describes the historical productivity project.
+
 <div align="center">
 
 # 🐾 KRONOS

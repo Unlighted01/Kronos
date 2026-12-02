@@ -1,3 +1,5 @@
+> **Legacy product specification, superseded for the rebuild.** The confirmed direction is a game-only miniature woodland home with illustrated storybook art and all-new assets. Use [the product/art contract](phase0/PRODUCT_AND_ART_CONTRACT.md), [current Home visual benchmark](phase7/README.md) and [rebuild plan](GAME_ONLY_REBUILD_PLAN.md). Productivity and mythology requirements below are historical reference.
+
 # ⏳ KRONOS — PRODUCT.md
 *Durable Product Architecture & Design Contract (Powered by Impeccable & Taste Skill)*
 

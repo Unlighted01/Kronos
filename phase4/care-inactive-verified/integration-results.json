@@ -1,0 +1,51 @@
+{
+	"checks": [
+		{
+			"name": "official release",
+			"passed": true
+		},
+		{
+			"name": "autonomous care is default",
+			"passed": true
+		},
+		{
+			"name": "benchmark ignores physical input",
+			"passed": true
+		},
+		{
+			"name": "hidden fixture preserves a partial meal",
+			"passed": true
+		},
+		{
+			"name": "hidden fixture releases room and cache",
+			"passed": true
+		},
+		{
+			"name": "hidden care renders no frames",
+			"passed": true
+		},
+		{
+			"name": "hidden care performs no simulation or consumption",
+			"passed": true
+		},
+		{
+			"name": "care restores from tray",
+			"passed": true
+		},
+		{
+			"name": "restored partial unit is unchanged",
+			"passed": true
+		},
+		{
+			"name": "restored partial meal completes once",
+			"passed": true
+		}
+	],
+	"consumed": 1,
+	"failed": 0,
+	"passed": 10,
+	"receipts": 3,
+	"sample_seconds": 300.0,
+	"stage": "inactive",
+	"trust": 3
+}

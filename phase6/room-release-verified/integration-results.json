@@ -1,0 +1,849 @@
+{
+	"checks": [
+		{
+			"name": "official matching release",
+			"passed": true
+		},
+		{
+			"name": "small transparent default retained",
+			"passed": true
+		},
+		{
+			"name": "garden sample entry",
+			"passed": true
+		},
+		{
+			"name": "streamed room 0",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 0",
+			"passed": true
+		},
+		{
+			"name": "streamed room 1",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 1",
+			"passed": true
+		},
+		{
+			"name": "streamed room 2",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 2",
+			"passed": true
+		},
+		{
+			"name": "streamed room 3",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 3",
+			"passed": true
+		},
+		{
+			"name": "streamed room 4",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 4",
+			"passed": true
+		},
+		{
+			"name": "streamed room 5",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 5",
+			"passed": true
+		},
+		{
+			"name": "streamed room 6",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 6",
+			"passed": true
+		},
+		{
+			"name": "streamed room 7",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 7",
+			"passed": true
+		},
+		{
+			"name": "streamed room 8",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 8",
+			"passed": true
+		},
+		{
+			"name": "streamed room 9",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 9",
+			"passed": true
+		},
+		{
+			"name": "streamed room 10",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 10",
+			"passed": true
+		},
+		{
+			"name": "streamed room 11",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 11",
+			"passed": true
+		},
+		{
+			"name": "streamed room 12",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 12",
+			"passed": true
+		},
+		{
+			"name": "streamed room 13",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 13",
+			"passed": true
+		},
+		{
+			"name": "streamed room 14",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 14",
+			"passed": true
+		},
+		{
+			"name": "streamed room 15",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 15",
+			"passed": true
+		},
+		{
+			"name": "streamed room 16",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 16",
+			"passed": true
+		},
+		{
+			"name": "streamed room 17",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 17",
+			"passed": true
+		},
+		{
+			"name": "streamed room 18",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 18",
+			"passed": true
+		},
+		{
+			"name": "streamed room 19",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 19",
+			"passed": true
+		},
+		{
+			"name": "streamed room 20",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 20",
+			"passed": true
+		},
+		{
+			"name": "streamed room 21",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 21",
+			"passed": true
+		},
+		{
+			"name": "streamed room 22",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 22",
+			"passed": true
+		},
+		{
+			"name": "streamed room 23",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 23",
+			"passed": true
+		},
+		{
+			"name": "streamed room 24",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 24",
+			"passed": true
+		},
+		{
+			"name": "streamed room 25",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 25",
+			"passed": true
+		},
+		{
+			"name": "streamed room 26",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 26",
+			"passed": true
+		},
+		{
+			"name": "streamed room 27",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 27",
+			"passed": true
+		},
+		{
+			"name": "streamed room 28",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 28",
+			"passed": true
+		},
+		{
+			"name": "streamed room 29",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 29",
+			"passed": true
+		},
+		{
+			"name": "streamed room 30",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 30",
+			"passed": true
+		},
+		{
+			"name": "streamed room 31",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 31",
+			"passed": true
+		},
+		{
+			"name": "streamed room 32",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 32",
+			"passed": true
+		},
+		{
+			"name": "streamed room 33",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 33",
+			"passed": true
+		},
+		{
+			"name": "streamed room 34",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 34",
+			"passed": true
+		},
+		{
+			"name": "streamed room 35",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 35",
+			"passed": true
+		},
+		{
+			"name": "streamed room 36",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 36",
+			"passed": true
+		},
+		{
+			"name": "streamed room 37",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 37",
+			"passed": true
+		},
+		{
+			"name": "streamed room 38",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 38",
+			"passed": true
+		},
+		{
+			"name": "streamed room 39",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 39",
+			"passed": true
+		},
+		{
+			"name": "streamed room 40",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 40",
+			"passed": true
+		},
+		{
+			"name": "streamed room 41",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 41",
+			"passed": true
+		},
+		{
+			"name": "streamed room 42",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 42",
+			"passed": true
+		},
+		{
+			"name": "streamed room 43",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 43",
+			"passed": true
+		},
+		{
+			"name": "streamed room 44",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 44",
+			"passed": true
+		},
+		{
+			"name": "streamed room 45",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 45",
+			"passed": true
+		},
+		{
+			"name": "streamed room 46",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 46",
+			"passed": true
+		},
+		{
+			"name": "streamed room 47",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 47",
+			"passed": true
+		},
+		{
+			"name": "streamed room 48",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 48",
+			"passed": true
+		},
+		{
+			"name": "streamed room 49",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 49",
+			"passed": true
+		},
+		{
+			"name": "streamed room 50",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 50",
+			"passed": true
+		},
+		{
+			"name": "streamed room 51",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 51",
+			"passed": true
+		},
+		{
+			"name": "streamed room 52",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 52",
+			"passed": true
+		},
+		{
+			"name": "streamed room 53",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 53",
+			"passed": true
+		},
+		{
+			"name": "streamed room 54",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 54",
+			"passed": true
+		},
+		{
+			"name": "streamed room 55",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 55",
+			"passed": true
+		},
+		{
+			"name": "streamed room 56",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 56",
+			"passed": true
+		},
+		{
+			"name": "streamed room 57",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 57",
+			"passed": true
+		},
+		{
+			"name": "streamed room 58",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 58",
+			"passed": true
+		},
+		{
+			"name": "streamed room 59",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 59",
+			"passed": true
+		},
+		{
+			"name": "streamed room 60",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 60",
+			"passed": true
+		},
+		{
+			"name": "streamed room 61",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 61",
+			"passed": true
+		},
+		{
+			"name": "streamed room 62",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 62",
+			"passed": true
+		},
+		{
+			"name": "streamed room 63",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 63",
+			"passed": true
+		},
+		{
+			"name": "streamed room 64",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 64",
+			"passed": true
+		},
+		{
+			"name": "streamed room 65",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 65",
+			"passed": true
+		},
+		{
+			"name": "streamed room 66",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 66",
+			"passed": true
+		},
+		{
+			"name": "streamed room 67",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 67",
+			"passed": true
+		},
+		{
+			"name": "streamed room 68",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 68",
+			"passed": true
+		},
+		{
+			"name": "streamed room 69",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 69",
+			"passed": true
+		},
+		{
+			"name": "streamed room 70",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 70",
+			"passed": true
+		},
+		{
+			"name": "streamed room 71",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 71",
+			"passed": true
+		},
+		{
+			"name": "streamed room 72",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 72",
+			"passed": true
+		},
+		{
+			"name": "streamed room 73",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 73",
+			"passed": true
+		},
+		{
+			"name": "streamed room 74",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 74",
+			"passed": true
+		},
+		{
+			"name": "streamed room 75",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 75",
+			"passed": true
+		},
+		{
+			"name": "streamed room 76",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 76",
+			"passed": true
+		},
+		{
+			"name": "streamed room 77",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 77",
+			"passed": true
+		},
+		{
+			"name": "streamed room 78",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 78",
+			"passed": true
+		},
+		{
+			"name": "streamed room 79",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 79",
+			"passed": true
+		},
+		{
+			"name": "streamed room 80",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 80",
+			"passed": true
+		},
+		{
+			"name": "streamed room 81",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 81",
+			"passed": true
+		},
+		{
+			"name": "streamed room 82",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 82",
+			"passed": true
+		},
+		{
+			"name": "streamed room 83",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 83",
+			"passed": true
+		},
+		{
+			"name": "streamed room 84",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 84",
+			"passed": true
+		},
+		{
+			"name": "streamed room 85",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 85",
+			"passed": true
+		},
+		{
+			"name": "streamed room 86",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 86",
+			"passed": true
+		},
+		{
+			"name": "streamed room 87",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 87",
+			"passed": true
+		},
+		{
+			"name": "streamed room 88",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 88",
+			"passed": true
+		},
+		{
+			"name": "streamed room 89",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 89",
+			"passed": true
+		},
+		{
+			"name": "streamed room 90",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 90",
+			"passed": true
+		},
+		{
+			"name": "streamed room 91",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 91",
+			"passed": true
+		},
+		{
+			"name": "streamed room 92",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 92",
+			"passed": true
+		},
+		{
+			"name": "streamed room 93",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 93",
+			"passed": true
+		},
+		{
+			"name": "streamed room 94",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 94",
+			"passed": true
+		},
+		{
+			"name": "streamed room 95",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 95",
+			"passed": true
+		},
+		{
+			"name": "streamed room 96",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 96",
+			"passed": true
+		},
+		{
+			"name": "streamed room 97",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 97",
+			"passed": true
+		},
+		{
+			"name": "streamed room 98",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 98",
+			"passed": true
+		},
+		{
+			"name": "streamed room 99",
+			"passed": true
+		},
+		{
+			"name": "one live room and no stale art 99",
+			"passed": true
+		},
+		{
+			"name": "settled sample entry room_home",
+			"passed": true
+		},
+		{
+			"name": "settled sample entry room_garden",
+			"passed": true
+		},
+		{
+			"name": "no food or equipment effects from traversal",
+			"passed": true
+		},
+		{
+			"name": "hidden retains only room data",
+			"passed": true
+		},
+		{
+			"name": "hidden performs no unseen simulation",
+			"passed": true
+		},
+		{
+			"name": "scheduled hidden journey resolves once on return",
+			"passed": true
+		},
+		{
+			"name": "restoration has one safe pet",
+			"passed": true
+		}
+	],
+	"current": "room_home",
+	"failed": 0,
+	"passed": 210,
+	"stage": "benchmark",
+	"trips": 104
+}

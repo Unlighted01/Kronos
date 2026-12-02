@@ -1,0 +1,32 @@
+{
+  "built_utc": "2026-12-02T10:32:08.1057173Z",
+  "files": [
+    {
+      "preset": "Windows Release",
+      "file": "C:\\Users\\netne\\Codes\\Kronos\\Kronos\\release\\game-only-phase6\\Kronos.exe",
+      "bytes": 109268480,
+      "sha256": "D34D36F3BE1A6C49C56525AE86469B92E4F417DDF0B43CF00DD80C385C4B0562"
+    },
+    {
+      "preset": "Windows Release",
+      "file": "C:\\Users\\netne\\Codes\\Kronos\\Kronos\\release\\game-only-phase6\\Kronos.pck",
+      "bytes": 1846036,
+      "sha256": "705FFA99981DB8F08A1368FF995414B6F12DF3ECD8CDDD1F4F7D2E4DD925A075"
+    },
+    {
+      "preset": "Windows Benchmark",
+      "file": "C:\\Users\\netne\\Codes\\Kronos\\Kronos\\phase6\\.work\\benchmark\\Kronos.exe",
+      "bytes": 109268480,
+      "sha256": "D34D36F3BE1A6C49C56525AE86469B92E4F417DDF0B43CF00DD80C385C4B0562"
+    },
+    {
+      "preset": "Windows Benchmark",
+      "file": "C:\\Users\\netne\\Codes\\Kronos\\Kronos\\phase6\\.work\\benchmark\\Kronos.pck",
+      "bytes": 1958960,
+      "sha256": "F2BBA31B36E15745D78412A042A5247583CA5F5BA3A70EAF8879059D6B067DEC"
+    }
+  ],
+  "engine": "4.7.2.stable.official.ed1daf0bf",
+  "branch": "rebuild/game-only",
+  "art": "Three Shiba pages, care page, three costume strips; one current-room page (home256x128 or garden512x256), no mipmaps"
+}

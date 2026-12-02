@@ -1,0 +1,217 @@
+{
+  "accepted": true,
+  "release_checks_passed": 31,
+  "test_checks_passed": 332.0,
+  "source": [
+    {
+      "path": "export_presets.cfg",
+      "sha256": "A12E4A3B4637357E5A8D6633C3192A44FE72492649A16DAAF6803A5CE6039B51",
+      "unchanged": true
+    },
+    {
+      "path": "Main.gd",
+      "sha256": "C2239038B4046CA7621022C8952831A93BA00A5F27E6D960EED199E3337CD20C",
+      "unchanged": true
+    },
+    {
+      "path": "main.tscn",
+      "sha256": "ACD752D0C72946BF32DD5711217651C1C42CFEF63700C152990A650E31AA42CA",
+      "unchanged": true
+    },
+    {
+      "path": "Placeholder.gd",
+      "sha256": "3C8891B066D2FC8960B91855EBC20BDEF30D12D8897AA6B07DAD499316122CA7",
+      "unchanged": true
+    },
+    {
+      "path": "project.godot",
+      "sha256": "F32D3E41C313B573C7ADC7EF58CB13FB9A483458ABFC15CB2118C05A00C1BF1B",
+      "unchanged": true
+    },
+    {
+      "path": "content\\shiba\\expression.png",
+      "sha256": "989571FB963A745062022A22454642E1FB6D35EB5E17D3831CC36BA8A56A3750",
+      "unchanged": true
+    },
+    {
+      "path": "content\\shiba\\expression.png.import",
+      "sha256": "4E3C5749E5C1A4227D15394448443CD7A1F4D54BC5F31108C6B09CB56B79E58F",
+      "unchanged": true
+    },
+    {
+      "path": "content\\shiba\\frames.json",
+      "sha256": "153D2232A1D386A43106EAF7428BD097132FD3330E66254CBEDD8E63B06301F1",
+      "unchanged": true
+    },
+    {
+      "path": "content\\shiba\\motion.png",
+      "sha256": "4D3C023C34A6CF8705DEBBA26D1250CD8C173C2525EAD0B34F4C5475DBD7302C",
+      "unchanged": true
+    },
+    {
+      "path": "content\\shiba\\motion.png.import",
+      "sha256": "E3009C57F9B1BAC2185858BBBE32BD6122366A9940E1133D17ECE040E5AD8DD5",
+      "unchanged": true
+    },
+    {
+      "path": "content\\shiba\\sleep.png",
+      "sha256": "2589E7396DA3EDC1FF453A956D71E813AB79DC252FDFD0EE7B2FBBF71BD5BB31",
+      "unchanged": true
+    },
+    {
+      "path": "content\\shiba\\sleep.png.import",
+      "sha256": "55661310B5B628B15FE1B149A581BF10FD6CC78878A82BE70D687C148BA762CB",
+      "unchanged": true
+    },
+    {
+      "path": "core\\ContentCatalog.gd",
+      "sha256": "3369058A76A04C8A88CF09C4AC8FE99AA660480A07F4FF820B43D158CA28D263",
+      "unchanged": true
+    },
+    {
+      "path": "core\\ProfileLease.gd",
+      "sha256": "C2C116ED4A9D8395FBB70AD02A014BDD2E61444C3EEE635D396CE196B139E53D",
+      "unchanged": true
+    },
+    {
+      "path": "core\\SaveRepository.gd",
+      "sha256": "3F414A6EADF77A4981512AECA0FE9410E23A03AAAC6FA6E2EAF7D0FE2930B349",
+      "unchanged": true
+    },
+    {
+      "path": "core\\StateFormat.gd",
+      "sha256": "EC89F1ACEE94B373698624B386101433E3F5D5E88D02BA8ACCFA1463FC904FCC",
+      "unchanged": true
+    },
+    {
+      "path": "core\\WorldSession.gd",
+      "sha256": "67AE3CEE39BD2D584B6EEF0A51B38674674B6CADF79FFB8D8CE06F49EEEC7252",
+      "unchanged": true
+    },
+    {
+      "path": "desktop\\DesktopShell.gd",
+      "sha256": "EF286075990BF9B42128AF0ECE97A7CE185B8FA82856DE34D68A17740CC5CC42",
+      "unchanged": true
+    },
+    {
+      "path": "pet\\Gallery.gd",
+      "sha256": "9D3818F0E05A9063FB3C972D98DFA9B46FDE0141186F841BA7C2B704A2F6D9C8",
+      "unchanged": true
+    },
+    {
+      "path": "pet\\gallery.tscn",
+      "sha256": "9A1D895EFF64A53185B6DF4F114512999870EAE98177E23DA83347510EAC4FFE",
+      "unchanged": true
+    },
+    {
+      "path": "pet\\PetPresentation.gd",
+      "sha256": "D93D3112E9F272C1021001BB318EB7D777D7446B63D089092F5FC12F9FDE596B",
+      "unchanged": true
+    },
+    {
+      "path": "pet\\ShibaActor.gd",
+      "sha256": "CD8CF93E1D3DFCFBFAF99B5AD243DD498C5980A227248C02FD896C865A8FF140",
+      "unchanged": true
+    },
+    {
+      "path": "pet\\ShibaAnimations.gd",
+      "sha256": "DD7A38C86B647F2CFE204188E3AD6809B4345A7450FB4FF0812DEA88B9C1E83B",
+      "unchanged": true
+    },
+    {
+      "path": "pet\\silhouette.gdshader",
+      "sha256": "D6E97BF4488818F37FF49A670B44E5A3028044C2B7F828B3F3C65B61A583ED79",
+      "unchanged": true
+    },
+    {
+      "path": "room\\RoomLayout.gd",
+      "sha256": "85E7A5340C4053463C13DD7F9627504202D936BC78F27B235BC1E71457218E1B",
+      "unchanged": true
+    },
+    {
+      "path": "room\\RoomView.gd",
+      "sha256": "7450F46BB9EFC2E38DF648CB195B006FF2F363BB9D8D7D2763008348CE8281FA",
+      "unchanged": true
+    },
+    {
+      "path": "room\\ShibaController.gd",
+      "sha256": "CF95259D741A97417D4EA7D9C966A92765F641122397B824D0CEB82E0F4A57E5",
+      "unchanged": true
+    },
+    {
+      "path": "room\\TestRoom.gd",
+      "sha256": "BA762B269261AE1FF31C5CFCDAA59C65702F0DD91AD0E7910D1EF61CE5E8A267",
+      "unchanged": true
+    },
+    {
+      "path": "room\\ToyBody.gd",
+      "sha256": "7BB473A38071D8376C38E08425D87C5B5E0657B4AE7F66516B97BF6875ECD3EB",
+      "unchanged": true
+    }
+  ],
+  "tests": [
+    {
+      "file": "core-test-results.json",
+      "passed": 43,
+      "failed": 0
+    },
+    {
+      "file": "shiba-tests.json",
+      "passed": 166,
+      "failed": 0
+    },
+    {
+      "file": "gallery-tests.json",
+      "passed": 11,
+      "failed": 0
+    },
+    {
+      "file": "physics-15.json",
+      "passed": 29,
+      "failed": 0
+    },
+    {
+      "file": "physics-30.json",
+      "passed": 29,
+      "failed": 0
+    },
+    {
+      "file": "physics-60.json",
+      "passed": 29,
+      "failed": 0
+    },
+    {
+      "file": "room-soak.json",
+      "passed": 6,
+      "failed": 0
+    },
+    {
+      "file": "room-input-tests.json",
+      "passed": 19,
+      "failed": 0
+    }
+  ],
+  "visible_engine_texture_limit_mib": 16,
+  "run": "physics-final-controls",
+  "physical_hardware_followup": "Real suspend/resume, alternate physical DPI/monitors and integrated-GPU validation remain open.",
+  "physics_hz": 60,
+  "ui_confirmation": true,
+  "checked_utc": "2026-12-02T02:15:37.0577523Z",
+  "legacy_saves": [
+    {
+      "name": "kronos_save.json",
+      "unchanged_since_phase0_incident": true,
+      "sha256": "97636565DB5729BDEC2FCE2C1EE455771C11762ADDE46FECAF766D02BDD7A7E2"
+    },
+    {
+      "name": "kronos_save.bak",
+      "unchanged_since_phase0_incident": true,
+      "sha256": "F5B850E6581875FD2A25FD76678422D36B9F331C56BE9433F7DC5784FCF44BBE"
+    },
+    {
+      "name": "kronos_dtr.json",
+      "unchanged_since_phase0_incident": true,
+      "sha256": "4F53CDA18C2BAA0C0354BB5F9A3ECBE5ED12AB4D8E11BA873C2F11161202B945"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "os": {
+    "Caption": "Microsoft Windows 11 Pro",
+    "Version": "10.0.26300",
+    "BuildNumber": "26300"
+  },
+  "pack_sha256": "E3DAA8DB06D42591626FC8D9D66C30230587866FC3821262D08C31B027443352",
+  "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+  "captured_utc": "2026-12-01T11:34:53.6253450Z",
+  "gpu": [
+    {
+      "Name": "NVIDIA GeForce RTX 3050",
+      "DriverVersion": "32.0.16.1714",
+      "CurrentHorizontalResolution": 1920,
+      "CurrentVerticalResolution": 1080,
+      "CurrentRefreshRate": 100
+    }
+  ],
+  "cpu": {
+    "Name": "AMD Ryzen 5 5600 6-Core Processor              ",
+    "NumberOfCores": 6,
+    "NumberOfLogicalProcessors": 12
+  },
+  "caveat": "Current source packed by Godot 4.7.2; bundled release runtime is 4.7.1; measurement-only autoload added; separate fresh save namespace.",
+  "displays": [
+    {
+      "working_area": "{X=0,Y=0,Width=1920,Height=1080}",
+      "primary": true,
+      "bounds": "{X=0,Y=0,Width=1920,Height=1080}"
+    }
+  ],
+  "computer": {
+    "TotalPhysicalMemory": 17126776832
+  },
+  "runtime_sha256": "DB5C6D70522F4B6375052C90CA1613E6ED738FFF01F13D45F04776C1E13F703D",
+  "source_commit": "1f81a0a0668ee3aa4676c637a3bcb536677b013c"
+}

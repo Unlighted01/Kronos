@@ -1,0 +1,35 @@
+{
+	"checks": [
+		{
+			"name": "official release",
+			"passed": true
+		},
+		{
+			"name": "autonomous care is default",
+			"passed": true
+		},
+		{
+			"name": "benchmark ignores physical input",
+			"passed": true
+		},
+		{
+			"name": "real process restart preserves partial unit",
+			"passed": true
+		},
+		{
+			"name": "real process restart consumes once",
+			"passed": true
+		},
+		{
+			"name": "same unit completes after restart",
+			"passed": true
+		}
+	],
+	"consumed": 1,
+	"failed": 0,
+	"passed": 6,
+	"receipts": 3,
+	"sample_seconds": 30.0,
+	"stage": "restart-resume",
+	"trust": 3
+}

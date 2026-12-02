@@ -1,0 +1,23 @@
+{
+	"checks": [
+		{
+			"name": "official release",
+			"passed": true
+		},
+		{
+			"name": "autonomous care is default",
+			"passed": true
+		},
+		{
+			"name": "restart fixture reaches partial meal",
+			"passed": true
+		}
+	],
+	"consumed": 0,
+	"failed": 0,
+	"passed": 3,
+	"receipts": 1,
+	"sample_seconds": 30.0,
+	"stage": "restart-save",
+	"trust": 0
+}

@@ -1,0 +1,5 @@
+{
+  "run": "room-release-warm-verified",
+  "accepted": false,
+  "reason": "Intentionally stopped during allocation warmup to correct home-specific idle text shared by the garden. No completed resource result is claimed."
+}

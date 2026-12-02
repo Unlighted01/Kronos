@@ -1,0 +1,16 @@
+{
+  "tool": "built-in image_gen",
+  "prompts": [
+    "Use case: illustration-story. Asset type: original transparent game sprite atlas. TWO independent assets in one horizontal row of equal square cells. LEFT: an upright open miniature woodland-home doorway, warm oak-root arch with a few muted green leaves and cream flowers outside the posts; one tiny honey-colored acorn lantern hanging from the OUTER upper-right branch, softly lit amber glass but NO glow outside its painted silhouette. Entire doorway opening must be genuinely transparent alpha, no black interior or door panel. RIGHT: a little bushy fern in a weathered terracotta flowerpot, warm brown/orange pot with a cream rim, several clear moss-green fronds, freestanding and rooted in its pot. Soft storybook gouache, warm-brown contours, cream highlights, flat FRONT/SIDE game elevation, never isometric. Match a lively red-and-cream illustrated Shiba. Readable at 40-70 game pixels. Generous transparent padding and spacing. NO floor, terrain, ground strip, ramps, stairs, platforms, shelves, stumps, walls, scenery backdrop, floating island, cast shadows, glow, characters, writing, labels or grid. Real transparent background and open doorway."
+  ],
+  "assets": [
+    "kronos-game/content/rooms/home-flat.png"
+  ],
+  "source": "exec-38dc93cb-8741-4948-ad8f-fcc42b3a5ff8.png",
+  "import": "Maxedge512, lossless, no mipmaps; 512x256 RGBA8=0.5MiB. Unmodified source PNG and separate authored alpha regions.",
+  "rejected_direction": {
+    "prompt": "Use case: illustration-story. Asset type: original transparent sprite atlas for a tiny 2D desktop pet game. Primary request: FOUR isolated painted woodland environment pieces, arranged in a clean 2-by-2 grid of equal square cells with generous transparent padding; NO grid lines or labels. Soft storybook gouache, warm bark brown, muted moss green, cream flowers, clear warm-brown edges. Flat side-on game elevation, never isometric. TOP LEFT: one long low section of moss-covered timber ground, about eight times wider than tall, level walkable upper edge with tiny grass tufts, irregular bark lower silhouette; no tall plants. TOP RIGHT: two joined broad tree-root steps, lower tread on LEFT half and upper tread on RIGHT half, upper step twice the lower height, roughly three times wider overall than tall; natural bark and moss, level visible treads, no rails. BOTTOM LEFT: a stout cut tree stump supporting a broad horizontal mossy perch at its very TOP, flat top and rooted base, approximately square silhouette, one tiny fern at base, no canopy. BOTTOM RIGHT: an upright open woodland home doorway built of thick warm oak roots and a small leafy arch, cream flowers outside the posts; the ENTIRE opening genuinely transparent alpha, no door panel or black interior. Each piece independent, no connecting scenery. Match a lively red-and-cream illustrated Shiba. Readable when assets are shown 35-80 pixels wide. Constraints: real transparent background and doorway opening, no ground shadow outside objects, no glow, no sky, no walls, no characters, no text, no UI, no border.",
+    "source": "exec-ca73cf44-291f-49da-9415-d9f562e4082f.png",
+    "reason": "User clarified no ramps or platforms. Terrain/stump/step assets are not referenced or exported; rejected draft retained only in phase7/.work/rejected."
+  }
+}

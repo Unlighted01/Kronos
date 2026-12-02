@@ -1,0 +1,126 @@
+{
+	"checks": [
+		{
+			"name": "fresh care validates",
+			"passed": true
+		},
+		{
+			"name": "serve berry",
+			"passed": true
+		},
+		{
+			"name": "duplicate serve does not replace food",
+			"passed": true
+		},
+		{
+			"name": "one reservation at a time",
+			"passed": true
+		},
+		{
+			"name": "cannot skip reservation phase",
+			"passed": true
+		},
+		{
+			"name": "cannot consume while approaching",
+			"passed": true
+		},
+		{
+			"name": "first swallow persists one portion",
+			"passed": true
+		},
+		{
+			"name": "duplicate swallow rejected",
+			"passed": true
+		},
+		{
+			"name": "partial meal has no whole-meal reward",
+			"passed": true
+		},
+		{
+			"name": "restart recovers partial food",
+			"passed": true
+		},
+		{
+			"name": "restart allocates a new action identity",
+			"passed": true
+		},
+		{
+			"name": "old action cannot consume remaining food",
+			"passed": true
+		},
+		{
+			"name": "remaining swallows complete once",
+			"passed": true
+		},
+		{
+			"name": "one meal and one favorite reward",
+			"passed": true
+		},
+		{
+			"name": "completed meal cannot replay",
+			"passed": true
+		},
+		{
+			"name": "new food gets unique identity",
+			"passed": true
+		},
+		{
+			"name": "full pet refuses without consuming",
+			"passed": true
+		},
+		{
+			"name": "failed save rolls back consumption",
+			"passed": true
+		},
+		{
+			"name": "retry after write failure consumes once",
+			"passed": true
+		},
+		{
+			"name": "cancelled action cannot finish",
+			"passed": true
+		},
+		{
+			"name": "completed nap rewards once",
+			"passed": true
+		},
+		{
+			"name": "nap cooldown blocks reward spam",
+			"passed": true
+		},
+		{
+			"name": "offline catch-up gives no food or trust",
+			"passed": true
+		},
+		{
+			"name": "receipt history remains bounded",
+			"passed": true
+		},
+		{
+			"name": "trust capped and state validates",
+			"passed": true
+		},
+		{
+			"name": "invalid food stages rejected",
+			"passed": true
+		},
+		{
+			"name": "nonfinite needs rejected",
+			"passed": true
+		},
+		{
+			"name": "schema 1 migration preserves preferences",
+			"passed": true
+		},
+		{
+			"name": "migration saves schema 2",
+			"passed": true
+		},
+		{
+			"name": "migration retains original valid backup",
+			"passed": true
+		}
+	],
+	"failed": 0,
+	"passed": 30
+}

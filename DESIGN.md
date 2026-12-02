@@ -1,3 +1,5 @@
+> **Legacy design specification, superseded for the rebuild.** Greek mythology, pixel-art assets and the old interface are retired. The active direction is an illustrated storybook miniature woodland home. Use [the current visual decisions](kronos-game/DESIGN.md), [Shiba art/animation contract](phase2/ART_DIRECTION.md) and [the product contract](phase0/PRODUCT_AND_ART_CONTRACT.md). All current pet artwork is new. The rules below describe the legacy implementation and are not constraints on the new game.
+
 # 🏛️ KRONOS — DESIGN.md
 *Master Design System, Craft Floor & Anti-Slop Specification*
 

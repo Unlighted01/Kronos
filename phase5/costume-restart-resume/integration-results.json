@@ -1,0 +1,27 @@
+{
+	"checks": [
+		{
+			"name": "matching official release",
+			"passed": true
+		},
+		{
+			"name": "small transparent player default",
+			"passed": true
+		},
+		{
+			"name": "autonomous pet, no permanent care panel",
+			"passed": true
+		},
+		{
+			"name": "all equipped pieces restore from real process restart",
+			"passed": true
+		},
+		{
+			"name": "outfit layers restored",
+			"passed": true
+		}
+	],
+	"failed": 0,
+	"passed": 5,
+	"stage": "restart-resume"
+}

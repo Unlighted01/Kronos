@@ -1,0 +1,19 @@
+{
+  "tool": "built-in image_gen",
+  "prompts": [
+    "Use case: illustration-story. Original 2D game costume sprite strip for a lively red-and-cream Shiba in a miniature woodland storybook home. Transparent background, soft painted gouache, fine warm brown contours, soft cream highlights, flat side view facing RIGHT. Three equal cells in ONE HORIZONTAL ROW, generous transparent padding between assets. No pet, mannequin, body, background, ground, shadows, writing, labels or grid. Art must remain clear when worn at 15–35 pixels. One moss-green soft woodland cap, with a small acorn-colored button and a tiny leaf accent, NO tall brim, NO full helmet. Three pose variants of the SAME hat: cell1 normal side profile cap with low curved crown; cell2 cap slightly tilted forward for eating; cell3 shallow folded cap resting low during curled sleep. Keep silhouettes simple, no ears included, isolated hat only.",
+    "Use case: illustration-story. Original 2D game costume sprite strip for a lively red-and-cream Shiba in a miniature woodland storybook home. Transparent background, soft painted gouache, fine warm brown contours, soft cream highlights, flat side view facing RIGHT. Three equal cells in ONE HORIZONTAL ROW, generous transparent padding between assets. No pet, mannequin, body, background, ground, shadows, writing, labels or grid. Art must remain clear when worn at 15–35 pixels. One muted berry-red cotton dog bandana with cream stitch marks, NOT a collar ring. Three variants of the SAME bandana: cell1 side profile neck fold with one small triangular point hanging down right; cell2 shorter folded triangle for sitting/eating; cell3 compact tucked cloth triangle for curled sleep. No full body, no head. Isolated fabric only.",
+    "Use case: illustration-story. Original 2D game costume sprite strip for a lively red-and-cream Shiba in a miniature woodland storybook home. Transparent background, soft painted gouache, fine warm brown contours, soft cream highlights, flat side view facing RIGHT. Three equal cells in ONE HORIZONTAL ROW, generous transparent padding between assets. No pet, mannequin, body, background, ground, shadows, writing, labels or grid. Art must remain clear when worn at 15–35 pixels. One moss-green quilted dog vest with cream edging and two small ochre toggles. CLOTHING ONLY, with an open lower edge so Shiba legs remain visible. Side profile facing right, no hood and no sleeves. Three variants of SAME garment: cell1 horizontal back-and-flank panel for standing/walking, cell2 shorter tall rounded panel for sitting upright, cell3 compact curved crescent panel following the outside of a curled sleeping dog's back. Clearly transparent cutouts, no animal body or limbs."
+  ],
+  "assets": [
+    "kronos-game/content/costumes/cap.png",
+    "kronos-game/content/costumes/bandana.png",
+    "kronos-game/content/costumes/vest.png"
+  ],
+  "sources": [
+    "exec-a12957c6-c363-44da-96cf-7c9984367615.png",
+    "exec-e979197b-6dd6-4e4e-9d78-d8eef5b555ec.png",
+    "exec-d922b9e7-055f-4bb4-b09c-c76f6d6b24af.png"
+  ],
+  "import": "Max edge384; lossless; no mipmaps. Original generated source PNGs unchanged. Alpha region metadata stored separately."
+}

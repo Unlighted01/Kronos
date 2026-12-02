@@ -1,0 +1,5 @@
+{
+  "active_measurements_retained": true,
+  "inactive_measurement_complete": false,
+  "reason": "User confirmed closing the process because the intentional twenty hide/restore cycles looked like glitching. Active measurements and cycle test had completed; inactive warmup was interrupted."
+}

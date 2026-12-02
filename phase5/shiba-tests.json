@@ -1,0 +1,759 @@
+{
+	"checks": [
+		{
+			"name": "37 explicitly mapped poses",
+			"passed": true
+		},
+		{
+			"name": "valid clip idle",
+			"passed": true
+		},
+		{
+			"name": "valid clip blink",
+			"passed": true
+		},
+		{
+			"name": "valid clip walk",
+			"passed": true
+		},
+		{
+			"name": "valid clip turn",
+			"passed": true
+		},
+		{
+			"name": "valid clip sit",
+			"passed": true
+		},
+		{
+			"name": "valid clip sleep",
+			"passed": true
+		},
+		{
+			"name": "valid clip wake",
+			"passed": true
+		},
+		{
+			"name": "valid clip anticipate",
+			"passed": true
+		},
+		{
+			"name": "valid clip jump",
+			"passed": true
+		},
+		{
+			"name": "valid clip fall",
+			"passed": true
+		},
+		{
+			"name": "valid clip land",
+			"passed": true
+		},
+		{
+			"name": "valid clip pet",
+			"passed": true
+		},
+		{
+			"name": "valid clip eat",
+			"passed": true
+		},
+		{
+			"name": "valid clip chew",
+			"passed": true
+		},
+		{
+			"name": "valid clip happy",
+			"passed": true
+		},
+		{
+			"name": "valid clip play_bow",
+			"passed": true
+		},
+		{
+			"name": "valid clip food_look",
+			"passed": true
+		},
+		{
+			"name": "valid clip sip",
+			"passed": true
+		},
+		{
+			"name": "valid clip lick",
+			"passed": true
+		},
+		{
+			"name": "bounded frame motion_0_0",
+			"passed": true
+		},
+		{
+			"name": "bounded frame motion_0_1",
+			"passed": true
+		},
+		{
+			"name": "bounded frame motion_0_2",
+			"passed": true
+		},
+		{
+			"name": "bounded frame motion_0_3",
+			"passed": true
+		},
+		{
+			"name": "bounded frame motion_1_0",
+			"passed": true
+		},
+		{
+			"name": "bounded frame motion_1_1",
+			"passed": true
+		},
+		{
+			"name": "bounded frame motion_1_2",
+			"passed": true
+		},
+		{
+			"name": "bounded frame motion_1_3",
+			"passed": true
+		},
+		{
+			"name": "bounded frame motion_2_0",
+			"passed": true
+		},
+		{
+			"name": "bounded frame motion_2_1",
+			"passed": true
+		},
+		{
+			"name": "bounded frame motion_2_2",
+			"passed": true
+		},
+		{
+			"name": "bounded frame motion_2_3",
+			"passed": true
+		},
+		{
+			"name": "bounded frame motion_3_0",
+			"passed": true
+		},
+		{
+			"name": "bounded frame motion_3_1",
+			"passed": true
+		},
+		{
+			"name": "bounded frame motion_3_2",
+			"passed": true
+		},
+		{
+			"name": "bounded frame motion_3_3",
+			"passed": true
+		},
+		{
+			"name": "bounded frame expression_0_0",
+			"passed": true
+		},
+		{
+			"name": "bounded frame expression_0_1",
+			"passed": true
+		},
+		{
+			"name": "bounded frame expression_0_2",
+			"passed": true
+		},
+		{
+			"name": "bounded frame expression_0_3",
+			"passed": true
+		},
+		{
+			"name": "bounded frame expression_1_0",
+			"passed": true
+		},
+		{
+			"name": "bounded frame expression_1_1",
+			"passed": true
+		},
+		{
+			"name": "bounded frame expression_1_2",
+			"passed": true
+		},
+		{
+			"name": "bounded frame expression_1_3",
+			"passed": true
+		},
+		{
+			"name": "bounded frame expression_2_0",
+			"passed": true
+		},
+		{
+			"name": "bounded frame expression_2_1",
+			"passed": true
+		},
+		{
+			"name": "bounded frame expression_2_2",
+			"passed": true
+		},
+		{
+			"name": "bounded frame expression_2_3",
+			"passed": true
+		},
+		{
+			"name": "bounded frame expression_3_0",
+			"passed": true
+		},
+		{
+			"name": "bounded frame expression_3_1",
+			"passed": true
+		},
+		{
+			"name": "bounded frame expression_3_2",
+			"passed": true
+		},
+		{
+			"name": "bounded frame expression_3_3",
+			"passed": true
+		},
+		{
+			"name": "bounded frame expression_3_4",
+			"passed": true
+		},
+		{
+			"name": "bounded frame sleep_0_0",
+			"passed": true
+		},
+		{
+			"name": "bounded frame sleep_0_1",
+			"passed": true
+		},
+		{
+			"name": "bounded frame sleep_0_2",
+			"passed": true
+		},
+		{
+			"name": "bounded frame sleep_0_3",
+			"passed": true
+		},
+		{
+			"name": "sleep is low horizontal silhouette",
+			"passed": true
+		},
+		{
+			"name": "bounded texture motion",
+			"passed": true
+		},
+		{
+			"name": "bounded texture expression",
+			"passed": true
+		},
+		{
+			"name": "bounded texture sleep",
+			"passed": true
+		},
+		{
+			"name": "three pages under 10 MiB base RGBA8",
+			"passed": true
+		},
+		{
+			"name": "mirrored face idle0",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose idle0",
+			"passed": true
+		},
+		{
+			"name": "mirrored face idle1",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose idle1",
+			"passed": true
+		},
+		{
+			"name": "mirrored face idle2",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose idle2",
+			"passed": true
+		},
+		{
+			"name": "mirrored face idle3",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose idle3",
+			"passed": true
+		},
+		{
+			"name": "mirrored face blink0",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose blink0",
+			"passed": true
+		},
+		{
+			"name": "mirrored face blink1",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose blink1",
+			"passed": true
+		},
+		{
+			"name": "mirrored face blink2",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose blink2",
+			"passed": true
+		},
+		{
+			"name": "mirrored face walk0",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose walk0",
+			"passed": true
+		},
+		{
+			"name": "mirrored face walk1",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose walk1",
+			"passed": true
+		},
+		{
+			"name": "mirrored face walk2",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose walk2",
+			"passed": true
+		},
+		{
+			"name": "mirrored face walk3",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose walk3",
+			"passed": true
+		},
+		{
+			"name": "mirrored face turn0",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose turn0",
+			"passed": true
+		},
+		{
+			"name": "mirrored face turn1",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose turn1",
+			"passed": true
+		},
+		{
+			"name": "mirrored face turn2",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose turn2",
+			"passed": true
+		},
+		{
+			"name": "mirrored face sit0",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose sit0",
+			"passed": true
+		},
+		{
+			"name": "mirrored face sit1",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose sit1",
+			"passed": true
+		},
+		{
+			"name": "mirrored face sit2",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose sit2",
+			"passed": true
+		},
+		{
+			"name": "mirrored face sit3",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose sit3",
+			"passed": true
+		},
+		{
+			"name": "mirrored face sleep0",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose sleep0",
+			"passed": true
+		},
+		{
+			"name": "mirrored face sleep1",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose sleep1",
+			"passed": true
+		},
+		{
+			"name": "mirrored face sleep2",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose sleep2",
+			"passed": true
+		},
+		{
+			"name": "mirrored face wake0",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose wake0",
+			"passed": true
+		},
+		{
+			"name": "mirrored face wake1",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose wake1",
+			"passed": true
+		},
+		{
+			"name": "mirrored face wake2",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose wake2",
+			"passed": true
+		},
+		{
+			"name": "mirrored face wake3",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose wake3",
+			"passed": true
+		},
+		{
+			"name": "mirrored face anticipate0",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose anticipate0",
+			"passed": true
+		},
+		{
+			"name": "mirrored face anticipate1",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose anticipate1",
+			"passed": true
+		},
+		{
+			"name": "mirrored face jump0",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose jump0",
+			"passed": true
+		},
+		{
+			"name": "mirrored face jump1",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose jump1",
+			"passed": true
+		},
+		{
+			"name": "mirrored face fall0",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose fall0",
+			"passed": true
+		},
+		{
+			"name": "mirrored face land0",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose land0",
+			"passed": true
+		},
+		{
+			"name": "mirrored face land1",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose land1",
+			"passed": true
+		},
+		{
+			"name": "mirrored face land2",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose land2",
+			"passed": true
+		},
+		{
+			"name": "mirrored face pet0",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose pet0",
+			"passed": true
+		},
+		{
+			"name": "mirrored face pet1",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose pet1",
+			"passed": true
+		},
+		{
+			"name": "mirrored face pet2",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose pet2",
+			"passed": true
+		},
+		{
+			"name": "mirrored face eat0",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose eat0",
+			"passed": true
+		},
+		{
+			"name": "mirrored face eat1",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose eat1",
+			"passed": true
+		},
+		{
+			"name": "mirrored face eat2",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose eat2",
+			"passed": true
+		},
+		{
+			"name": "mirrored face eat3",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose eat3",
+			"passed": true
+		},
+		{
+			"name": "mirrored face chew0",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose chew0",
+			"passed": true
+		},
+		{
+			"name": "mirrored face chew1",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose chew1",
+			"passed": true
+		},
+		{
+			"name": "mirrored face happy0",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose happy0",
+			"passed": true
+		},
+		{
+			"name": "mirrored face happy1",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose happy1",
+			"passed": true
+		},
+		{
+			"name": "mirrored face happy2",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose happy2",
+			"passed": true
+		},
+		{
+			"name": "mirrored face happy3",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose happy3",
+			"passed": true
+		},
+		{
+			"name": "mirrored face play_bow0",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose play_bow0",
+			"passed": true
+		},
+		{
+			"name": "mirrored face play_bow1",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose play_bow1",
+			"passed": true
+		},
+		{
+			"name": "mirrored face play_bow2",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose play_bow2",
+			"passed": true
+		},
+		{
+			"name": "mirrored face food_look0",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose food_look0",
+			"passed": true
+		},
+		{
+			"name": "mirrored face food_look1",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose food_look1",
+			"passed": true
+		},
+		{
+			"name": "mirrored face sip0",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose sip0",
+			"passed": true
+		},
+		{
+			"name": "mirrored face sip1",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose sip1",
+			"passed": true
+		},
+		{
+			"name": "mirrored face sip2",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose sip2",
+			"passed": true
+		},
+		{
+			"name": "mirrored face lick0",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose lick0",
+			"passed": true
+		},
+		{
+			"name": "mirrored face lick1",
+			"passed": true
+		},
+		{
+			"name": "attachment tracks pose lick1",
+			"passed": true
+		},
+		{
+			"name": "one bite cue at bite pose",
+			"passed": true
+		},
+		{
+			"name": "cancel removes pending swallow",
+			"passed": true
+		},
+		{
+			"name": "bite and swallow share action token",
+			"passed": true
+		},
+		{
+			"name": "completed action is not cancelled",
+			"passed": true
+		},
+		{
+			"name": "turn flips only at authored event",
+			"passed": true
+		},
+		{
+			"name": "sleep loop excludes entry pose",
+			"passed": true
+		},
+		{
+			"name": "paused playback stays on pose",
+			"passed": true
+		},
+		{
+			"name": "texture shared between actors",
+			"passed": true
+		},
+		{
+			"name": "cache releases all textures",
+			"passed": true
+		}
+	],
+	"failed": 0,
+	"passed": 183,
+	"rgba8_total_bytes": 5505024,
+	"textures": [
+		{
+			"height": 768,
+			"page": "motion",
+			"rgba8_bytes": 2359296,
+			"width": 768
+		},
+		{
+			"height": 768,
+			"page": "expression",
+			"rgba8_bytes": 2359296,
+			"width": 768
+		},
+		{
+			"height": 256,
+			"page": "sleep",
+			"rgba8_bytes": 786432,
+			"width": 768
+		}
+	]
+}

@@ -1,0 +1,90 @@
+extends RefCounted
+const Format = preload("res://core/StateFormat.gd")
+const MAX_SAVE_BYTES := 1024 * 1024
+var directory: String
+var read_only := false
+
+func _init(root: String = "user://game-only") -> void:
+	directory = ProjectSettings.globalize_path(root)
+
+func _path(name: String) -> String:
+	return directory.path_join(name)
+
+func _read(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {"ok": false, "error": "missing"}
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return {"ok": false, "error": "unreadable"}
+	if file.get_length() > MAX_SAVE_BYTES:
+		return {"ok": false, "error": "oversized"}
+	var parser := JSON.new()
+	if parser.parse(file.get_as_text()) != OK or not parser.data is Dictionary:
+		return {"ok": false, "error": "corrupt"}
+	var data: Dictionary = parser.data
+	if not (data.get("schema_version") is float or data.get("schema_version") is int):
+		return {"ok": false, "error": "schema"}
+	if data.schema_version == 1 or data.schema_version == 2 or data.schema_version == 3:
+		if not data.get("state") is Dictionary: return {"ok": false, "error": "invalid_state"}
+		var migrated: Dictionary = Format.migrate_v1(data.state) if data.schema_version == 1 else Format.migrate_v2(data.state) if data.schema_version == 2 else Format.migrate_v3(data.state)
+		if migrated.is_empty() or not Format.valid(migrated): return {"ok": false, "error": "invalid_state"}
+		return {"ok": true, "state": migrated, "migrated": true}
+	if data.schema_version != Format.VERSION:
+		return {"ok": false, "error": "newer_schema" if float(data.schema_version) > Format.VERSION else "schema"}
+	if not data.get("state") is Dictionary or not Format.valid(data.state):
+		return {"ok": false, "error": "invalid_state"}
+	return {"ok": true, "state": data.state}
+
+func load_state(now: int) -> Dictionary:
+	read_only = false
+	var primary := _read(_path("state.json"))
+	if primary.ok:
+		return {"ok": true, "state": primary.state, "source": "primary"}
+	if primary.error == "newer_schema":
+		read_only = true
+		return {"ok": false, "error": "newer_schema", "state": Format.fresh(now)}
+	for name: String in ["state.previous.json", "state.pending.json"]:
+		var candidate := _read(_path(name))
+		if candidate.ok:
+			return {"ok": true, "state": candidate.state, "source": name}
+		if candidate.error == "newer_schema":
+			read_only = true
+			return {"ok": false, "error": "newer_schema", "state": Format.fresh(now)}
+	if primary.error == "missing" and not FileAccess.file_exists(_path("state.previous.json")) and not FileAccess.file_exists(_path("state.pending.json")):
+		return {"ok": true, "state": Format.fresh(now), "source": "fresh"}
+	read_only = true
+	return {"ok": false, "error": "recovery_required", "state": Format.fresh(now)}
+
+func save_state(state: Dictionary) -> Error:
+	if read_only:
+		return ERR_UNAUTHORIZED
+	if not Format.valid(state):
+		return ERR_INVALID_DATA
+	var err := DirAccess.make_dir_recursive_absolute(directory)
+	if err != OK:
+		return err
+	var pending := _path("state.pending.json")
+	var file := FileAccess.open(pending, FileAccess.WRITE)
+	if file == null:
+		return FileAccess.get_open_error()
+	file.store_string(JSON.stringify({"schema_version": Format.VERSION, "state": state}))
+	file.flush()
+	err = file.get_error()
+	file.close()
+	if err != OK:
+		return err
+	if not _read(pending).ok:
+		return ERR_FILE_CORRUPT
+	# Never replace the last valid backup with a corrupt primary.
+	if _read(_path("state.json")).ok:
+		err = DirAccess.copy_absolute(_path("state.json"), _path("state.previous.pending.json"))
+		if err != OK:
+			return err
+		err = _replace(_path("state.previous.pending.json"), _path("state.previous.json"))
+		if err != OK:
+			return err
+	# Same-directory rename replaces the destination without a delete-before-rename gap.
+	return _replace(pending, _path("state.json"))
+
+func _replace(source: String, target: String) -> Error:
+	return DirAccess.rename_absolute(source, target)

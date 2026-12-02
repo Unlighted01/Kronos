@@ -1,0 +1,12 @@
+ticks_ms,mode,fps,process_sec,physics_sec,engine_static_bytes,nodes,resources,draw_calls,texture_bytes,render_bytes,window_visible,tree_paused,render_loop,physics_enabled,presentation_live,cache_count,frames_drawn,native_handle,native_menu,tray_visible,world_seconds,pinned_requested,app_mode,width,height,logical_width,logical_height
+2169,preflight,26.0,0.009721,0.000428,0.0,187.0,36.0,21.0,6900403.0,13312347.0,true,false,true,true,true,6,31,854262,true,true,0.174,false,0,320,144,320,144
+3203,preflight,30.0,0.002149,0.000795,0.0,187.0,36.0,21.0,6900403.0,13312347.0,true,false,true,true,true,6,62,854262,true,true,0.174,false,0,320,144,320,144
+4210,preflight,30.0,0.004247,0.07333,0.0,187.0,36.0,24.0,6900403.0,13312915.0,true,false,true,true,true,6,89,854262,true,true,2.994,false,0,320,144,320,144
+5210,preflight,30.0,0.003382,0.000343,0.0,187.0,36.0,24.0,6900403.0,13312915.0,true,false,true,true,true,6,119,854262,true,true,2.994,false,0,320,144,320,144
+6210,preflight,30.0,0.001507,0.000309,0.0,187.0,36.0,24.0,6900403.0,13312915.0,true,false,true,true,true,6,149,854262,true,true,2.994,false,0,320,144,320,144
+7210,preflight,30.0,0.0016,0.000451,0.0,187.0,36.0,24.0,6900403.0,13312915.0,true,false,true,true,true,6,179,854262,true,true,2.994,false,0,320,144,320,144
+8210,preflight,30.0,0.001408,0.000337,0.0,187.0,36.0,24.0,6900403.0,13312915.0,true,false,true,true,true,6,209,854262,true,true,2.994,false,0,320,144,320,144
+9242,preflight,30.0,0.009699,0.04166,0.0,187.0,36.0,22.0,7424691.0,13836963.0,true,false,true,true,true,6,240,854262,true,true,7.969,false,0,320,144,320,144
+10243,preflight,30.0,0.001564,0.000383,0.0,187.0,36.0,70.0,8262323.0,14706931.0,true,false,true,true,true,6,270,919798,true,true,9.073,false,1,420,320,420,320
+11372,preflight,30.0,0.020756,0.00046,0.0,187.0,36.0,70.0,8262323.0,14707171.0,true,false,true,true,true,6,297,919798,true,true,10.144,false,1,420,320,420,320
+12375,preflight,25.0,0.230277,0.000468,0.0,187.0,36.0,71.0,8262323.0,14707171.0,true,false,true,true,true,6,328,919798,true,true,10.144,false,1,420,320,420,320

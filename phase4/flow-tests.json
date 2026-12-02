@@ -1,0 +1,161 @@
+{
+	"checks": [
+		{
+			"name": "autonomous pet is default",
+			"passed": true
+		},
+		{
+			"name": "single bounded prop page",
+			"passed": true
+		},
+		{
+			"name": "serve berry",
+			"passed": true
+		},
+		{
+			"name": "repeated clicks share one action berry",
+			"passed": true
+		},
+		{
+			"name": "animated consumption completes berry",
+			"passed": true
+		},
+		{
+			"name": "one unit consumed berry",
+			"passed": true
+		},
+		{
+			"name": "serve porridge",
+			"passed": true
+		},
+		{
+			"name": "repeated clicks share one action porridge",
+			"passed": true
+		},
+		{
+			"name": "animated consumption completes porridge",
+			"passed": true
+		},
+		{
+			"name": "one unit consumed porridge",
+			"passed": true
+		},
+		{
+			"name": "serve water",
+			"passed": true
+		},
+		{
+			"name": "repeated clicks share one action water",
+			"passed": true
+		},
+		{
+			"name": "animated consumption completes water",
+			"passed": true
+		},
+		{
+			"name": "one unit consumed water",
+			"passed": true
+		},
+		{
+			"name": "three food preferences reward once",
+			"passed": true
+		},
+		{
+			"name": "refusal leaves portion available",
+			"passed": true
+		},
+		{
+			"name": "bite progression becomes durable partial state",
+			"passed": true
+		},
+		{
+			"name": "duplicate animation cue is ignored",
+			"passed": true
+		},
+		{
+			"name": "suspended action cannot consume",
+			"passed": true
+		},
+		{
+			"name": "reload retains food unit and portions",
+			"passed": true
+		},
+		{
+			"name": "autonomy resumes partial meal once",
+			"passed": true
+		},
+		{
+			"name": "pet approaches and curls in bed",
+			"passed": true
+		},
+		{
+			"name": "repeated nap is not a second action",
+			"passed": true
+		},
+		{
+			"name": "sleep stays aligned inside cushion",
+			"passed": true
+		},
+		{
+			"name": "sleep wakes and rewards once",
+			"passed": true
+		},
+		{
+			"name": "pet chases nudges and reacts to ball",
+			"passed": true
+		},
+		{
+			"name": "play cooldown prevents repeat rewards",
+			"passed": true
+		},
+		{
+			"name": "production movement keys do not take over pet",
+			"passed": true
+		},
+		{
+			"name": "manual movement UI is absent in care mode",
+			"passed": true
+		},
+		{
+			"name": "care view scales pointer correctly",
+			"passed": true
+		}
+	],
+	"failed": 0,
+	"history": [
+		{
+			"active": {},
+			"completed": true,
+			"food": "berry",
+			"phase": "act",
+			"position": [
+				155.048599243164,
+				169.933792114258
+			],
+			"status": "Nibbling a berry"
+		},
+		{
+			"active": {},
+			"completed": true,
+			"food": "porridge",
+			"phase": "act",
+			"position": [
+				156.344268798828,
+				169.933792114258
+			],
+			"status": "Tasting warm porridge"
+		},
+		{
+			"active": {},
+			"completed": true,
+			"food": "water",
+			"phase": "act",
+			"position": [
+				156.977813720703,
+				169.933837890625
+			],
+			"status": "Lapping water"
+		}
+	],
+	"passed": 30
+}

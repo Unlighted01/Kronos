@@ -1,0 +1,306 @@
+{
+  "accepted": true,
+  "checked_utc": "2026-12-02T08:27:46.1752795Z",
+  "inactive_pack_sha256": "3FFF770B89128FD752493639B349CECE405926DAB891EDE0D195B6B9B8023EEF",
+  "source": [
+    {
+      "path": "care\\CareDirector.gd",
+      "sha256": "A1235A76E9A6C04F089C25251A467210639B629C0B040CAFAAEA03C3654F7E24",
+      "unchanged": true
+    },
+    {
+      "path": "care\\CareLedger.gd",
+      "sha256": "9524CA4CDD456F499B72B79263969B66E647F348214BB44928DA6E8F7C8E495E",
+      "unchanged": true
+    },
+    {
+      "path": "care\\CareProps.gd",
+      "sha256": "834B6FD28ED04738DE315121139B8A0007F36DEC07D88BA8683218F5500F194E",
+      "unchanged": true
+    },
+    {
+      "path": "care\\CareRoom.gd",
+      "sha256": "4CE7BDE65B1035E339F6525F5FD6B35ECDD5F6C6DF02B6A076345136E15BCE11",
+      "unchanged": true
+    },
+    {
+      "path": "care\\CareView.gd",
+      "sha256": "D31A0C262710B1687847C90862E37341A656E0D5249651F8F0DF57AA7AB03950",
+      "unchanged": true
+    },
+    {
+      "path": "care\\FoodCue.gd",
+      "sha256": "2328FC756B92E18468AA739EF0D3803D4A451EC645ECF2558E455AED9B30D725",
+      "unchanged": true
+    },
+    {
+      "path": "content\\care\\props.json",
+      "sha256": "08FFC55F7D6513C0705F4F99767D65E8C8229D478FE4A367EA0A952E879111BE",
+      "unchanged": true
+    },
+    {
+      "path": "content\\care\\props.png",
+      "sha256": "A598A7990BDC2624740A45020FF92F52ECD2467F2A0E2F15298DAD42486DA452",
+      "unchanged": true
+    },
+    {
+      "path": "content\\care\\props.png.import",
+      "sha256": "87C3D1AA1571138618D309591B688DE24793DC9379D27924780C68AB2D56D8C6",
+      "unchanged": true
+    },
+    {
+      "path": "content\\shiba\\expression.png",
+      "sha256": "989571FB963A745062022A22454642E1FB6D35EB5E17D3831CC36BA8A56A3750",
+      "unchanged": true
+    },
+    {
+      "path": "content\\shiba\\expression.png.import",
+      "sha256": "AF141ACA92A93DC3393D35B543D7A4D229374E2582D44195699D8299829641AA",
+      "unchanged": true
+    },
+    {
+      "path": "content\\shiba\\frames.json",
+      "sha256": "153D2232A1D386A43106EAF7428BD097132FD3330E66254CBEDD8E63B06301F1",
+      "unchanged": true
+    },
+    {
+      "path": "content\\shiba\\motion.png",
+      "sha256": "4D3C023C34A6CF8705DEBBA26D1250CD8C173C2525EAD0B34F4C5475DBD7302C",
+      "unchanged": true
+    },
+    {
+      "path": "content\\shiba\\motion.png.import",
+      "sha256": "1AE8AFD3A87661BA1DF87FCD35B6F703515BA9C49ECCB3C7FBAA7D048CEC496D",
+      "unchanged": true
+    },
+    {
+      "path": "content\\shiba\\sleep.png",
+      "sha256": "2589E7396DA3EDC1FF453A956D71E813AB79DC252FDFD0EE7B2FBBF71BD5BB31",
+      "unchanged": true
+    },
+    {
+      "path": "content\\shiba\\sleep.png.import",
+      "sha256": "3BD5D6779656DFF155F6127147B12AF8FC28BB419D3C53BCC9626FD0D534B698",
+      "unchanged": true
+    },
+    {
+      "path": "core\\ContentCatalog.gd",
+      "sha256": "3369058A76A04C8A88CF09C4AC8FE99AA660480A07F4FF820B43D158CA28D263",
+      "unchanged": true
+    },
+    {
+      "path": "core\\ProfileLease.gd",
+      "sha256": "C2C116ED4A9D8395FBB70AD02A014BDD2E61444C3EEE635D396CE196B139E53D",
+      "unchanged": true
+    },
+    {
+      "path": "core\\SaveRepository.gd",
+      "sha256": "37AAB917996A1139FAA9ECBAC2CC2E132E0D745A83FEBA453580FFC6B7E3A102",
+      "unchanged": true
+    },
+    {
+      "path": "core\\StateFormat.gd",
+      "sha256": "97070ED4103BCAC394AC1E271198C75B94AA0EE995DAB35F176D521B8F9FB59A",
+      "unchanged": true
+    },
+    {
+      "path": "core\\WorldSession.gd",
+      "sha256": "67AE3CEE39BD2D584B6EEF0A51B38674674B6CADF79FFB8D8CE06F49EEEC7252",
+      "unchanged": true
+    },
+    {
+      "path": "desktop\\DesktopShell.gd",
+      "sha256": "7545865B2CF4AC86996790F78B162ABC08BB37C6B3ECABF65F0EAD461B2BAE22",
+      "unchanged": true
+    },
+    {
+      "path": "export_presets.cfg",
+      "sha256": "527C15447CEFA6E4CE7A5713D4F87B3A3A21A32300A1A8382F7045AE315EEE89",
+      "unchanged": true
+    },
+    {
+      "path": "Main.gd",
+      "sha256": "0EE346AB96340F46C98680BDC55D96F3126D0C5C3438F897437B9CF2466D56AB",
+      "unchanged": true
+    },
+    {
+      "path": "main.tscn",
+      "sha256": "ACD752D0C72946BF32DD5711217651C1C42CFEF63700C152990A650E31AA42CA",
+      "unchanged": true
+    },
+    {
+      "path": "pet\\Gallery.gd",
+      "sha256": "9D3818F0E05A9063FB3C972D98DFA9B46FDE0141186F841BA7C2B704A2F6D9C8",
+      "unchanged": true
+    },
+    {
+      "path": "pet\\gallery.tscn",
+      "sha256": "9A1D895EFF64A53185B6DF4F114512999870EAE98177E23DA83347510EAC4FFE",
+      "unchanged": true
+    },
+    {
+      "path": "pet\\PetPresentation.gd",
+      "sha256": "D93D3112E9F272C1021001BB318EB7D777D7446B63D089092F5FC12F9FDE596B",
+      "unchanged": true
+    },
+    {
+      "path": "pet\\ShibaActor.gd",
+      "sha256": "CD8CF93E1D3DFCFBFAF99B5AD243DD498C5980A227248C02FD896C865A8FF140",
+      "unchanged": true
+    },
+    {
+      "path": "pet\\ShibaAnimations.gd",
+      "sha256": "A68CF64D730EEE0A9FB2B3210CB6DCBC40EB17ACA529D8742622E27BB20EDECF",
+      "unchanged": true
+    },
+    {
+      "path": "pet\\silhouette.gdshader",
+      "sha256": "D6E97BF4488818F37FF49A670B44E5A3028044C2B7F828B3F3C65B61A583ED79",
+      "unchanged": true
+    },
+    {
+      "path": "Placeholder.gd",
+      "sha256": "3C8891B066D2FC8960B91855EBC20BDEF30D12D8897AA6B07DAD499316122CA7",
+      "unchanged": true
+    },
+    {
+      "path": "project.godot",
+      "sha256": "F32D3E41C313B573C7ADC7EF58CB13FB9A483458ABFC15CB2118C05A00C1BF1B",
+      "unchanged": true
+    },
+    {
+      "path": "room\\RoomLayout.gd",
+      "sha256": "85E7A5340C4053463C13DD7F9627504202D936BC78F27B235BC1E71457218E1B",
+      "unchanged": true
+    },
+    {
+      "path": "room\\RoomView.gd",
+      "sha256": "7450F46BB9EFC2E38DF648CB195B006FF2F363BB9D8D7D2763008348CE8281FA",
+      "unchanged": true
+    },
+    {
+      "path": "room\\ShibaController.gd",
+      "sha256": "DDC5BFD33C4B2EAA1B40471CFEBBC255FB494E6031FE92180858BAB6EB858D35",
+      "unchanged": true
+    },
+    {
+      "path": "room\\TestRoom.gd",
+      "sha256": "BA762B269261AE1FF31C5CFCDAA59C65702F0DD91AD0E7910D1EF61CE5E8A267",
+      "unchanged": true
+    },
+    {
+      "path": "room\\ToyBody.gd",
+      "sha256": "E2A175F75C882F33A12C6CCB8CCAD98D4A2D78DD379C921F27A7A0CBAF6EE159",
+      "unchanged": true
+    }
+  ],
+  "pet_prop_base_rgba8_mib": 6.25,
+  "physical_hardware_followup": "Real suspend/resume, alternate physical DPI/monitors and integrated-GPU validation remain open.",
+  "legacy_saves": [
+    {
+      "name": "kronos_save.json",
+      "unchanged_since_phase0_incident": true,
+      "sha256": "97636565DB5729BDEC2FCE2C1EE455771C11762ADDE46FECAF766D02BDD7A7E2"
+    },
+    {
+      "name": "kronos_save.bak",
+      "unchanged_since_phase0_incident": true,
+      "sha256": "F5B850E6581875FD2A25FD76678422D36B9F331C56BE9433F7DC5784FCF44BBE"
+    },
+    {
+      "name": "kronos_dtr.json",
+      "unchanged_since_phase0_incident": true,
+      "sha256": "4F53CDA18C2BAA0C0354BB5F9A3ECBE5ED12AB4D8E11BA873C2F11161202B945"
+    }
+  ],
+  "physics_hz": 60,
+  "visible_engine_texture_limit_mib": 16,
+  "active_exit": {
+    "active_measurements_retained": true,
+    "inactive_measurement_complete": false,
+    "reason": "User confirmed closing the process because the intentional twenty hide/restore cycles looked like glitching. Active measurements and cycle test had completed; inactive warmup was interrupted."
+  },
+  "tests": [
+    {
+      "file": "core-test-results.json",
+      "passed": 43,
+      "failed": 0
+    },
+    {
+      "file": "shiba-tests.json",
+      "passed": 183,
+      "failed": 0
+    },
+    {
+      "file": "gallery-tests.json",
+      "passed": 11,
+      "failed": 0
+    },
+    {
+      "file": "physics-15.json",
+      "passed": 29,
+      "failed": 0
+    },
+    {
+      "file": "physics-30.json",
+      "passed": 29,
+      "failed": 0
+    },
+    {
+      "file": "physics-60.json",
+      "passed": 29,
+      "failed": 0
+    },
+    {
+      "file": "room-soak.json",
+      "passed": 6,
+      "failed": 0
+    },
+    {
+      "file": "room-input-tests.json",
+      "passed": 19,
+      "failed": 0
+    },
+    {
+      "file": "ledger-tests.json",
+      "passed": 30,
+      "failed": 0
+    },
+    {
+      "file": "care-flow-15.json",
+      "passed": 33,
+      "failed": 0
+    },
+    {
+      "file": "care-flow-30.json",
+      "passed": 33,
+      "failed": 0
+    },
+    {
+      "file": "care-flow-60.json",
+      "passed": 33,
+      "failed": 0
+    },
+    {
+      "file": "care-reach-15.json",
+      "passed": 6,
+      "failed": 0
+    },
+    {
+      "file": "care-reach-30.json",
+      "passed": 6,
+      "failed": 0
+    },
+    {
+      "file": "care-reach-60.json",
+      "passed": 6,
+      "failed": 0
+    }
+  ],
+  "inactive_checks_passed": 10,
+  "active_pack_sha256": "3F84495D32D1E2A54828C3BA0746793F29752B93D67469027DDCFCB78FA64BD5",
+  "inactive_run": "care-inactive-verified",
+  "run": "care-release-verified",
+  "player_unchanged_between_runs": true,
+  "test_checks_passed": 496.0
+}

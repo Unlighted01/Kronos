@@ -1,0 +1,4449 @@
+{
+	"checks": [
+		{
+			"name": "three starter pieces owned, nothing forced on pet",
+			"passed": true
+		},
+		{
+			"name": "wrong slot rejected",
+			"passed": true
+		},
+		{
+			"name": "unknown item rejected",
+			"passed": true
+		},
+		{
+			"name": "unowned item rejected",
+			"passed": true
+		},
+		{
+			"name": "preview does not equip",
+			"passed": true
+		},
+		{
+			"name": "cancel preview restores equipped state",
+			"passed": true
+		},
+		{
+			"name": "write failure keeps equipped state",
+			"passed": true
+		},
+		{
+			"name": "equip cap",
+			"passed": true
+		},
+		{
+			"name": "equip bandana",
+			"passed": true
+		},
+		{
+			"name": "equip vest",
+			"passed": true
+		},
+		{
+			"name": "slots independent and counts unchanged",
+			"passed": true
+		},
+		{
+			"name": "three costume imports under 0.6 MiB RGBA8",
+			"passed": true
+		},
+		{
+			"name": "cap idle 0 false",
+			"passed": true
+		},
+		{
+			"name": "cap idle 0 true",
+			"passed": true
+		},
+		{
+			"name": "cap idle 1 false",
+			"passed": true
+		},
+		{
+			"name": "cap idle 1 true",
+			"passed": true
+		},
+		{
+			"name": "cap idle 2 false",
+			"passed": true
+		},
+		{
+			"name": "cap idle 2 true",
+			"passed": true
+		},
+		{
+			"name": "cap idle 3 false",
+			"passed": true
+		},
+		{
+			"name": "cap idle 3 true",
+			"passed": true
+		},
+		{
+			"name": "cap blink 0 false",
+			"passed": true
+		},
+		{
+			"name": "cap blink 0 true",
+			"passed": true
+		},
+		{
+			"name": "cap blink 1 false",
+			"passed": true
+		},
+		{
+			"name": "cap blink 1 true",
+			"passed": true
+		},
+		{
+			"name": "cap blink 2 false",
+			"passed": true
+		},
+		{
+			"name": "cap blink 2 true",
+			"passed": true
+		},
+		{
+			"name": "cap walk 0 false",
+			"passed": true
+		},
+		{
+			"name": "cap walk 0 true",
+			"passed": true
+		},
+		{
+			"name": "cap walk 1 false",
+			"passed": true
+		},
+		{
+			"name": "cap walk 1 true",
+			"passed": true
+		},
+		{
+			"name": "cap walk 2 false",
+			"passed": true
+		},
+		{
+			"name": "cap walk 2 true",
+			"passed": true
+		},
+		{
+			"name": "cap walk 3 false",
+			"passed": true
+		},
+		{
+			"name": "cap walk 3 true",
+			"passed": true
+		},
+		{
+			"name": "cap turn 0 false",
+			"passed": true
+		},
+		{
+			"name": "cap turn 0 true",
+			"passed": true
+		},
+		{
+			"name": "cap turn 1 false",
+			"passed": true
+		},
+		{
+			"name": "cap turn 1 true",
+			"passed": true
+		},
+		{
+			"name": "cap turn 2 false",
+			"passed": true
+		},
+		{
+			"name": "cap turn 2 true",
+			"passed": true
+		},
+		{
+			"name": "cap sit 0 false",
+			"passed": true
+		},
+		{
+			"name": "cap sit 0 true",
+			"passed": true
+		},
+		{
+			"name": "cap sit 1 false",
+			"passed": true
+		},
+		{
+			"name": "cap sit 1 true",
+			"passed": true
+		},
+		{
+			"name": "cap sit 2 false",
+			"passed": true
+		},
+		{
+			"name": "cap sit 2 true",
+			"passed": true
+		},
+		{
+			"name": "cap sit 3 false",
+			"passed": true
+		},
+		{
+			"name": "cap sit 3 true",
+			"passed": true
+		},
+		{
+			"name": "cap sleep 0 false",
+			"passed": true
+		},
+		{
+			"name": "cap sleep 0 true",
+			"passed": true
+		},
+		{
+			"name": "cap sleep 1 false",
+			"passed": true
+		},
+		{
+			"name": "cap sleep 1 true",
+			"passed": true
+		},
+		{
+			"name": "cap sleep 2 false",
+			"passed": true
+		},
+		{
+			"name": "cap sleep 2 true",
+			"passed": true
+		},
+		{
+			"name": "cap wake 0 false",
+			"passed": true
+		},
+		{
+			"name": "cap wake 0 true",
+			"passed": true
+		},
+		{
+			"name": "cap wake 1 false",
+			"passed": true
+		},
+		{
+			"name": "cap wake 1 true",
+			"passed": true
+		},
+		{
+			"name": "cap wake 2 false",
+			"passed": true
+		},
+		{
+			"name": "cap wake 2 true",
+			"passed": true
+		},
+		{
+			"name": "cap wake 3 false",
+			"passed": true
+		},
+		{
+			"name": "cap wake 3 true",
+			"passed": true
+		},
+		{
+			"name": "cap anticipate 0 false",
+			"passed": true
+		},
+		{
+			"name": "cap anticipate 0 true",
+			"passed": true
+		},
+		{
+			"name": "cap anticipate 1 false",
+			"passed": true
+		},
+		{
+			"name": "cap anticipate 1 true",
+			"passed": true
+		},
+		{
+			"name": "cap jump 0 false",
+			"passed": true
+		},
+		{
+			"name": "cap jump 0 true",
+			"passed": true
+		},
+		{
+			"name": "cap jump 1 false",
+			"passed": true
+		},
+		{
+			"name": "cap jump 1 true",
+			"passed": true
+		},
+		{
+			"name": "cap fall 0 false",
+			"passed": true
+		},
+		{
+			"name": "cap fall 0 true",
+			"passed": true
+		},
+		{
+			"name": "cap land 0 false",
+			"passed": true
+		},
+		{
+			"name": "cap land 0 true",
+			"passed": true
+		},
+		{
+			"name": "cap land 1 false",
+			"passed": true
+		},
+		{
+			"name": "cap land 1 true",
+			"passed": true
+		},
+		{
+			"name": "cap land 2 false",
+			"passed": true
+		},
+		{
+			"name": "cap land 2 true",
+			"passed": true
+		},
+		{
+			"name": "cap pet 0 false",
+			"passed": true
+		},
+		{
+			"name": "cap pet 0 true",
+			"passed": true
+		},
+		{
+			"name": "cap pet 1 false",
+			"passed": true
+		},
+		{
+			"name": "cap pet 1 true",
+			"passed": true
+		},
+		{
+			"name": "cap pet 2 false",
+			"passed": true
+		},
+		{
+			"name": "cap pet 2 true",
+			"passed": true
+		},
+		{
+			"name": "cap eat 0 false",
+			"passed": true
+		},
+		{
+			"name": "cap eat 0 true",
+			"passed": true
+		},
+		{
+			"name": "cap eat 1 false",
+			"passed": true
+		},
+		{
+			"name": "cap eat 1 true",
+			"passed": true
+		},
+		{
+			"name": "cap eat 2 false",
+			"passed": true
+		},
+		{
+			"name": "cap eat 2 true",
+			"passed": true
+		},
+		{
+			"name": "cap eat 3 false",
+			"passed": true
+		},
+		{
+			"name": "cap eat 3 true",
+			"passed": true
+		},
+		{
+			"name": "cap chew 0 false",
+			"passed": true
+		},
+		{
+			"name": "cap chew 0 true",
+			"passed": true
+		},
+		{
+			"name": "cap chew 1 false",
+			"passed": true
+		},
+		{
+			"name": "cap chew 1 true",
+			"passed": true
+		},
+		{
+			"name": "cap happy 0 false",
+			"passed": true
+		},
+		{
+			"name": "cap happy 0 true",
+			"passed": true
+		},
+		{
+			"name": "cap happy 1 false",
+			"passed": true
+		},
+		{
+			"name": "cap happy 1 true",
+			"passed": true
+		},
+		{
+			"name": "cap happy 2 false",
+			"passed": true
+		},
+		{
+			"name": "cap happy 2 true",
+			"passed": true
+		},
+		{
+			"name": "cap happy 3 false",
+			"passed": true
+		},
+		{
+			"name": "cap happy 3 true",
+			"passed": true
+		},
+		{
+			"name": "cap play_bow 0 false",
+			"passed": true
+		},
+		{
+			"name": "cap play_bow 0 true",
+			"passed": true
+		},
+		{
+			"name": "cap play_bow 1 false",
+			"passed": true
+		},
+		{
+			"name": "cap play_bow 1 true",
+			"passed": true
+		},
+		{
+			"name": "cap play_bow 2 false",
+			"passed": true
+		},
+		{
+			"name": "cap play_bow 2 true",
+			"passed": true
+		},
+		{
+			"name": "cap food_look 0 false",
+			"passed": true
+		},
+		{
+			"name": "cap food_look 0 true",
+			"passed": true
+		},
+		{
+			"name": "cap food_look 1 false",
+			"passed": true
+		},
+		{
+			"name": "cap food_look 1 true",
+			"passed": true
+		},
+		{
+			"name": "cap sip 0 false",
+			"passed": true
+		},
+		{
+			"name": "cap sip 0 true",
+			"passed": true
+		},
+		{
+			"name": "cap sip 1 false",
+			"passed": true
+		},
+		{
+			"name": "cap sip 1 true",
+			"passed": true
+		},
+		{
+			"name": "cap sip 2 false",
+			"passed": true
+		},
+		{
+			"name": "cap sip 2 true",
+			"passed": true
+		},
+		{
+			"name": "cap lick 0 false",
+			"passed": true
+		},
+		{
+			"name": "cap lick 0 true",
+			"passed": true
+		},
+		{
+			"name": "cap lick 1 false",
+			"passed": true
+		},
+		{
+			"name": "cap lick 1 true",
+			"passed": true
+		},
+		{
+			"name": "bandana idle 0 false",
+			"passed": true
+		},
+		{
+			"name": "bandana idle 0 true",
+			"passed": true
+		},
+		{
+			"name": "bandana idle 1 false",
+			"passed": true
+		},
+		{
+			"name": "bandana idle 1 true",
+			"passed": true
+		},
+		{
+			"name": "bandana idle 2 false",
+			"passed": true
+		},
+		{
+			"name": "bandana idle 2 true",
+			"passed": true
+		},
+		{
+			"name": "bandana idle 3 false",
+			"passed": true
+		},
+		{
+			"name": "bandana idle 3 true",
+			"passed": true
+		},
+		{
+			"name": "bandana blink 0 false",
+			"passed": true
+		},
+		{
+			"name": "bandana blink 0 true",
+			"passed": true
+		},
+		{
+			"name": "bandana blink 1 false",
+			"passed": true
+		},
+		{
+			"name": "bandana blink 1 true",
+			"passed": true
+		},
+		{
+			"name": "bandana blink 2 false",
+			"passed": true
+		},
+		{
+			"name": "bandana blink 2 true",
+			"passed": true
+		},
+		{
+			"name": "bandana walk 0 false",
+			"passed": true
+		},
+		{
+			"name": "bandana walk 0 true",
+			"passed": true
+		},
+		{
+			"name": "bandana walk 1 false",
+			"passed": true
+		},
+		{
+			"name": "bandana walk 1 true",
+			"passed": true
+		},
+		{
+			"name": "bandana walk 2 false",
+			"passed": true
+		},
+		{
+			"name": "bandana walk 2 true",
+			"passed": true
+		},
+		{
+			"name": "bandana walk 3 false",
+			"passed": true
+		},
+		{
+			"name": "bandana walk 3 true",
+			"passed": true
+		},
+		{
+			"name": "bandana turn 0 false",
+			"passed": true
+		},
+		{
+			"name": "bandana turn 0 true",
+			"passed": true
+		},
+		{
+			"name": "bandana turn 1 false",
+			"passed": true
+		},
+		{
+			"name": "bandana turn 1 true",
+			"passed": true
+		},
+		{
+			"name": "bandana turn 2 false",
+			"passed": true
+		},
+		{
+			"name": "bandana turn 2 true",
+			"passed": true
+		},
+		{
+			"name": "bandana sit 0 false",
+			"passed": true
+		},
+		{
+			"name": "bandana sit 0 true",
+			"passed": true
+		},
+		{
+			"name": "bandana sit 1 false",
+			"passed": true
+		},
+		{
+			"name": "bandana sit 1 true",
+			"passed": true
+		},
+		{
+			"name": "bandana sit 2 false",
+			"passed": true
+		},
+		{
+			"name": "bandana sit 2 true",
+			"passed": true
+		},
+		{
+			"name": "bandana sit 3 false",
+			"passed": true
+		},
+		{
+			"name": "bandana sit 3 true",
+			"passed": true
+		},
+		{
+			"name": "bandana sleep 0 false",
+			"passed": true
+		},
+		{
+			"name": "bandana sleep 0 true",
+			"passed": true
+		},
+		{
+			"name": "bandana sleep 1 false",
+			"passed": true
+		},
+		{
+			"name": "bandana sleep 1 true",
+			"passed": true
+		},
+		{
+			"name": "bandana sleep 2 false",
+			"passed": true
+		},
+		{
+			"name": "bandana sleep 2 true",
+			"passed": true
+		},
+		{
+			"name": "bandana wake 0 false",
+			"passed": true
+		},
+		{
+			"name": "bandana wake 0 true",
+			"passed": true
+		},
+		{
+			"name": "bandana wake 1 false",
+			"passed": true
+		},
+		{
+			"name": "bandana wake 1 true",
+			"passed": true
+		},
+		{
+			"name": "bandana wake 2 false",
+			"passed": true
+		},
+		{
+			"name": "bandana wake 2 true",
+			"passed": true
+		},
+		{
+			"name": "bandana wake 3 false",
+			"passed": true
+		},
+		{
+			"name": "bandana wake 3 true",
+			"passed": true
+		},
+		{
+			"name": "bandana anticipate 0 false",
+			"passed": true
+		},
+		{
+			"name": "bandana anticipate 0 true",
+			"passed": true
+		},
+		{
+			"name": "bandana anticipate 1 false",
+			"passed": true
+		},
+		{
+			"name": "bandana anticipate 1 true",
+			"passed": true
+		},
+		{
+			"name": "bandana jump 0 false",
+			"passed": true
+		},
+		{
+			"name": "bandana jump 0 true",
+			"passed": true
+		},
+		{
+			"name": "bandana jump 1 false",
+			"passed": true
+		},
+		{
+			"name": "bandana jump 1 true",
+			"passed": true
+		},
+		{
+			"name": "bandana fall 0 false",
+			"passed": true
+		},
+		{
+			"name": "bandana fall 0 true",
+			"passed": true
+		},
+		{
+			"name": "bandana land 0 false",
+			"passed": true
+		},
+		{
+			"name": "bandana land 0 true",
+			"passed": true
+		},
+		{
+			"name": "bandana land 1 false",
+			"passed": true
+		},
+		{
+			"name": "bandana land 1 true",
+			"passed": true
+		},
+		{
+			"name": "bandana land 2 false",
+			"passed": true
+		},
+		{
+			"name": "bandana land 2 true",
+			"passed": true
+		},
+		{
+			"name": "bandana pet 0 false",
+			"passed": true
+		},
+		{
+			"name": "bandana pet 0 true",
+			"passed": true
+		},
+		{
+			"name": "bandana pet 1 false",
+			"passed": true
+		},
+		{
+			"name": "bandana pet 1 true",
+			"passed": true
+		},
+		{
+			"name": "bandana pet 2 false",
+			"passed": true
+		},
+		{
+			"name": "bandana pet 2 true",
+			"passed": true
+		},
+		{
+			"name": "bandana eat 0 false",
+			"passed": true
+		},
+		{
+			"name": "bandana eat 0 true",
+			"passed": true
+		},
+		{
+			"name": "bandana eat 1 false",
+			"passed": true
+		},
+		{
+			"name": "bandana eat 1 true",
+			"passed": true
+		},
+		{
+			"name": "bandana eat 2 false",
+			"passed": true
+		},
+		{
+			"name": "bandana eat 2 true",
+			"passed": true
+		},
+		{
+			"name": "bandana eat 3 false",
+			"passed": true
+		},
+		{
+			"name": "bandana eat 3 true",
+			"passed": true
+		},
+		{
+			"name": "bandana chew 0 false",
+			"passed": true
+		},
+		{
+			"name": "bandana chew 0 true",
+			"passed": true
+		},
+		{
+			"name": "bandana chew 1 false",
+			"passed": true
+		},
+		{
+			"name": "bandana chew 1 true",
+			"passed": true
+		},
+		{
+			"name": "bandana happy 0 false",
+			"passed": true
+		},
+		{
+			"name": "bandana happy 0 true",
+			"passed": true
+		},
+		{
+			"name": "bandana happy 1 false",
+			"passed": true
+		},
+		{
+			"name": "bandana happy 1 true",
+			"passed": true
+		},
+		{
+			"name": "bandana happy 2 false",
+			"passed": true
+		},
+		{
+			"name": "bandana happy 2 true",
+			"passed": true
+		},
+		{
+			"name": "bandana happy 3 false",
+			"passed": true
+		},
+		{
+			"name": "bandana happy 3 true",
+			"passed": true
+		},
+		{
+			"name": "bandana play_bow 0 false",
+			"passed": true
+		},
+		{
+			"name": "bandana play_bow 0 true",
+			"passed": true
+		},
+		{
+			"name": "bandana play_bow 1 false",
+			"passed": true
+		},
+		{
+			"name": "bandana play_bow 1 true",
+			"passed": true
+		},
+		{
+			"name": "bandana play_bow 2 false",
+			"passed": true
+		},
+		{
+			"name": "bandana play_bow 2 true",
+			"passed": true
+		},
+		{
+			"name": "bandana food_look 0 false",
+			"passed": true
+		},
+		{
+			"name": "bandana food_look 0 true",
+			"passed": true
+		},
+		{
+			"name": "bandana food_look 1 false",
+			"passed": true
+		},
+		{
+			"name": "bandana food_look 1 true",
+			"passed": true
+		},
+		{
+			"name": "bandana sip 0 false",
+			"passed": true
+		},
+		{
+			"name": "bandana sip 0 true",
+			"passed": true
+		},
+		{
+			"name": "bandana sip 1 false",
+			"passed": true
+		},
+		{
+			"name": "bandana sip 1 true",
+			"passed": true
+		},
+		{
+			"name": "bandana sip 2 false",
+			"passed": true
+		},
+		{
+			"name": "bandana sip 2 true",
+			"passed": true
+		},
+		{
+			"name": "bandana lick 0 false",
+			"passed": true
+		},
+		{
+			"name": "bandana lick 0 true",
+			"passed": true
+		},
+		{
+			"name": "bandana lick 1 false",
+			"passed": true
+		},
+		{
+			"name": "bandana lick 1 true",
+			"passed": true
+		},
+		{
+			"name": "vest idle 0 false",
+			"passed": true
+		},
+		{
+			"name": "vest idle 0 true",
+			"passed": true
+		},
+		{
+			"name": "vest idle 1 false",
+			"passed": true
+		},
+		{
+			"name": "vest idle 1 true",
+			"passed": true
+		},
+		{
+			"name": "vest idle 2 false",
+			"passed": true
+		},
+		{
+			"name": "vest idle 2 true",
+			"passed": true
+		},
+		{
+			"name": "vest idle 3 false",
+			"passed": true
+		},
+		{
+			"name": "vest idle 3 true",
+			"passed": true
+		},
+		{
+			"name": "vest blink 0 false",
+			"passed": true
+		},
+		{
+			"name": "vest blink 0 true",
+			"passed": true
+		},
+		{
+			"name": "vest blink 1 false",
+			"passed": true
+		},
+		{
+			"name": "vest blink 1 true",
+			"passed": true
+		},
+		{
+			"name": "vest blink 2 false",
+			"passed": true
+		},
+		{
+			"name": "vest blink 2 true",
+			"passed": true
+		},
+		{
+			"name": "vest walk 0 false",
+			"passed": true
+		},
+		{
+			"name": "vest walk 0 true",
+			"passed": true
+		},
+		{
+			"name": "vest walk 1 false",
+			"passed": true
+		},
+		{
+			"name": "vest walk 1 true",
+			"passed": true
+		},
+		{
+			"name": "vest walk 2 false",
+			"passed": true
+		},
+		{
+			"name": "vest walk 2 true",
+			"passed": true
+		},
+		{
+			"name": "vest walk 3 false",
+			"passed": true
+		},
+		{
+			"name": "vest walk 3 true",
+			"passed": true
+		},
+		{
+			"name": "vest turn 0 false",
+			"passed": true
+		},
+		{
+			"name": "vest turn 0 true",
+			"passed": true
+		},
+		{
+			"name": "vest turn 1 false",
+			"passed": true
+		},
+		{
+			"name": "vest turn 1 true",
+			"passed": true
+		},
+		{
+			"name": "vest turn 2 false",
+			"passed": true
+		},
+		{
+			"name": "vest turn 2 true",
+			"passed": true
+		},
+		{
+			"name": "vest sit 0 false",
+			"passed": true
+		},
+		{
+			"name": "vest sit 0 true",
+			"passed": true
+		},
+		{
+			"name": "vest sit 1 false",
+			"passed": true
+		},
+		{
+			"name": "vest sit 1 true",
+			"passed": true
+		},
+		{
+			"name": "vest sit 2 false",
+			"passed": true
+		},
+		{
+			"name": "vest sit 2 true",
+			"passed": true
+		},
+		{
+			"name": "vest sit 3 false",
+			"passed": true
+		},
+		{
+			"name": "vest sit 3 true",
+			"passed": true
+		},
+		{
+			"name": "vest sleep 0 false",
+			"passed": true
+		},
+		{
+			"name": "vest sleep 0 true",
+			"passed": true
+		},
+		{
+			"name": "vest sleep 1 false",
+			"passed": true
+		},
+		{
+			"name": "vest sleep 1 true",
+			"passed": true
+		},
+		{
+			"name": "vest sleep 2 false",
+			"passed": true
+		},
+		{
+			"name": "vest sleep 2 true",
+			"passed": true
+		},
+		{
+			"name": "vest wake 0 false",
+			"passed": true
+		},
+		{
+			"name": "vest wake 0 true",
+			"passed": true
+		},
+		{
+			"name": "vest wake 1 false",
+			"passed": true
+		},
+		{
+			"name": "vest wake 1 true",
+			"passed": true
+		},
+		{
+			"name": "vest wake 2 false",
+			"passed": true
+		},
+		{
+			"name": "vest wake 2 true",
+			"passed": true
+		},
+		{
+			"name": "vest wake 3 false",
+			"passed": true
+		},
+		{
+			"name": "vest wake 3 true",
+			"passed": true
+		},
+		{
+			"name": "vest anticipate 0 false",
+			"passed": true
+		},
+		{
+			"name": "vest anticipate 0 true",
+			"passed": true
+		},
+		{
+			"name": "vest anticipate 1 false",
+			"passed": true
+		},
+		{
+			"name": "vest anticipate 1 true",
+			"passed": true
+		},
+		{
+			"name": "vest jump 0 false",
+			"passed": true
+		},
+		{
+			"name": "vest jump 0 true",
+			"passed": true
+		},
+		{
+			"name": "vest jump 1 false",
+			"passed": true
+		},
+		{
+			"name": "vest jump 1 true",
+			"passed": true
+		},
+		{
+			"name": "vest fall 0 false",
+			"passed": true
+		},
+		{
+			"name": "vest fall 0 true",
+			"passed": true
+		},
+		{
+			"name": "vest land 0 false",
+			"passed": true
+		},
+		{
+			"name": "vest land 0 true",
+			"passed": true
+		},
+		{
+			"name": "vest land 1 false",
+			"passed": true
+		},
+		{
+			"name": "vest land 1 true",
+			"passed": true
+		},
+		{
+			"name": "vest land 2 false",
+			"passed": true
+		},
+		{
+			"name": "vest land 2 true",
+			"passed": true
+		},
+		{
+			"name": "vest pet 0 false",
+			"passed": true
+		},
+		{
+			"name": "vest pet 0 true",
+			"passed": true
+		},
+		{
+			"name": "vest pet 1 false",
+			"passed": true
+		},
+		{
+			"name": "vest pet 1 true",
+			"passed": true
+		},
+		{
+			"name": "vest pet 2 false",
+			"passed": true
+		},
+		{
+			"name": "vest pet 2 true",
+			"passed": true
+		},
+		{
+			"name": "vest eat 0 false",
+			"passed": true
+		},
+		{
+			"name": "vest eat 0 true",
+			"passed": true
+		},
+		{
+			"name": "vest eat 1 false",
+			"passed": true
+		},
+		{
+			"name": "vest eat 1 true",
+			"passed": true
+		},
+		{
+			"name": "vest eat 2 false",
+			"passed": true
+		},
+		{
+			"name": "vest eat 2 true",
+			"passed": true
+		},
+		{
+			"name": "vest eat 3 false",
+			"passed": true
+		},
+		{
+			"name": "vest eat 3 true",
+			"passed": true
+		},
+		{
+			"name": "vest chew 0 false",
+			"passed": true
+		},
+		{
+			"name": "vest chew 0 true",
+			"passed": true
+		},
+		{
+			"name": "vest chew 1 false",
+			"passed": true
+		},
+		{
+			"name": "vest chew 1 true",
+			"passed": true
+		},
+		{
+			"name": "vest happy 0 false",
+			"passed": true
+		},
+		{
+			"name": "vest happy 0 true",
+			"passed": true
+		},
+		{
+			"name": "vest happy 1 false",
+			"passed": true
+		},
+		{
+			"name": "vest happy 1 true",
+			"passed": true
+		},
+		{
+			"name": "vest happy 2 false",
+			"passed": true
+		},
+		{
+			"name": "vest happy 2 true",
+			"passed": true
+		},
+		{
+			"name": "vest happy 3 false",
+			"passed": true
+		},
+		{
+			"name": "vest happy 3 true",
+			"passed": true
+		},
+		{
+			"name": "vest play_bow 0 false",
+			"passed": true
+		},
+		{
+			"name": "vest play_bow 0 true",
+			"passed": true
+		},
+		{
+			"name": "vest play_bow 1 false",
+			"passed": true
+		},
+		{
+			"name": "vest play_bow 1 true",
+			"passed": true
+		},
+		{
+			"name": "vest play_bow 2 false",
+			"passed": true
+		},
+		{
+			"name": "vest play_bow 2 true",
+			"passed": true
+		},
+		{
+			"name": "vest food_look 0 false",
+			"passed": true
+		},
+		{
+			"name": "vest food_look 0 true",
+			"passed": true
+		},
+		{
+			"name": "vest food_look 1 false",
+			"passed": true
+		},
+		{
+			"name": "vest food_look 1 true",
+			"passed": true
+		},
+		{
+			"name": "vest sip 0 false",
+			"passed": true
+		},
+		{
+			"name": "vest sip 0 true",
+			"passed": true
+		},
+		{
+			"name": "vest sip 1 false",
+			"passed": true
+		},
+		{
+			"name": "vest sip 1 true",
+			"passed": true
+		},
+		{
+			"name": "vest sip 2 false",
+			"passed": true
+		},
+		{
+			"name": "vest sip 2 true",
+			"passed": true
+		},
+		{
+			"name": "vest lick 0 false",
+			"passed": true
+		},
+		{
+			"name": "vest lick 0 true",
+			"passed": true
+		},
+		{
+			"name": "vest lick 1 false",
+			"passed": true
+		},
+		{
+			"name": "vest lick 1 true",
+			"passed": true
+		},
+		{
+			"name": "100 previews do not add nodes",
+			"passed": true
+		},
+		{
+			"name": "unused costume previews released from cache",
+			"passed": true
+		},
+		{
+			"name": "invalid saved slot rejected",
+			"passed": true
+		},
+		{
+			"name": "invalid saved count rejected",
+			"passed": true
+		},
+		{
+			"name": "equipment survives disk reload",
+			"passed": true
+		},
+		{
+			"name": "schema 2 migration preserves care and adds owned pieces",
+			"passed": true
+		}
+	],
+	"costume_rgba8_bytes": 589824,
+	"failed": 0,
+	"matrix": [
+		{
+			"clip": "idle",
+			"frame": "motion_0_0",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_0",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_1",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_1",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_0",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_0",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_2",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_2",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "blink",
+			"frame": "motion_0_0",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "blink",
+			"frame": "motion_0_0",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "blink",
+			"frame": "motion_0_2",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "blink",
+			"frame": "motion_0_2",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "blink",
+			"frame": "motion_0_0",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "blink",
+			"frame": "motion_0_0",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_0",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_0",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_1",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_1",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_2",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_2",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_3",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_3",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "turn",
+			"frame": "motion_0_0",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "turn",
+			"frame": "motion_0_0",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "turn",
+			"frame": "expression_3_0",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "turn",
+			"frame": "expression_3_0",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "turn",
+			"frame": "motion_0_0",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "turn",
+			"frame": "motion_0_0",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_0",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_0",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_1",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_1",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_2",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_2",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_1",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_1",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sleep",
+			"frame": "sleep_0_0",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "sleep",
+			"frame": "sleep_0_0",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "sleep",
+			"frame": "sleep_0_1",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "sleep",
+			"frame": "sleep_0_1",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "sleep",
+			"frame": "sleep_0_2",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "sleep",
+			"frame": "sleep_0_2",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "wake",
+			"frame": "sleep_0_1",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "wake",
+			"frame": "sleep_0_1",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "wake",
+			"frame": "sleep_0_0",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "wake",
+			"frame": "sleep_0_0",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "wake",
+			"frame": "sleep_0_3",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "wake",
+			"frame": "sleep_0_3",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "wake",
+			"frame": "motion_0_0",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "wake",
+			"frame": "motion_0_0",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "anticipate",
+			"frame": "motion_0_0",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "anticipate",
+			"frame": "motion_0_0",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "anticipate",
+			"frame": "motion_3_0",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "anticipate",
+			"frame": "motion_3_0",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "jump",
+			"frame": "motion_3_0",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "jump",
+			"frame": "motion_3_0",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "jump",
+			"frame": "motion_3_1",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "jump",
+			"frame": "motion_3_1",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "fall",
+			"frame": "motion_3_2",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "fall",
+			"frame": "motion_3_2",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "land",
+			"frame": "motion_3_3",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "land",
+			"frame": "motion_3_3",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "land",
+			"frame": "motion_3_0",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "land",
+			"frame": "motion_3_0",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "land",
+			"frame": "motion_0_0",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "land",
+			"frame": "motion_0_0",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "pet",
+			"frame": "expression_2_0",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "pet",
+			"frame": "expression_2_0",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "pet",
+			"frame": "expression_2_1",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "pet",
+			"frame": "expression_2_1",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "pet",
+			"frame": "motion_2_3",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "pet",
+			"frame": "motion_2_3",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_1_1",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_1_1",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_1_2",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_1_2",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_1_3",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_1_3",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_2_1",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_2_1",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "chew",
+			"frame": "expression_1_2",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "chew",
+			"frame": "expression_1_2",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "chew",
+			"frame": "expression_1_3",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "chew",
+			"frame": "expression_1_3",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "happy",
+			"frame": "expression_2_2",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "happy",
+			"frame": "expression_2_2",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "happy",
+			"frame": "expression_3_2",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "happy",
+			"frame": "expression_3_2",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "happy",
+			"frame": "expression_3_3",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "happy",
+			"frame": "expression_3_3",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "happy",
+			"frame": "motion_0_3",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "happy",
+			"frame": "motion_0_3",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "play_bow",
+			"frame": "expression_2_3",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "play_bow",
+			"frame": "expression_2_3",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "play_bow",
+			"frame": "expression_1_0",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "play_bow",
+			"frame": "expression_1_0",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "play_bow",
+			"frame": "motion_0_3",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "play_bow",
+			"frame": "motion_0_3",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "food_look",
+			"frame": "expression_1_1",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "food_look",
+			"frame": "expression_1_1",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "food_look",
+			"frame": "expression_1_3",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "food_look",
+			"frame": "expression_1_3",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sip",
+			"frame": "expression_1_3",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sip",
+			"frame": "expression_1_3",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sip",
+			"frame": "expression_1_2",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sip",
+			"frame": "expression_1_2",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sip",
+			"frame": "expression_2_1",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sip",
+			"frame": "expression_2_1",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "lick",
+			"frame": "expression_1_2",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "lick",
+			"frame": "expression_1_2",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "lick",
+			"frame": "expression_1_3",
+			"item": "cap",
+			"layer": 20,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "lick",
+			"frame": "expression_1_3",
+			"item": "cap",
+			"layer": 20,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "blink",
+			"frame": "motion_0_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "blink",
+			"frame": "motion_0_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "blink",
+			"frame": "motion_0_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "blink",
+			"frame": "motion_0_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "blink",
+			"frame": "motion_0_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "blink",
+			"frame": "motion_0_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "turn",
+			"frame": "motion_0_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "turn",
+			"frame": "motion_0_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "turn",
+			"frame": "expression_3_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "turn",
+			"frame": "expression_3_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "turn",
+			"frame": "motion_0_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "turn",
+			"frame": "motion_0_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sleep",
+			"frame": "sleep_0_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "sleep",
+			"frame": "sleep_0_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "sleep",
+			"frame": "sleep_0_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "sleep",
+			"frame": "sleep_0_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "sleep",
+			"frame": "sleep_0_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "sleep",
+			"frame": "sleep_0_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "wake",
+			"frame": "sleep_0_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "wake",
+			"frame": "sleep_0_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "wake",
+			"frame": "sleep_0_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "wake",
+			"frame": "sleep_0_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "wake",
+			"frame": "sleep_0_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "wake",
+			"frame": "sleep_0_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "wake",
+			"frame": "motion_0_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "wake",
+			"frame": "motion_0_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "anticipate",
+			"frame": "motion_0_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "anticipate",
+			"frame": "motion_0_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "anticipate",
+			"frame": "motion_3_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "anticipate",
+			"frame": "motion_3_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "jump",
+			"frame": "motion_3_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "jump",
+			"frame": "motion_3_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "jump",
+			"frame": "motion_3_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "jump",
+			"frame": "motion_3_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "fall",
+			"frame": "motion_3_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "fall",
+			"frame": "motion_3_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "land",
+			"frame": "motion_3_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "land",
+			"frame": "motion_3_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "land",
+			"frame": "motion_3_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "land",
+			"frame": "motion_3_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "land",
+			"frame": "motion_0_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "land",
+			"frame": "motion_0_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "pet",
+			"frame": "expression_2_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "pet",
+			"frame": "expression_2_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "pet",
+			"frame": "expression_2_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "pet",
+			"frame": "expression_2_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "pet",
+			"frame": "motion_2_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "pet",
+			"frame": "motion_2_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_1_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_1_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_1_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_1_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_1_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_1_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_2_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_2_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "chew",
+			"frame": "expression_1_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "chew",
+			"frame": "expression_1_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "chew",
+			"frame": "expression_1_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "chew",
+			"frame": "expression_1_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "happy",
+			"frame": "expression_2_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "happy",
+			"frame": "expression_2_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "happy",
+			"frame": "expression_3_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "happy",
+			"frame": "expression_3_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "happy",
+			"frame": "expression_3_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "happy",
+			"frame": "expression_3_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "happy",
+			"frame": "motion_0_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "happy",
+			"frame": "motion_0_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "play_bow",
+			"frame": "expression_2_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "play_bow",
+			"frame": "expression_2_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "play_bow",
+			"frame": "expression_1_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "play_bow",
+			"frame": "expression_1_0",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "play_bow",
+			"frame": "motion_0_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "play_bow",
+			"frame": "motion_0_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "food_look",
+			"frame": "expression_1_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "food_look",
+			"frame": "expression_1_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "food_look",
+			"frame": "expression_1_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "food_look",
+			"frame": "expression_1_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sip",
+			"frame": "expression_1_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sip",
+			"frame": "expression_1_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sip",
+			"frame": "expression_1_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sip",
+			"frame": "expression_1_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sip",
+			"frame": "expression_2_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sip",
+			"frame": "expression_2_1",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "lick",
+			"frame": "expression_1_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "lick",
+			"frame": "expression_1_2",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "lick",
+			"frame": "expression_1_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "lick",
+			"frame": "expression_1_3",
+			"item": "bandana",
+			"layer": 10,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_0",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_0",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_1",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_1",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_0",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_0",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_2",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "idle",
+			"frame": "motion_0_2",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "blink",
+			"frame": "motion_0_0",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "blink",
+			"frame": "motion_0_0",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "blink",
+			"frame": "motion_0_2",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "blink",
+			"frame": "motion_0_2",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "blink",
+			"frame": "motion_0_0",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "blink",
+			"frame": "motion_0_0",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_0",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_0",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_1",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_1",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_2",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_2",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_3",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "walk",
+			"frame": "motion_1_3",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "turn",
+			"frame": "motion_0_0",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "turn",
+			"frame": "motion_0_0",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "turn",
+			"frame": "expression_3_0",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "turn",
+			"frame": "expression_3_0",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "turn",
+			"frame": "motion_0_0",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "turn",
+			"frame": "motion_0_0",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_0",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_0",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_1",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_1",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_2",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_2",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_1",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sit",
+			"frame": "motion_2_1",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sleep",
+			"frame": "sleep_0_0",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "sleep",
+			"frame": "sleep_0_0",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "sleep",
+			"frame": "sleep_0_1",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "sleep",
+			"frame": "sleep_0_1",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "sleep",
+			"frame": "sleep_0_2",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "sleep",
+			"frame": "sleep_0_2",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "wake",
+			"frame": "sleep_0_1",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "wake",
+			"frame": "sleep_0_1",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "wake",
+			"frame": "sleep_0_0",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "wake",
+			"frame": "sleep_0_0",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "wake",
+			"frame": "sleep_0_3",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "wake",
+			"frame": "sleep_0_3",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "wake",
+			"frame": "motion_0_0",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "wake",
+			"frame": "motion_0_0",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "anticipate",
+			"frame": "motion_0_0",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "anticipate",
+			"frame": "motion_0_0",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "anticipate",
+			"frame": "motion_3_0",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "anticipate",
+			"frame": "motion_3_0",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "jump",
+			"frame": "motion_3_0",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "jump",
+			"frame": "motion_3_0",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "jump",
+			"frame": "motion_3_1",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "jump",
+			"frame": "motion_3_1",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "fall",
+			"frame": "motion_3_2",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "fall",
+			"frame": "motion_3_2",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "land",
+			"frame": "motion_3_3",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "land",
+			"frame": "motion_3_3",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 2
+		},
+		{
+			"clip": "land",
+			"frame": "motion_3_0",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "land",
+			"frame": "motion_3_0",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "land",
+			"frame": "motion_0_0",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "land",
+			"frame": "motion_0_0",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "pet",
+			"frame": "expression_2_0",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "pet",
+			"frame": "expression_2_0",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "pet",
+			"frame": "expression_2_1",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "pet",
+			"frame": "expression_2_1",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "pet",
+			"frame": "motion_2_3",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "pet",
+			"frame": "motion_2_3",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_1_1",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_1_1",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_1_2",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_1_2",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_1_3",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_1_3",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_2_1",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "eat",
+			"frame": "expression_2_1",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "chew",
+			"frame": "expression_1_2",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "chew",
+			"frame": "expression_1_2",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "chew",
+			"frame": "expression_1_3",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "chew",
+			"frame": "expression_1_3",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "happy",
+			"frame": "expression_2_2",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "happy",
+			"frame": "expression_2_2",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "happy",
+			"frame": "expression_3_2",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "happy",
+			"frame": "expression_3_2",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "happy",
+			"frame": "expression_3_3",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "happy",
+			"frame": "expression_3_3",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "happy",
+			"frame": "motion_0_3",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "happy",
+			"frame": "motion_0_3",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "play_bow",
+			"frame": "expression_2_3",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "play_bow",
+			"frame": "expression_2_3",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "play_bow",
+			"frame": "expression_1_0",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "play_bow",
+			"frame": "expression_1_0",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "play_bow",
+			"frame": "motion_0_3",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "play_bow",
+			"frame": "motion_0_3",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 0
+		},
+		{
+			"clip": "food_look",
+			"frame": "expression_1_1",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "food_look",
+			"frame": "expression_1_1",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "food_look",
+			"frame": "expression_1_3",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "food_look",
+			"frame": "expression_1_3",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sip",
+			"frame": "expression_1_3",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sip",
+			"frame": "expression_1_3",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sip",
+			"frame": "expression_1_2",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sip",
+			"frame": "expression_1_2",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sip",
+			"frame": "expression_2_1",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "sip",
+			"frame": "expression_2_1",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "lick",
+			"frame": "expression_1_2",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "lick",
+			"frame": "expression_1_2",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "lick",
+			"frame": "expression_1_3",
+			"item": "vest",
+			"layer": 5,
+			"left": false,
+			"socket_matches": true,
+			"variant": 1
+		},
+		{
+			"clip": "lick",
+			"frame": "expression_1_3",
+			"item": "vest",
+			"layer": 5,
+			"left": true,
+			"socket_matches": true,
+			"variant": 1
+		}
+	],
+	"passed": 354
+}

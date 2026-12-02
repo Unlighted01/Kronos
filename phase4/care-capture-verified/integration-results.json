@@ -1,0 +1,87 @@
+{
+	"checks": [
+		{
+			"name": "official release",
+			"passed": true
+		},
+		{
+			"name": "autonomous care is default",
+			"passed": true
+		},
+		{
+			"name": "benchmark ignores physical input",
+			"passed": true
+		},
+		{
+			"name": "movement keys do not switch player pet to manual",
+			"passed": true
+		},
+		{
+			"name": "prototype meal completes 0",
+			"passed": true
+		},
+		{
+			"name": "meal finishes reaction 0",
+			"passed": true
+		},
+		{
+			"name": "prototype meal completes 1",
+			"passed": true
+		},
+		{
+			"name": "meal finishes reaction 1",
+			"passed": true
+		},
+		{
+			"name": "prototype meal completes 2",
+			"passed": true
+		},
+		{
+			"name": "meal finishes reaction 2",
+			"passed": true
+		},
+		{
+			"name": "full pet preserves food",
+			"passed": true
+		},
+		{
+			"name": "partial food before hide",
+			"passed": true
+		},
+		{
+			"name": "hide cancels action and releases care room",
+			"passed": true
+		},
+		{
+			"name": "hide keeps partial food identity",
+			"passed": true
+		},
+		{
+			"name": "partial food resumes once",
+			"passed": true
+		},
+		{
+			"name": "bed approach succeeds",
+			"passed": true
+		},
+		{
+			"name": "sleep body fits cushion",
+			"passed": true
+		},
+		{
+			"name": "nap wakes naturally",
+			"passed": true
+		},
+		{
+			"name": "ball play approach succeeds",
+			"passed": true
+		}
+	],
+	"consumed": 4,
+	"failed": 0,
+	"passed": 19,
+	"receipts": 12,
+	"sample_seconds": 30.0,
+	"stage": "capture",
+	"trust": 11
+}

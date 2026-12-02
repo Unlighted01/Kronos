@@ -1,0 +1,5 @@
+{
+  "run": "room-release-verified",
+  "reason": "Pre/post same-room private-memory drift exceeded the 8-MiB comparison gate. Node/resource/cache counts stayed constant. Repeat with 100 explicit allocation-warmup swaps before the measured baseline; no production code changes.",
+  "accepted": false
+}

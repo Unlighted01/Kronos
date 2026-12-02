@@ -1,0 +1,5 @@
+ticks_ms,mode,phase,consumed,trust,food_id,remaining,receipts,care_clock,room_live,roaming,manual_direction,recovery_count
+1878,preflight,approach,0.0,0.0,1.0,2.0,1,16.0,true,true,0.0,0
+2912,preflight,anticipate,0.0,0.0,1.0,2.0,1,17.0,true,false,0.0,0
+3943,preflight,act,0.0,0.0,1.0,2.0,1,18.0,true,false,0.0,0
+4944,preflight,act,0.0,0.0,1.0,1,2,19.0,true,false,0.0,0

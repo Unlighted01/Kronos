@@ -1,0 +1,7 @@
+ticks_ms,mode,fps,process_sec,physics_sec,engine_static_bytes,nodes,resources,draw_calls,texture_bytes,render_bytes,window_visible,tree_paused,render_loop,physics_enabled,presentation_live,cache_count,frames_drawn,native_handle,native_menu,tray_visible,world_seconds,pinned_requested,app_mode,width,height,logical_width,logical_height
+1958,preflight,5.0,0.009828,0.004955,0.0,83.0,17.0,46.0,7546215.0,14006063.0,true,false,true,true,true,1,32,3539540,true,true,0.1,false,0,480,240,480,240
+2958,preflight,30.0,0.001838,0.000582,0.0,83.0,17.0,46.0,7546215.0,14006063.0,true,false,true,true,true,1,62,3539540,true,true,0.1,false,0,480,240,480,240
+4036,preflight,30.0,0.00272,0.000406,0.0,83.0,17.0,46.0,7546215.0,14006063.0,true,false,true,true,true,1,71,1705562,true,true,3.182,false,0,480,240,480,240
+5042,preflight,30.0,0.017692,0.000445,0.0,83.0,19.0,46.0,14999127.0,21458975.0,true,false,true,true,true,3,102,1705562,true,true,3.182,false,0,480,240,480,240
+6075,preflight,30.0,0.002,0.000374,0.0,83.0,19.0,46.0,14999127.0,21458975.0,true,false,true,true,true,3,133,1705562,true,true,3.182,false,0,480,240,480,240
+7075,preflight,30.0,0.022625,0.001272,0.0,83.0,19.0,46.0,16731735.0,23191583.0,true,false,true,true,true,3,163,1771098,true,true,5.554,false,1,768,432,768,432

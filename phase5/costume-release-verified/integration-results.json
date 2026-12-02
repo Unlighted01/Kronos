@@ -1,0 +1,51 @@
+{
+	"checks": [
+		{
+			"name": "matching official release",
+			"passed": true
+		},
+		{
+			"name": "small transparent player default",
+			"passed": true
+		},
+		{
+			"name": "autonomous pet, no permanent care panel",
+			"passed": true
+		},
+		{
+			"name": "preview loads only its texture",
+			"passed": true
+		},
+		{
+			"name": "cancel releases preview GPU texture",
+			"passed": true
+		},
+		{
+			"name": "100 live previews keep nodes bounded",
+			"passed": true
+		},
+		{
+			"name": "preview texture cache bounded",
+			"passed": true
+		},
+		{
+			"name": "100 equip changes keep nodes bounded",
+			"passed": true
+		},
+		{
+			"name": "hidden releases wardrobe and previews",
+			"passed": true
+		},
+		{
+			"name": "hidden draws no frames and runs no care ticks",
+			"passed": true
+		},
+		{
+			"name": "equipped outfit survives hidden unload",
+			"passed": true
+		}
+	],
+	"failed": 0,
+	"passed": 11,
+	"stage": "benchmark"
+}

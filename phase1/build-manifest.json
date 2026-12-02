@@ -1,0 +1,33 @@
+{
+  "branch": "rebuild/game-only",
+  "engine": "4.7.2.stable.official.ed1daf0bf",
+  "built_utc": "2026-12-01T12:42:15.7581701Z",
+  "files": [
+    {
+      "preset": "Windows Release",
+      "file": "C:\\Users\\netne\\Codes\\Kronos\\Kronos\\release\\game-only\\Kronos.exe",
+      "bytes": 109268480,
+      "sha256": "D34D36F3BE1A6C49C56525AE86469B92E4F417DDF0B43CF00DD80C385C4B0562"
+    },
+    {
+      "preset": "Windows Release",
+      "file": "C:\\Users\\netne\\Codes\\Kronos\\Kronos\\release\\game-only\\Kronos.pck",
+      "bytes": 25396,
+      "sha256": "47C584C1ADD0153FFE6C8A37724015779BA2DA9161219938AA020F1507EA6131"
+    },
+    {
+      "preset": "Windows Benchmark",
+      "file": "C:\\Users\\netne\\Codes\\Kronos\\Kronos\\phase1\\.work\\benchmark\\Kronos.exe",
+      "bytes": 109268480,
+      "sha256": "D34D36F3BE1A6C49C56525AE86469B92E4F417DDF0B43CF00DD80C385C4B0562"
+    },
+    {
+      "preset": "Windows Benchmark",
+      "file": "C:\\Users\\netne\\Codes\\Kronos\\Kronos\\phase1\\.work\\benchmark\\Kronos.pck",
+      "bytes": 37476,
+      "sha256": "07A56D8C1248C0434CE9D7925BDC7536F6282D115A424A38755412EC934D232D"
+    }
+  ],
+  "art": "No imported art; procedural placeholder geometry and functional tray icon only",
+  "hashes_verified_utc": "2026-12-02T00:26:59.6120907Z"
+}

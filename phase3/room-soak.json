@@ -1,0 +1,55 @@
+{
+	"checks": [
+		{
+			"name": "ten simulated minutes stay in room bounds",
+			"passed": true
+		},
+		{
+			"name": "all six authored perches visited with toys present",
+			"passed": true
+		},
+		{
+			"name": "no actor node growth",
+			"passed": true
+		},
+		{
+			"name": "ball speed remains bounded",
+			"passed": true
+		},
+		{
+			"name": "transient floor contact slop below 3.5 pixels",
+			"passed": true
+		},
+		{
+			"name": "no route recovery needed",
+			"passed": true
+		}
+	],
+	"end": {
+		"jumps": 15,
+		"path": [
+			5,
+			3,
+			2
+		],
+		"pet": [
+			426.800903320313,
+			150.396362304688
+		],
+		"stuck": 0.0
+	},
+	"failed": 0,
+	"first_violation": {},
+	"max_ball_speed": 283.136993408203,
+	"max_floor_penetration": 2.1461181640625,
+	"passed": 6,
+	"recoveries": 0,
+	"visited": [
+		1,
+		2,
+		3,
+		4,
+		5,
+		0
+	]
+}

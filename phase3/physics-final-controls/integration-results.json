@@ -1,0 +1,132 @@
+{
+	"capture_only": false,
+	"checks": [
+		{
+			"name": "official matching release",
+			"passed": true
+		},
+		{
+			"name": "scaled room maps center correctly",
+			"passed": true
+		},
+		{
+			"name": "window-local walk input",
+			"passed": true
+		},
+		{
+			"name": "focus release clears held controls",
+			"passed": true
+		},
+		{
+			"name": "pointer owns ball",
+			"passed": true
+		},
+		{
+			"name": "hide while dragging frees world and cache",
+			"passed": true
+		},
+		{
+			"name": "restore drops held toy safely",
+			"passed": true
+		},
+		{
+			"name": "room released cycle 0",
+			"passed": true
+		},
+		{
+			"name": "room released cycle 1",
+			"passed": true
+		},
+		{
+			"name": "room released cycle 2",
+			"passed": true
+		},
+		{
+			"name": "room released cycle 3",
+			"passed": true
+		},
+		{
+			"name": "room released cycle 4",
+			"passed": true
+		},
+		{
+			"name": "room released cycle 5",
+			"passed": true
+		},
+		{
+			"name": "room released cycle 6",
+			"passed": true
+		},
+		{
+			"name": "room released cycle 7",
+			"passed": true
+		},
+		{
+			"name": "room released cycle 8",
+			"passed": true
+		},
+		{
+			"name": "room released cycle 9",
+			"passed": true
+		},
+		{
+			"name": "room released cycle 10",
+			"passed": true
+		},
+		{
+			"name": "room released cycle 11",
+			"passed": true
+		},
+		{
+			"name": "room released cycle 12",
+			"passed": true
+		},
+		{
+			"name": "room released cycle 13",
+			"passed": true
+		},
+		{
+			"name": "room released cycle 14",
+			"passed": true
+		},
+		{
+			"name": "room released cycle 15",
+			"passed": true
+		},
+		{
+			"name": "room released cycle 16",
+			"passed": true
+		},
+		{
+			"name": "room released cycle 17",
+			"passed": true
+		},
+		{
+			"name": "room released cycle 18",
+			"passed": true
+		},
+		{
+			"name": "room released cycle 19",
+			"passed": true
+		},
+		{
+			"name": "world nodes do not accumulate",
+			"passed": true
+		},
+		{
+			"name": "hidden room renders no frames",
+			"passed": true
+		},
+		{
+			"name": "hidden world time remains stopped",
+			"passed": true
+		},
+		{
+			"name": "tray restores fresh physics room",
+			"passed": true
+		}
+	],
+	"failed": 0,
+	"passed": 31,
+	"sample_seconds": 30.0
+}

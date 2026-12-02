@@ -1,0 +1,220 @@
+{
+	"checks": [
+		{
+			"name": "fixed 60 Hz physics",
+			"passed": true
+		},
+		{
+			"name": "spawn grounded",
+			"passed": true
+		},
+		{
+			"name": "accelerated walk distance",
+			"passed": true
+		},
+		{
+			"name": "solid left wall",
+			"passed": true
+		},
+		{
+			"name": "blocked walk stops pose",
+			"passed": true
+		},
+		{
+			"name": "real jump arc",
+			"passed": true
+		},
+		{
+			"name": "one takeoff and grounded landing",
+			"passed": true
+		},
+		{
+			"name": "no visual double jump offset",
+			"passed": true
+		},
+		{
+			"name": "platform underside blocks head",
+			"passed": true
+		},
+		{
+			"name": "authored route reaches 1",
+			"passed": true
+		},
+		{
+			"name": "authored route reaches 2",
+			"passed": true
+		},
+		{
+			"name": "authored route reaches 3",
+			"passed": true
+		},
+		{
+			"name": "authored route reaches 4",
+			"passed": true
+		},
+		{
+			"name": "authored route reaches 5",
+			"passed": true
+		},
+		{
+			"name": "authored route reaches 3",
+			"passed": true
+		},
+		{
+			"name": "authored route reaches 2",
+			"passed": true
+		},
+		{
+			"name": "authored route reaches 1",
+			"passed": true
+		},
+		{
+			"name": "authored route reaches 0",
+			"passed": true
+		},
+		{
+			"name": "route needs no recovery teleport",
+			"passed": true
+		},
+		{
+			"name": "30 ball drops do not tunnel",
+			"passed": true
+		},
+		{
+			"name": "drag sweeps against solid step",
+			"passed": true
+		},
+		{
+			"name": "drag target bounded to room",
+			"passed": true
+		},
+		{
+			"name": "throw velocity capped",
+			"passed": true
+		},
+		{
+			"name": "toy settles and sleeps",
+			"passed": true
+		},
+		{
+			"name": "sleeping toy has no script tick loop",
+			"passed": true
+		},
+		{
+			"name": "pointer selects ball",
+			"passed": true
+		},
+		{
+			"name": "cancel drag drops without throw",
+			"passed": true
+		},
+		{
+			"name": "Shiba nudges movable crate",
+			"passed": true
+		},
+		{
+			"name": "scene pause stops character",
+			"passed": true
+		}
+	],
+	"failed": 0,
+	"jump_peak_y": 100.058853149414,
+	"passed": 29,
+	"physics_hz": 60,
+	"trace": [
+		{
+			"position": [
+				151.532196044922,
+				169.933898925781
+			],
+			"reached": true,
+			"recoveries": 0,
+			"target": 1
+		},
+		{
+			"position": [
+				213.099166870117,
+				153.933776855469
+			],
+			"reached": true,
+			"recoveries": 0,
+			"target": 2
+		},
+		{
+			"position": [
+				260.665863037109,
+				137.933776855469
+			],
+			"reached": true,
+			"recoveries": 0,
+			"target": 3
+		},
+		{
+			"position": [
+				351.932922363281,
+				91.9337921142578
+			],
+			"reached": true,
+			"recoveries": 0,
+			"target": 4
+		},
+		{
+			"position": [
+				426.140930175781,
+				169.982574462891
+			],
+			"reached": true,
+			"recoveries": 0,
+			"target": 5
+		},
+		{
+			"position": [
+				260.674255371094,
+				137.933776855469
+			],
+			"reached": true,
+			"recoveries": 0,
+			"target": 3
+		},
+		{
+			"position": [
+				211.364990234375,
+				153.933776855469
+			],
+			"reached": true,
+			"recoveries": 0,
+			"target": 2
+		},
+		{
+			"position": [
+				158.911041259766,
+				169.933837890625
+			],
+			"reached": true,
+			"recoveries": 0,
+			"target": 1
+		},
+		{
+			"position": [
+				63.1457710266113,
+				169.93376159668
+			],
+			"reached": true,
+			"recoveries": 0,
+			"target": 0
+		},
+		{
+			"angular_velocity": -0.0587696544826031,
+			"sleep_position": [
+				179.541763305664,
+				161.042999267578
+			],
+			"sleeping": true,
+			"velocity": [
+				-0.528926908969879,
+				-0.000000408610560498346
+			]
+		}
+	],
+	"walk_distance": 56.4493408203125
+}

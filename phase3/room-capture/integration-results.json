@@ -1,0 +1,36 @@
+{
+	"capture_only": true,
+	"checks": [
+		{
+			"name": "official matching release",
+			"passed": true
+		},
+		{
+			"name": "scaled room maps center correctly",
+			"passed": true
+		},
+		{
+			"name": "window-local walk input",
+			"passed": true
+		},
+		{
+			"name": "focus release clears held controls",
+			"passed": true
+		},
+		{
+			"name": "pointer owns ball",
+			"passed": true
+		},
+		{
+			"name": "hide while dragging frees world and cache",
+			"passed": true
+		},
+		{
+			"name": "restore drops held toy safely",
+			"passed": true
+		}
+	],
+	"failed": 0,
+	"passed": 7,
+	"sample_seconds": 300.0
+}

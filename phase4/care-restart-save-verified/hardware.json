@@ -1,0 +1,30 @@
+{
+  "os": {
+    "Caption": "Microsoft Windows 11 Pro",
+    "Version": "10.0.26300",
+    "BuildNumber": "26300"
+  },
+  "source_commit": "1f81a0a0668ee3aa4676c637a3bcb536677b013c",
+  "cpu": {
+    "Name": "AMD Ryzen 5 5600 6-Core Processor              ",
+    "NumberOfCores": 6,
+    "NumberOfLogicalProcessors": 12
+  },
+  "runtime_sha256": "D34D36F3BE1A6C49C56525AE86469B92E4F417DDF0B43CF00DD80C385C4B0562",
+  "power_scheme": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+  "runtime_kind": "Official Godot 4.7.2 Windows x86_64 release, autonomous care room. Same production gameplay files as player export; instrumentation adds overhead.",
+  "gpu": [
+    {
+      "Name": "NVIDIA GeForce RTX 3050",
+      "DriverVersion": "32.0.16.1714",
+      "CurrentHorizontalResolution": 1920,
+      "CurrentVerticalResolution": 1080,
+      "CurrentRefreshRate": 100
+    }
+  ],
+  "pack_sha256": "3F84495D32D1E2A54828C3BA0746793F29752B93D67469027DDCFCB78FA64BD5",
+  "captured_utc": "2026-12-02T07:43:16.1502856Z",
+  "computer": {
+    "TotalPhysicalMemory": 17126776832
+  }
+}

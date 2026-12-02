@@ -1,0 +1,14 @@
+ticks_ms,mode,fps,process_sec,physics_sec,engine_static_bytes,nodes,resources,draw_calls,texture_bytes,render_bytes,window_visible,tree_paused,render_loop,physics_enabled,presentation_live,cache_count,frames_drawn,native_handle,native_menu,tray_visible,world_seconds,pinned_requested,app_mode,width,height,logical_width,logical_height
+1870,preflight,6.0,0.006253,0.070148,0.0,185.0,39.0,22.0,7163171.0,13593667.0,true,false,true,true,true,6,30,525884,true,true,0.145,false,0,320,144,320,144
+2870,preflight,30.0,0.001411,0.000347,0.0,185.0,39.0,22.0,7163171.0,13593667.0,true,false,true,true,true,6,60,525884,true,true,0.145,false,0,320,144,320,144
+3870,preflight,30.0,0.024617,0.000313,0.0,185.0,39.0,38.0,8000803.0,14488363.0,true,false,true,true,true,6,90,591420,true,true,2.363,false,1,420,320,420,320
+4903,preflight,30.0,0.013947,0.00042,0.0,185.0,39.0,56.0,8000803.0,14545427.0,true,false,true,true,true,6,121,591420,true,true,2.363,false,1,420,320,420,320
+5903,preflight,30.0,0.011311,0.00041,0.0,185.0,39.0,35.0,7425315.0,13906835.0,true,false,true,true,true,6,150,656956,true,true,4.963,false,0,320,144,320,144
+6903,preflight,30.0,0.021672,0.012576,0.0,185.0,39.0,35.0,7425315.0,13906835.0,true,false,true,true,true,6,180,656956,true,true,4.963,false,0,320,144,320,144
+7904,preflight,30.0,0.00172,0.000336,0.0,185.0,39.0,35.0,7425315.0,13906835.0,true,false,true,true,true,6,210,656956,true,true,4.963,false,0,320,144,320,144
+8936,preflight,30.0,0.001806,0.000575,0.0,185.0,39.0,35.0,7425315.0,13906835.0,true,false,true,true,true,6,241,656956,true,true,4.963,false,0,320,144,320,144
+9936,preflight,30.0,0.001269,0.000413,0.0,185.0,39.0,35.0,7425315.0,13906835.0,true,false,true,true,true,6,271,656956,true,true,4.963,false,0,320,144,320,144
+10937,preflight,30.0,0.001234,0.000501,0.0,185.0,39.0,31.0,7425315.0,13900043.0,true,false,true,true,true,6,301,656956,true,true,9.963,false,0,320,144,320,144
+11970,preflight,30.0,0.00769,0.012176,0.0,185.0,39.0,37.0,8131875.0,14630571.0,true,false,true,true,true,6,332,722492,true,true,11.07,false,1,420,320,420,320
+12970,preflight,30.0,0.019469,0.000417,0.0,185.0,39.0,40.0,8131875.0,14627907.0,true,false,true,true,true,6,362,722492,true,true,12.139,false,1,420,320,420,320
+14003,preflight,30.0,0.021336,0.000401,0.0,185.0,39.0,40.0,8131875.0,14627907.0,true,false,true,true,true,6,393,722492,true,true,12.139,false,1,420,320,420,320
