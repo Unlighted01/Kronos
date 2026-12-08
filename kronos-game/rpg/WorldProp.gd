@@ -10,6 +10,7 @@ var stage := 0
 var reduced_motion := false
 var hits_left := Balance.NODE_MAX_HITS
 var max_hits := Balance.NODE_MAX_HITS
+var hits_done := 0
 var remaining_yield := 4
 var max_yield := 4
 var clears_since_depleted := 0
@@ -112,6 +113,7 @@ func sync_node_state(node_dict: Dictionary) -> void:
 	replenish_clears = maxi(1, int(node_dict.get("replenish_clears", 1)))
 	if remaining_yield > 0 and prev_rem <= 0:
 		hits_left = max_hits
+		hits_done = 0
 	if sprite != null:
 		sprite.modulate = Color.WHITE if remaining_yield > 0 else Color(0.55, 0.58, 0.55, 0.55)
 	queue_redraw()
@@ -122,12 +124,15 @@ func is_harvestable() -> bool:
 func resource_type() -> String:
 	return "wood" if kind == "oak" else "stone" if kind == "stone_deposit" else ""
 
-func strike_harvest() -> bool:
+func strike_harvest(required_hits := Balance.NODE_MAX_HITS) -> bool:
 	if not is_harvestable():
 		return false
 	pulse_hit()
-	hits_left -= 1
-	if hits_left <= 0:
+	var target_hits := maxi(1, required_hits)
+	hits_done += 1
+	hits_left = maxi(0, target_hits - hits_done)
+	if hits_done >= target_hits:
+		hits_done = 0
 		hits_left = max_hits
 		return true
 	return false

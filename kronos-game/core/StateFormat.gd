@@ -529,11 +529,15 @@ static func _valid_characters(chars: Variant, active_party: Variant, owned_items
 			return false
 		if not c.get("potential") is Dictionary or not c.get("traits") is Array or not c.get("equipment") is Dictionary or not c.get("status") is Dictionary:
 			return false
-		var seen_t: Dictionary = {}
-		for tv: Variant in c.traits:
-			if not tv is String or not Balance.TRAIT_CATALOG.has(str(tv)) or seen_t.has(str(tv)):
+		var pot: Dictionary = c.potential
+		for pk: String in Balance.POTENTIAL_START_KEYS:
+			if not _is_num(pot.get(pk), Balance.POTENTIAL_START_MIN - 0.0001, Balance.POTENTIAL_START_MAX + 0.0001):
 				return false
-			seen_t[str(tv)] = true
+		for pk: String in Balance.POTENTIAL_GROWTH_KEYS:
+			if not _is_num(pot.get(pk), Balance.POTENTIAL_GROWTH_MIN - 0.0001, Balance.POTENTIAL_GROWTH_MAX + 0.0001):
+				return false
+		if not Stats.are_traits_compatible(c.traits):
+			return false
 		var eq: Dictionary = c.equipment
 		for sk: String in ["weapon", "armor", "accessory"]:
 			var item_v: Variant = eq.get(sk, "")

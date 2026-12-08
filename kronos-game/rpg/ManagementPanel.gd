@@ -55,6 +55,7 @@ var camera_mode := "follow"
 var camera_target := "founder_paladin"
 
 var panel_open := false
+var panel_above := false
 var active_screen := "cottage"
 var selected_char_id := "founder_paladin"
 var _hover_pos := Vector2(-100, -100)
@@ -305,10 +306,10 @@ func _draw() -> void:
 	if not _is_screen_available(active_screen):
 		active_screen = "cottage"
 
-	# Outer timber/slate shell cleanly separated from live top world strip
+	# Outer timber/slate shell cleanly separated from live 320x144 world strip
 	draw_rect(PANEL_RECT, Color("11161c"))
-	draw_rect(Rect2(0, 0, 320, 1), Color("9a724d"))
-	draw_rect(Rect2(0, 143, 320, 1), Color("4f5c66"))
+	draw_rect(Rect2(0, 0, 320, 1), Color("9a724d") if not panel_above else Color("4f5c66"))
+	draw_rect(Rect2(0, 143, 320, 1), Color("9a724d") if panel_above else Color("4f5c66"))
 	draw_rect(Rect2(0, 0, 1, 144), Color("4f5c66"))
 	draw_rect(Rect2(319, 0, 1, 144), Color("4f5c66"))
 
@@ -688,16 +689,30 @@ func _draw_character() -> void:
 	else:
 		Type.text(self, "POTENTIAL GRADE: %s" % Stats.potential_grade(c.potential), Vector2(13, 118), Color("ffe8b8"), 1)
 
-	# Right Top Box: Traits
+	# Right Top Box: Traits (supports 1, 2, or 3 traits + Best-Fit Class Hint cleanly!)
 	draw_rect(Rect2(166, 63, 146, 33), Color("1b222a"))
 	draw_rect(Rect2(166, 63, 146, 33), Color("4f5c66"), false, 1)
 	var traits: Array = c.get("traits", [])
 	if traits.is_empty():
 		Type.text(self, "TRAITS: NONE", Vector2(171, 75), Color("858d94"), 1)
-	else:
+	elif traits.size() == 1:
 		var tspec: Dictionary = Balance.TRAIT_CATALOG.get(str(traits[0]), {})
 		Type.text(self, "TRAIT: %s" % str(tspec.get("label", str(traits[0]).to_upper())).left(15), Vector2(171, 68), Color("ffd866"), 1)
 		Type.text(self, str(tspec.get("summary", "")).left(22), Vector2(171, 81), Color("a8d8ff"), 1)
+	else:
+		var fit_hint: String = Stats.best_fit_class_hint(traits)
+		Type.text(self, "TRAITS %d  FIT:%s" % [traits.size(), fit_hint.left(7)], Vector2(171, 66), Color("a8c4dc"), 1)
+		var labels: Array[String] = []
+		for tv: Variant in traits:
+			var ts: Dictionary = Balance.TRAIT_CATALOG.get(str(tv), {})
+			labels.append(str(ts.get("short", str(tv).to_upper())).left(7))
+		if labels.size() == 2:
+			Type.text(self, "%s / %s" % [labels[0], labels[1]], Vector2(171, 76), Color("ffd866"), 1)
+			var s0 := str(Balance.TRAIT_CATALOG.get(str(traits[0]), {}).get("summary", "")).left(22)
+			Type.text(self, s0, Vector2(171, 86), Color("9ee69a"), 1)
+		else:
+			Type.text(self, "%s / %s" % [labels[0], labels[1]], Vector2(171, 76), Color("ffd866"), 1)
+			Type.text(self, "+ %s" % labels[2], Vector2(171, 86), Color("c896ff"), 1)
 
 	# Right Bottom Box: Gear & Reserved Slots
 	draw_rect(Rect2(166, 99, 146, 37), Color("1b222a"))

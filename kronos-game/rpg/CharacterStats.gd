@@ -120,8 +120,8 @@ static func compute(char_dict: Dictionary, rpg_data: Dictionary = {}) -> Diction
 	}
 
 static func _layer_stat(base_v: float, grow_v: float, lv: int, p_start: float, p_grow: float, r_sig: float, trait_pct: float) -> float:
-	var s := base_v * (1.0 + clampf(p_start, -0.05, 0.05))
-	var g := float(lv - 1) * grow_v * (1.0 + clampf(p_grow, -0.04, 0.04) + r_sig)
+	var s := base_v * (1.0 + clampf(p_start, Balance.POTENTIAL_START_MIN, Balance.POTENTIAL_START_MAX))
+	var g := float(lv - 1) * grow_v * (1.0 + clampf(p_grow, Balance.POTENTIAL_GROWTH_MIN, Balance.POTENTIAL_GROWTH_MAX) + r_sig)
 	return (s + g) * (1.0 + clampf(trait_pct, -0.50, 0.80))
 
 static func highest_trained_level(rpg_data: Dictionary) -> int:
@@ -135,19 +135,78 @@ static func highest_trained_level(rpg_data: Dictionary) -> int:
 			best = maxi(best, int(c.get("level", 1)))
 	return best
 
-static func potential_grade(pot: Dictionary) -> String:
-	var sum := 0.0
+static func potential_score(pot: Dictionary) -> float:
+	# Normalized mean potential in [-1.0, +1.0] across 5 start (+-3%) and 5 growth (+-2%) rolls.
+	var total := 0.0
 	var count := 0
-	for k: String in ["start_hp", "start_patk", "start_mpow", "start_armor", "start_mres", "growth_hp", "growth_patk", "growth_mpow", "growth_armor", "growth_mres"]:
-		sum += float(pot.get(k, 0.0))
+	for k: String in Balance.POTENTIAL_START_KEYS:
+		var v := clampf(float(pot.get(k, 0.0)), Balance.POTENTIAL_START_MIN, Balance.POTENTIAL_START_MAX)
+		total += v / Balance.POTENTIAL_START_MAX
 		count += 1
-	var avg := sum / float(maxi(1, count))
-	if avg >= 0.018:
+	for k: String in Balance.POTENTIAL_GROWTH_KEYS:
+		var v := clampf(float(pot.get(k, 0.0)), Balance.POTENTIAL_GROWTH_MIN, Balance.POTENTIAL_GROWTH_MAX)
+		total += v / Balance.POTENTIAL_GROWTH_MAX
+		count += 1
+	return total / float(maxi(1, count))
+
+static func potential_grade(pot: Dictionary) -> String:
+	var norm := potential_score(pot)
+	if norm >= 0.26:
 		return "S"
-	if avg >= 0.008:
+	if norm >= 0.10:
 		return "A"
-	if avg >= -0.004:
+	if norm >= -0.10:
 		return "B"
-	if avg >= -0.014:
+	if norm >= -0.26:
 		return "C"
 	return "D"
+
+static func are_traits_compatible(traits: Array) -> bool:
+	if traits.size() > 3:
+		return false
+	var seen: Dictionary = {}
+	var groups: Dictionary = {}
+	for tv: Variant in traits:
+		if not tv is String:
+			return false
+		var tid := str(tv)
+		if not Balance.TRAIT_CATALOG.has(tid) or seen.has(tid):
+			return false
+		seen[tid] = true
+		var grp := str(Balance.TRAIT_CATALOG[tid].get("conflict", ""))
+		if not grp.is_empty():
+			if groups.has(grp):
+				return false
+			groups[grp] = tid
+	for pair: Array in Balance.TRAIT_FORBIDDEN_PAIRS:
+		if pair.size() == 2 and seen.has(str(pair[0])) and seen.has(str(pair[1])):
+			return false
+	return true
+
+static func best_fit_class_hint(traits: Array) -> String:
+	var scores := {"paladin": 0, "ranger": 0, "mage": 0}
+	var any_combat_fit := false
+	for tv: Variant in traits:
+		var tid := str(tv)
+		if not Balance.TRAIT_CATALOG.has(tid):
+			continue
+		var fits: Array = Balance.TRAIT_CATALOG[tid].get("fit", [])
+		if fits.is_empty():
+			continue
+		any_combat_fit = true
+		for idx: int in fits.size():
+			var cls := str(fits[idx])
+			if scores.has(cls):
+				scores[cls] = int(scores[cls]) + (3 if idx == 0 else (2 if idx == 1 else 1))
+	if not any_combat_fit:
+		return "ANY"
+	var best_score := 0
+	for k: String in ["paladin", "ranger", "mage"]:
+		best_score = maxi(best_score, int(scores[k]))
+	var winners: Array[String] = []
+	for k: String in ["paladin", "ranger", "mage"]:
+		if int(scores[k]) == best_score:
+			winners.append(str(Balance.CLASS_SPECS[k].short))
+	if winners.size() == 3:
+		return "ANY"
+	return "/".join(winners)

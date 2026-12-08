@@ -432,15 +432,16 @@ func _execute_task(delta: float, unit: Node2D, task: Dictionary, props: Dictiona
 	var cid := _hero_id(unit)
 	var kind := str(task.get("kind", ""))
 	var tkey := str(task.get("target_key", ""))
+	var work_spd := float(unit.safe_walk_speed) if unit.get("safe_walk_speed") != null else -1.0
 	if kind == "build":
-		if unit.move_toward_x(float(task.stand_x), delta, 6.0):
+		if unit.move_toward_x(float(task.stand_x), delta, 6.0, work_spd):
 			unit.face_x(float(task.face_x))
 			unit.trigger_melee("build:" + tkey)
 	elif kind == "gather":
 		var prop: Node2D = props.get(tkey)
 		if prop == null:
 			return
-		if unit.move_toward_x(float(task.stand_x), delta, 6.0):
+		if unit.move_toward_x(float(task.stand_x), delta, 6.0, work_spd):
 			unit.face_x(prop.position.x)
 			unit.trigger_melee("gather:" + tkey)
 	elif kind == "train":

@@ -26,6 +26,9 @@ var hud: Hud
 var panel: PanelUI
 var camp_open := false
 var panel_open := false
+var menu_height := 0
+var menu_above := false
+var prefer_dropup := false
 var view_mode := "ground"
 var reduced_motion := false
 var ui_scale := 1.0
@@ -34,6 +37,7 @@ var initial_camera_mode := "follow"
 var initial_camera_target := "founder_paladin"
 
 var _origin := Vector2.ZERO
+var _menu_origin := Vector2(0, 144)
 var _size := Vector2(320, 144)
 var _win_dragging := false
 var _win_drag_started := false
@@ -221,25 +225,48 @@ func open_management_screen(screen_id: String, char_id := "") -> void:
 	panel_mode_requested.emit(true)
 	_sync_hud()
 
+func set_dock_layout(height: int, above: bool, next_prefer_dropup := false) -> void:
+	menu_height = maxi(0, height)
+	menu_above = above and menu_height > 0
+	prefer_dropup = next_prefer_dropup
+	if hud != null:
+		hud.prefer_dropup = prefer_dropup
+	if panel != null:
+		panel.panel_above = menu_above
+	resize(_size)
+	_sync_hud()
+
 func resize(value: Vector2) -> void:
 	_size = value
-	var oy := 0.0 if (panel_open or value.y >= 280.0) else floorf((value.y - 144.0) * 0.5)
-	_origin = Vector2(floorf((value.x - 320.0) * 0.5), oy)
+	var ox := floorf((value.x - 320.0) * 0.5)
+	if menu_height > 0:
+		if menu_above:
+			_menu_origin = Vector2(ox, 0.0)
+			_origin = Vector2(ox, float(menu_height))
+		else:
+			_origin = Vector2(ox, 0.0)
+			_menu_origin = Vector2(ox, 144.0)
+	else:
+		_origin = Vector2(ox, floorf((value.y - 144.0) * 0.5))
+		_menu_origin = _origin + Vector2(0.0, 144.0)
 	if display != null:
 		display.position = _origin
 		display.size = Vector2(320, 144)
 	if hud != null:
 		hud.position = _origin
+		hud.set_drawer_dock(_menu_origin.y - _origin.y, menu_above)
 	if panel != null:
-		panel.position = _origin + Vector2(0.0, 144.0)
+		panel.position = _menu_origin
 
 func handle_pointer(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		var local: Vector2 = event.position - _origin
+		var menu_local: Vector2 = event.position - _menu_origin
+		var in_menu := menu_height > 0 and menu_local.y >= 0.0 and menu_local.y < float(menu_height) and menu_local.x >= 0.0 and menu_local.x <= 320.0
 		if not event.pressed:
 			if _win_drag_started:
 				move_requested.emit(event)
-			elif _world_pressing and not _world_panning and world != null and local.y < 144.0:
+			elif _world_pressing and not _world_panning and world != null and not in_menu and local.y >= 0.0 and local.y < 144.0:
 				if not (hud != null and hud.captures_point(local)):
 					world.click_world(local)
 			_win_dragging = false
@@ -247,21 +274,25 @@ func handle_pointer(event: InputEvent) -> void:
 			_world_pressing = false
 			_world_panning = false
 			return
-		# Management Panel occupies y = 144..287 when expanded (strictly absorbs its region)
-		if panel_open and panel != null and local.y >= 144.0:
-			panel.handle_click(local - Vector2(0.0, 144.0))
+		# External menu dock (dropup above OR dropdown below) strictly absorbs all pointer input
+		if in_menu:
+			if panel_open and panel != null:
+				panel.handle_click(menu_local)
+				return
+			if camp_open and hud != null:
+				hud.handle_drawer_click(menu_local)
+				return
+		# Live 320x144 game strip controls
+		if local.y < 0.0 or local.y >= 144.0:
 			return
-		# Top 320x144 HUD controls
 		if hud != null and hud.handle_click(local):
-			return
-		if hud != null and hud.is_in_drawer(local):
 			return
 		if local.y <= Hud.TOP_BAR_Y:
 			_win_dragging = true
 			_win_drag_point = event.position
 			_win_drag_event = event.duplicate()
 			return
-		if not camp_open and local.y >= Hud.BOTTOM_BAR_Y:
+		if local.y >= Hud.BOTTOM_BAR_Y:
 			return
 		_world_pressing = true
 		_world_panning = false
@@ -269,10 +300,15 @@ func handle_pointer(event: InputEvent) -> void:
 		_world_last_local = local
 	elif event is InputEventMouseMotion:
 		var local: Vector2 = event.position - _origin
+		var menu_local: Vector2 = event.position - _menu_origin
+		var in_strip := local.y >= 0.0 and local.y < 144.0
+		var in_menu := menu_height > 0 and menu_local.y >= 0.0 and menu_local.y < float(menu_height)
 		if hud != null:
-			hud.set_hover(local if local.y < 144.0 else Vector2(-100, -100))
+			hud.set_hover(local if in_strip else Vector2(-100, -100))
+			if camp_open:
+				hud.set_drawer_hover(menu_local if in_menu else Vector2(-100, -100))
 		if panel != null and panel_open:
-			panel.set_hover(local - Vector2(0.0, 144.0) if local.y >= 144.0 else Vector2(-100, -100))
+			panel.set_hover(menu_local if in_menu else Vector2(-100, -100))
 		if _win_dragging:
 			if not _win_drag_started and event.position.distance_to(_win_drag_point) >= 4.0:
 				move_requested.emit(_win_drag_event)
@@ -318,10 +354,9 @@ func _on_building_clicked(building_key: String) -> void:
 	open_management_screen(building_key)
 
 func _on_open_build_tab_from_panel() -> void:
-	panel_mode_requested.emit(false)
-	set_camp_open(true)
 	if hud != null:
 		hud.set_active_tab(1)
+	action_requested.emit("quick_menu_open")
 
 func _on_camera_follow(hero_id: String) -> void:
 	if world != null:

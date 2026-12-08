@@ -697,12 +697,13 @@ func _on_unit_strike(clip_name: String, facing_dir: float, unit: Hero) -> void:
 			_finish_groundbreak(plot_id)
 		return
 
-	# 4. SAFE Resource harvesting
+	# 4. SAFE Resource harvesting (economy-safe: Industrious lowers hits_required to 2, NEVER increases node yield caps!)
 	if ctx.begins_with("gather:"):
 		var prop_key := ctx.trim_prefix("gather:")
 		var prop: Node2D = props.get(prop_key)
 		if prop != null and prop.is_harvestable() and state.is_node_harvestable(prop_key):
-			if prop.strike_harvest():
+			var req_hits := int(state.character_stats(cid).get("gather_hits", Balance.NODE_MAX_HITS))
+			if prop.strike_harvest(req_hits):
 				var hres: Dictionary = state.harvest_node(prop_key)
 				_sync_resource_nodes()
 				if hres.get("ok", false):

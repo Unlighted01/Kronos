@@ -46,26 +46,27 @@ const BOTTOM_BAR_Y := 126.0
 const BTN_RAID := Rect2(156, 128, 70, 13)
 const BTN_MENU := Rect2(228, 128, 88, 13)
 
-# Expanded bottom drawer (leaves upper world strip live & visible)
-const DRAWER_RECT := Rect2(2, 52, 316, 90)
-const BTN_DRAWER_CLOSE := Rect2(299, 54, 16, 12)
+# External 320x96 Quick Menu dock (rendered OUTSIDE 320x144 game strip: dropup above or dropdown below!)
+const DRAWER_HEIGHT := 96.0
+const DRAWER_RECT := Rect2(0, 0, 320, 96)
+const BTN_DRAWER_CLOSE := Rect2(299, 3, 17, 14)
 
-# Tab-specific buttons
-const BTN_DNG_PREV := Rect2(8, 73, 20, 18)
-const BTN_DNG_BOX := Rect2(30, 73, 160, 18)
-const BTN_DNG_NEXT := Rect2(192, 73, 20, 18)
-const BTN_DNG_RAID := Rect2(218, 73, 94, 18)
+# Tab-specific buttons (in external 320x96 Quick Menu local coordinates)
+const BTN_DNG_PREV := Rect2(8, 25, 20, 18)
+const BTN_DNG_BOX := Rect2(30, 25, 160, 18)
+const BTN_DNG_NEXT := Rect2(192, 25, 20, 18)
+const BTN_DNG_RAID := Rect2(218, 25, 94, 18)
 
-const BTN_FORGE := Rect2(232, 108, 76, 22)
+const BTN_FORGE := Rect2(232, 60, 76, 22)
 
-const BTN_SCALE_1 := Rect2(54, 73, 36, 18)
-const BTN_SCALE_2 := Rect2(94, 73, 36, 18)
-const BTN_SCALE_3 := Rect2(134, 73, 36, 18)
-const BTN_PIN := Rect2(182, 73, 62, 18)
-const BTN_CALM := Rect2(248, 73, 64, 18)
-const BTN_VIEW := Rect2(10, 98, 124, 18)
-const BTN_RESET := Rect2(140, 98, 92, 18)
-const BTN_QUIT := Rect2(238, 98, 74, 18)
+const BTN_SCALE_1 := Rect2(54, 25, 36, 18)
+const BTN_SCALE_2 := Rect2(94, 25, 36, 18)
+const BTN_SCALE_3 := Rect2(134, 25, 36, 18)
+const BTN_PIN := Rect2(182, 25, 62, 18)
+const BTN_CALM := Rect2(248, 25, 64, 18)
+const BTN_VIEW := Rect2(10, 50, 124, 18)
+const BTN_RESET := Rect2(140, 50, 92, 18)
+const BTN_QUIT := Rect2(238, 50, 74, 18)
 
 var state: RefCounted
 var icons_tex: Texture2D
@@ -79,12 +80,16 @@ var pinned := true
 var camera_mode := "follow"
 var camera_target := "founder_paladin"
 var camp_open := false
+var drawer_offset_y := 144.0
+var drawer_above := false
+var prefer_dropup := false
 var active_tab := 0
 var selected_building := "cottage"
 var dungeon_remaining := 0
 
 var _reset_armed := false
 var _hover_pos := Vector2(-100, -100)
+var _drawer_hover_pos := Vector2(-100, -100)
 
 func setup(rpg_state: RefCounted, texture: Texture2D, meta: Dictionary) -> void:
 	state = rpg_state
@@ -95,6 +100,13 @@ func setup(rpg_state: RefCounted, texture: Texture2D, meta: Dictionary) -> void:
 func set_camp_open(open: bool) -> void:
 	camp_open = open
 	_reset_armed = false
+	if not open:
+		_drawer_hover_pos = Vector2(-100, -100)
+	queue_redraw()
+
+func set_drawer_dock(offset_y: float, is_above: bool) -> void:
+	drawer_offset_y = offset_y
+	drawer_above = is_above
 	queue_redraw()
 
 func set_active_tab(idx: int) -> void:
@@ -107,44 +119,72 @@ func set_hover(point: Vector2) -> void:
 		_hover_pos = point
 		queue_redraw()
 
-func is_in_drawer(point: Vector2) -> bool:
-	return camp_open and DRAWER_RECT.has_point(point)
+func set_drawer_hover(drawer_local: Vector2) -> void:
+	if drawer_local != _drawer_hover_pos:
+		_drawer_hover_pos = drawer_local
+		queue_redraw()
 
-func captures_point(point: Vector2) -> bool:
-	if point.y <= TOP_BAR_Y:
+func is_in_drawer(strip_local: Vector2) -> bool:
+	return camp_open and DRAWER_RECT.has_point(strip_local - Vector2(0.0, drawer_offset_y))
+
+func captures_point(strip_local: Vector2) -> bool:
+	if strip_local.y <= TOP_BAR_Y:
 		return true
-	if camp_open and DRAWER_RECT.has_point(point):
+	if strip_local.y >= BOTTOM_BAR_Y and strip_local.y <= 144.0:
 		return true
-	if not camp_open and point.y >= BOTTOM_BAR_Y:
+	if camp_open and DRAWER_RECT.has_point(strip_local - Vector2(0.0, drawer_offset_y)):
 		return true
 	return false
 
 func _tab_rect(idx: int) -> Rect2:
-	return Rect2(5 + idx * 49, 54, 47, 12)
+	return Rect2(4 + idx * 49, 3, 47, 14)
 
 func _build_pill_rect(idx: int) -> Rect2:
-	return Rect2(8 + idx * 61, 71, 59, 14)
+	return Rect2(8 + idx * 61, 23, 59, 14)
 
 func _plot_btn_rect(idx: int) -> Rect2:
-	return Rect2(8 + idx * 61, 114, 59, 20)
+	return Rect2(8 + idx * 61, 66, 59, 20)
 
 func _cottage_btn_rect() -> Rect2:
-	return Rect2(8, 114, 150, 20)
+	return Rect2(8, 66, 150, 20)
 
 func _item_btn_rect(idx: int) -> Rect2:
-	return Rect2(174, 72 + idx * 23, 48, 16)
+	return Rect2(174, 24 + idx * 23, 48, 16)
 
 func _party_info_rect(idx: int) -> Rect2:
-	return Rect2(236, 73 + idx * 23, 36, 16)
+	return Rect2(236, 25 + idx * 23, 36, 16)
 
 func _party_cam_rect(idx: int) -> Rect2:
-	return Rect2(276, 73 + idx * 23, 32, 16)
+	return Rect2(276, 25 + idx * 23, 32, 16)
 
 func _project_cancel_rect(row_idx: int) -> Rect2:
-	return Rect2(262, 98 + row_idx * 21, 46, 14)
+	return Rect2(262, 50 + row_idx * 21, 46, 14)
+
+func handle_drawer_click(drawer_local: Vector2) -> bool:
+	if not camp_open or not DRAWER_RECT.has_point(drawer_local):
+		return false
+	if BTN_DRAWER_CLOSE.has_point(drawer_local):
+		camp_toggled.emit()
+		return true
+	for i: int in TABS.size():
+		if _tab_rect(i).has_point(drawer_local):
+			set_active_tab(i)
+			return true
+	match active_tab:
+		0: _handle_town_click(drawer_local)
+		1: _handle_build_click(drawer_local)
+		2: _handle_items_click(drawer_local)
+		3: _handle_party_click(drawer_local)
+		4: _handle_dng_click(drawer_local)
+		5: _handle_set_click(drawer_local)
+	return true
 
 func handle_click(point: Vector2) -> bool:
-	# 1. Always-active top bar controls
+	# 1. External Quick Menu dock (outside 320x144 strip)
+	if camp_open and DRAWER_RECT.has_point(point - Vector2(0.0, drawer_offset_y)):
+		return handle_drawer_click(point - Vector2(0.0, drawer_offset_y))
+
+	# 2. Always-active top bar controls on the 320x144 strip
 	if BTN_EXIT.has_point(point):
 		quit_requested.emit()
 		return true
@@ -158,27 +198,7 @@ func handle_click(point: Vector2) -> bool:
 		camera_free_requested.emit()
 		return true
 
-	# 2. Expanded bottom drawer strictly absorbs every click inside DRAWER_RECT
-	if camp_open:
-		if not DRAWER_RECT.has_point(point):
-			return false
-		if BTN_DRAWER_CLOSE.has_point(point):
-			camp_toggled.emit()
-			return true
-		for i: int in TABS.size():
-			if _tab_rect(i).has_point(point):
-				set_active_tab(i)
-				return true
-		match active_tab:
-			0: _handle_town_click(point)
-			1: _handle_build_click(point)
-			2: _handle_items_click(point)
-			3: _handle_party_click(point)
-			4: _handle_dng_click(point)
-			5: _handle_set_click(point)
-		return true
-
-	# 3. Collapsed bottom bar controls
+	# 3. Always-active bottom bar controls on the 320x144 strip
 	if BTN_RAID.has_point(point):
 		if state != null and state.is_safe_phase():
 			raid_requested.emit()
@@ -310,10 +330,11 @@ func _draw() -> void:
 	if state == null:
 		return
 	_draw_top_bar()
+	_draw_bottom_bar()
 	if camp_open:
+		draw_set_transform(Vector2(0.0, drawer_offset_y))
 		_draw_drawer()
-	else:
-		_draw_bottom_bar()
+		draw_set_transform(Vector2.ZERO)
 
 func _draw_cam_button(box: Rect2, label: String, active: bool, accent: Color) -> void:
 	var hov := box.has_point(_hover_pos)
@@ -402,33 +423,39 @@ func _draw_bottom_bar() -> void:
 	draw_rect(BTN_RAID, Color("ffb07c") if raid_hover else (Color("e67e56") if safe else Color("6b4b4b")), false, 1)
 	_draw_centered(BTN_RAID, ("RAID %s" % stag) if safe else "IN RAID", Color("ffe8b8") if safe else Color("a88e8e"))
 
-	# MENU expand button
+	# MENU expand/collapse button (chevron indicates dropup/dropdown direction!)
 	var menu_hover := BTN_MENU.has_point(_hover_pos)
-	draw_rect(BTN_MENU, Color(0.32, 0.25, 0.19, 0.94) if menu_hover else Color(0.24, 0.19, 0.15, 0.92))
-	draw_rect(BTN_MENU, Color("e6b07c") if menu_hover else Color("b78458"), false, 1)
+	var fill_m := Color("3b2f1f") if camp_open else (Color(0.32, 0.25, 0.19, 0.94) if menu_hover else Color(0.24, 0.19, 0.15, 0.92))
+	var bord_m := Color("f0b868") if camp_open else (Color("e6b07c") if menu_hover else Color("b78458"))
+	draw_rect(BTN_MENU, fill_m)
+	draw_rect(BTN_MENU, bord_m, false, 1)
 	Type.text(self, "MENU", Vector2(252, 131), Color("ffe8b8"), 1)
-	_draw_chevron(288, 133, true, Color("ffe8b8"))
+	var chev_up := (not drawer_above) if camp_open else prefer_dropup
+	_draw_chevron(288, 133, chev_up, Color("ffe8b8"))
 
 func _draw_drawer() -> void:
-	draw_rect(DRAWER_RECT, Color(0.11, 0.14, 0.17, 0.96))
-	draw_rect(DRAWER_RECT, Color("9a724d"), false, 1)
-	draw_rect(Rect2(5, 68, 310, 71), Color("161c22"))
-	draw_rect(Rect2(5, 68, 310, 71), Color("3c4752"), false, 1)
+	draw_rect(DRAWER_RECT, Color("11161c"))
+	draw_rect(Rect2(0, 0, 320, 1), Color("9a724d") if not drawer_above else Color("4f5c66"))
+	draw_rect(Rect2(0, 95, 320, 1), Color("9a724d") if drawer_above else Color("4f5c66"))
+	draw_rect(Rect2(0, 0, 1, 96), Color("4f5c66"))
+	draw_rect(Rect2(319, 0, 1, 96), Color("4f5c66"))
+	draw_rect(Rect2(4, 20, 312, 72), Color("161c22"))
+	draw_rect(Rect2(4, 20, 312, 72), Color("3c4752"), false, 1)
 
 	# Tab strip
 	for i: int in TABS.size():
 		var r := _tab_rect(i)
 		var sel := i == active_tab
-		var hov := r.has_point(_hover_pos)
+		var hov := r.has_point(_drawer_hover_pos)
 		draw_rect(r, Color("382d22") if sel else (Color("242c35") if hov else Color("1b2128")))
 		draw_rect(r, Color("e6b07c") if sel else (Color("7a8fa2") if hov else Color("3c4752")), false, 1)
 		_draw_centered(r, TABS[i], Color("ffe8b8") if sel else Color("c0cad4"))
 
-	# Collapse button [v]
-	var cl_hov := BTN_DRAWER_CLOSE.has_point(_hover_pos)
+	# Collapse button
+	var cl_hov := BTN_DRAWER_CLOSE.has_point(_drawer_hover_pos)
 	draw_rect(BTN_DRAWER_CLOSE, Color("38444e") if cl_hov else Color("242b33"))
 	draw_rect(BTN_DRAWER_CLOSE, Color("9eb4c4") if cl_hov else Color("4f5c66"), false, 1)
-	_draw_chevron(BTN_DRAWER_CLOSE.position.x + 8.0, BTN_DRAWER_CLOSE.position.y + 4.0, false, Color("f0ead8"))
+	_draw_chevron(BTN_DRAWER_CLOSE.position.x + 8.0, BTN_DRAWER_CLOSE.position.y + 5.0, not drawer_above, Color("f0ead8"))
 
 	match active_tab:
 		0: _draw_tab_town()
@@ -441,21 +468,21 @@ func _draw_drawer() -> void:
 func _draw_tab_town() -> void:
 	var goal: Dictionary = state.next_safe_goal()
 	var gtxt := str(goal.get("label", "READY")).left(28)
-	Type.text(self, gtxt, Vector2(9, 72), Color("ffd884"), 1)
-	Type.text(self, "COT%d/4 POP%d/%d" % [int(state.data.cottage_stage), state.roster_count(), state.roster_capacity()], Vector2(224, 72), Color("d5dce4"), 1)
+	Type.text(self, gtxt, Vector2(9, 24), Color("ffd884"), 1)
+	Type.text(self, "COT%d/4 POP%d/%d" % [int(state.data.cottage_stage), state.roster_count(), state.roster_capacity()], Vector2(224, 24), Color("d5dce4"), 1)
 
 	var o1 := int(state.node_data("oak_1").get("remaining", 0))
 	var o2 := int(state.node_data("oak_2").get("remaining", 0))
 	var s1 := int(state.node_data("stone_deposit_1").get("remaining", 0))
 	var s2 := int(state.node_data("stone_deposit_2").get("remaining", 0))
-	Type.text(self, "OAK1:%d/4 OAK2:%d/4 STN1:%d/3 STN2:%d/3" % [o1, o2, s1, s2], Vector2(9, 83), Color("b8d8b0"), 1)
+	Type.text(self, "OAK1:%d/4 OAK2:%d/4 STN1:%d/3 STN2:%d/3" % [o1, o2, s1, s2], Vector2(9, 35), Color("b8d8b0"), 1)
 
 	var row := 0
 	for pid: String in Format.PLOT_KEYS:
 		if not state.data.projects.has(pid):
 			continue
 		var p: Dictionary = state.data.projects[pid]
-		var box := Rect2(8, 96 + row * 21, 304, 18)
+		var box := Rect2(8, 48 + row * 21, 304, 18)
 		var under := str(p.status) == "under_construction"
 		draw_rect(box, Color("25211a") if under else Color("1c2520"))
 		draw_rect(box, Color("d49e54") if under else Color("6e9668"), false, 1)
@@ -466,7 +493,7 @@ func _draw_tab_town() -> void:
 		Type.text(self, "%s %s - %s" % [ptag, btitle, status_txt], Vector2(12, box.position.y + 5), Color("ffe8b8") if under else Color("c4e68a"), 1)
 		if not bool(p.get("cost_paid", false)):
 			var cb := _project_cancel_rect(row)
-			var ch := cb.has_point(_hover_pos)
+			var ch := cb.has_point(_drawer_hover_pos)
 			draw_rect(cb, Color("5a2626") if ch else Color("3a2426"))
 			draw_rect(cb, Color("e07070") if ch else Color("855458"), false, 1)
 			_draw_centered(cb, "CANCEL", Color("ffd8d8"))
@@ -474,10 +501,10 @@ func _draw_tab_town() -> void:
 		if row >= 2:
 			break
 	if row == 0:
-		draw_rect(Rect2(8, 98, 304, 34), Color("1a2128"))
-		draw_rect(Rect2(8, 98, 304, 34), Color("36404a"), false, 1)
-		_draw_centered(Rect2(8, 98, 304, 18), "NO ACTIVE BUILD PROJECTS", Color("9aa6b2"))
-		_draw_centered(Rect2(8, 114, 304, 16), "OPEN BUILD TAB TO PLACE BUILDINGS", Color("ffe09e"))
+		draw_rect(Rect2(8, 50, 304, 34), Color("1a2128"))
+		draw_rect(Rect2(8, 50, 304, 34), Color("36404a"), false, 1)
+		_draw_centered(Rect2(8, 50, 304, 18), "NO ACTIVE BUILD PROJECTS", Color("9aa6b2"))
+		_draw_centered(Rect2(8, 66, 304, 16), "OPEN BUILD TAB TO PLACE BUILDINGS", Color("ffe09e"))
 
 func _draw_tab_build() -> void:
 	for i: int in BUILDING_KEYS.size():
@@ -507,9 +534,9 @@ func _draw_tab_build() -> void:
 	var clr_req := Balance.building_clears_required(selected_building, cur_st)
 
 	var line1 := "%s %d/%d - %s" % [str(meta.label), cur_st, max_st, str(meta.bonus)]
-	Type.text(self, line1.left(48), Vector2(10, 89), Color("ffe8b8"), 1)
+	Type.text(self, line1.left(48), Vector2(10, 41), Color("ffe8b8"), 1)
 	if cur_st >= max_st:
-		Type.text(self, "MAXED OUT - BONUS ACTIVE", Vector2(10, 101), Color("9ee69a"), 1)
+		Type.text(self, "MAXED OUT - BONUS ACTIVE", Vector2(10, 53), Color("9ee69a"), 1)
 	elif not state.building_unlocked(selected_building):
 		var req_txt := "LOCKED - BUILD PREVIOUS TIER FIRST"
 		if selected_building == "smithy":
@@ -518,18 +545,18 @@ func _draw_tab_build() -> void:
 			req_txt = "LOCKED - BUILD BLACKSMITH FIRST"
 		elif selected_building in ["barracks", "medical_camp"]:
 			req_txt = "LOCKED - BUILD TOWN HALL FIRST"
-		Type.text(self, req_txt, Vector2(10, 101), Color("c48a8a"), 1)
+		Type.text(self, req_txt, Vector2(10, 53), Color("c48a8a"), 1)
 	else:
 		var ctxt := "COST %dW %dS" % [int(cost.get("wood", 0)), int(cost.get("stone", 0))]
 		if int(cost.get("gold", 0)) > 0:
 			ctxt += " %dG" % int(cost.get("gold", 0))
 		ctxt += "  -  %d RAID %s" % [clr_req, "CLEAR" if clr_req == 1 else "CLEARS"]
-		Type.text(self, ctxt, Vector2(10, 101), Color("d5dce4"), 1)
+		Type.text(self, ctxt, Vector2(10, 53), Color("d5dce4"), 1)
 
 	if selected_building == "cottage":
 		var r := _cottage_btn_rect()
 		var ok: bool = state.can_approve_build("plot_0", "cottage")
-		var hov := ok and r.has_point(_hover_pos)
+		var hov := ok and r.has_point(_drawer_hover_pos)
 		draw_rect(r, Color("385234") if hov else (Color("283e28") if ok else Color("1f242a")))
 		draw_rect(r, Color("a8e69a") if hov else (Color("6ea868") if ok else Color("404850")), false, 1)
 		var lbl := "APPROVE P0 UPGRADE" if ok else ("PROJECT ACTIVE" if state.building_has_project("cottage") else "COTTAGE MAXED")
@@ -543,7 +570,7 @@ func _draw_tab_build() -> void:
 		var occ: String = state.plot_building(pid)
 		var has_p: bool = state.data.projects.has(pid)
 		var ok: bool = state.can_approve_build(pid, selected_building)
-		var hov := ok and r.has_point(_hover_pos)
+		var hov := ok and r.has_point(_drawer_hover_pos)
 		draw_rect(r, Color("385234") if hov else (Color("283e28") if ok else Color("1d2228")))
 		draw_rect(r, Color("a8e69a") if hov else (Color("6ea868") if ok else Color("3c444d")), false, 1)
 		var ptag := "P%d" % (i + 1)
@@ -563,7 +590,7 @@ func _draw_tab_items() -> void:
 	for i: int in Balance.ITEM_ORDER.size():
 		var item_id := str(Balance.ITEM_ORDER[i])
 		var spec: Dictionary = Balance.ITEM_CATALOG[item_id]
-		var ry := 70 + i * 23
+		var ry := 22 + i * 23
 		draw_rect(Rect2(8, ry, 216, 20), Color("1b222a"))
 		draw_rect(Rect2(8, ry, 216, 20), Color("3c4752"), false, 1)
 		_draw_icon(str(spec.icon), Vector2(10, ry + 2), spec.get("tint", Color.WHITE) as Color)
@@ -574,7 +601,7 @@ func _draw_tab_items() -> void:
 		var owned: bool = state.is_item_owned(item_id)
 		var eqpd: bool = state.is_item_equipped(item_id)
 		var can_buy: bool = state.can_buy_item(item_id)
-		var hov := btn.has_point(_hover_pos)
+		var hov := btn.has_point(_drawer_hover_pos)
 		var fill := Color("244028") if eqpd else (Color("3a301e") if (owned or can_buy) else Color("20242a"))
 		if hov and (owned or can_buy):
 			fill = fill.lightened(0.14)
@@ -585,14 +612,14 @@ func _draw_tab_items() -> void:
 		_draw_centered(btn, blbl, Color("c4ffc8") if eqpd else (Color("fff0bc") if (owned or can_buy) else Color("7c848c")))
 
 	# Right column: Lead Hero Quick Forge (click Blacksmith building for all heroes)
-	draw_rect(Rect2(228, 70, 84, 66), Color("1b222a"))
-	draw_rect(Rect2(228, 70, 84, 66), Color("4a5562"), false, 1)
+	draw_rect(Rect2(228, 22, 84, 66), Color("1b222a"))
+	draw_rect(Rect2(228, 22, 84, 66), Color("4a5562"), false, 1)
 	var lead_id: String = state.lead_character_id()
 	var lead_c: Dictionary = state.character(lead_id)
 	var gear := int(lead_c.get("forge_tier", 0))
 	var max_g: int = state.max_gear_level()
 	var smithy := int(state.data.smithy_stage) >= 1
-	_draw_centered(Rect2(228, 72, 84, 12), "%s T%d/%d" % [str(lead_c.get("name", "LEAD")).left(5), gear, max_g], Color("ffe8b8"))
+	_draw_centered(Rect2(228, 24, 84, 12), "%s T%d/%d" % [str(lead_c.get("name", "LEAD")).left(5), gear, max_g], Color("ffe8b8"))
 	var fcost: Dictionary = state.forge_cost_for(lead_id)
 	var cstr := "NO SMITHY"
 	if smithy:
@@ -602,10 +629,10 @@ func _draw_tab_items() -> void:
 			cstr = "%dG %dW%dS" % [int(fcost.gold), int(fcost.wood), int(fcost.stone)]
 		else:
 			cstr = "%dG" % int(fcost.gold)
-	_draw_centered(Rect2(228, 88, 84, 12), cstr, Color("d5dce4"))
+	_draw_centered(Rect2(228, 40, 84, 12), cstr, Color("d5dce4"))
 
 	var can_f: bool = state.can_forge_character(lead_id)
-	var fhov := can_f and BTN_FORGE.has_point(_hover_pos)
+	var fhov := can_f and BTN_FORGE.has_point(_drawer_hover_pos)
 	draw_rect(BTN_FORGE, Color("5c4228") if fhov else (Color("483420") if can_f else Color("22272e")))
 	draw_rect(BTN_FORGE, Color("f0b868") if fhov else (Color("d49850") if can_f else Color("404850")), false, 1)
 	_draw_centered(BTN_FORGE, "FORGE +1" if can_f else "FORGE", Color("fff0bc") if can_f else Color("77808a"))
@@ -617,7 +644,7 @@ func _draw_tab_party() -> void:
 		var c: Dictionary = state.character(cid)
 		var cls_spec: Dictionary = Balance.CLASS_SPECS.get(str(c.get("class_id", "paladin")), Balance.CLASS_SPECS["paladin"])
 		var accent: Color = cls_spec.accent
-		var ry := 71 + i * 23
+		var ry := 23 + i * 23
 		draw_rect(Rect2(8, ry, 304, 20), Color("1b222a"))
 		draw_rect(Rect2(8, ry, 304, 20), Color("3c4752"), false, 1)
 		Type.text(self, "%s L%d" % [str(c.get("name", "HERO")).left(5), int(c.get("level", 1))], Vector2(12, ry + 6), accent, 1)
@@ -629,14 +656,14 @@ func _draw_tab_party() -> void:
 		Type.text(self, "%d/%d T%d" % [int(c.get("hp", 0)), int(c.get("max_hp", 1)), int(c.get("forge_tier", 0))], Vector2(126, ry + 6), Color("d5dce4"), 1)
 
 		var ib := _party_info_rect(i)
-		var ihov := ib.has_point(_hover_pos)
+		var ihov := ib.has_point(_drawer_hover_pos)
 		draw_rect(ib, Color("2e3a46") if ihov else Color("202730"))
 		draw_rect(ib, Color("8ce8ff") if ihov else Color("4f5c66"), false, 1)
 		_draw_centered(ib, "INFO", Color("e8f4ff"))
 
 		var cb := _party_cam_rect(i)
 		var following := camera_mode == "follow" and camera_target == cid
-		var hov := cb.has_point(_hover_pos)
+		var hov := cb.has_point(_drawer_hover_pos)
 		draw_rect(cb, Color("342e1e") if following else (Color("2c3640") if hov else Color("202730")))
 		draw_rect(cb, accent if following else (Color("9eb4c4") if hov else Color("4f5c66")), false, 1)
 		_draw_centered(cb, "CAM", accent if following else Color("d5dce4"))
@@ -647,7 +674,7 @@ func _draw_tab_dng() -> void:
 	var safe: bool = state.is_safe_phase()
 	var can_pick := safe and max_u > 1
 
-	draw_rect(BTN_DNG_PREV, Color("384858") if (can_pick and BTN_DNG_PREV.has_point(_hover_pos)) else (Color("26303a") if can_pick else Color("1c2026")))
+	draw_rect(BTN_DNG_PREV, Color("384858") if (can_pick and BTN_DNG_PREV.has_point(_drawer_hover_pos)) else (Color("26303a") if can_pick else Color("1c2026")))
 	draw_rect(BTN_DNG_PREV, Color("84a8c4") if can_pick else Color("343c44"), false, 1)
 	_draw_centered(BTN_DNG_PREV, "-", Color("f0f4f8") if can_pick else Color("5c646c"))
 
@@ -656,28 +683,28 @@ func _draw_tab_dng() -> void:
 	var st_spec: Dictionary = Balance.dungeon_stage(sel_stage)
 	_draw_centered(BTN_DNG_BOX, "%s %s" % [str(st_spec.tag), str(st_spec.label)], Color("a8d8ff") if sel_stage < 4 else Color("ffb48a"))
 
-	draw_rect(BTN_DNG_NEXT, Color("384858") if (can_pick and BTN_DNG_NEXT.has_point(_hover_pos)) else (Color("26303a") if can_pick else Color("1c2026")))
+	draw_rect(BTN_DNG_NEXT, Color("384858") if (can_pick and BTN_DNG_NEXT.has_point(_drawer_hover_pos)) else (Color("26303a") if can_pick else Color("1c2026")))
 	draw_rect(BTN_DNG_NEXT, Color("84a8c4") if can_pick else Color("343c44"), false, 1)
 	_draw_centered(BTN_DNG_NEXT, "+", Color("f0f4f8") if can_pick else Color("5c646c"))
 
-	var rhov := BTN_DNG_RAID.has_point(_hover_pos)
+	var rhov := BTN_DNG_RAID.has_point(_drawer_hover_pos)
 	draw_rect(BTN_DNG_RAID, Color("5a2b22") if (safe and rhov) else (Color("3a221d") if safe else Color("4a2428")))
 	draw_rect(BTN_DNG_RAID, Color("ffb07c") if rhov else (Color("e67e56") if safe else Color("d86464")), false, 1)
 	_draw_centered(BTN_DNG_RAID, ("RAID %s" % str(st_spec.tag)) if safe else "ABORT RAID", Color("ffe8b8") if safe else Color("ffd8d8"))
 
-	Type.text(self, "CLEARS:%d  UNLOCKED:D1-D%d" % [int(state.data.dungeon_clears), max_u], Vector2(10, 98), Color("d5dce4"), 1)
-	Type.text(self, "NEXT: %s" % state.next_unlock_hint(), Vector2(10, 111), Color("ffd884"), 1)
-	Type.text(self, "CLEAR REFILLS OAK 1 / STONE 2 CLEARS", Vector2(10, 124), Color("9ee69a"), 1)
+	Type.text(self, "CLEARS:%d  UNLOCKED:D1-D%d" % [int(state.data.dungeon_clears), max_u], Vector2(10, 50), Color("d5dce4"), 1)
+	Type.text(self, "NEXT: %s" % state.next_unlock_hint(), Vector2(10, 63), Color("ffd884"), 1)
+	Type.text(self, "CLEAR REFILLS OAK 1 / STONE 2 CLEARS", Vector2(10, 76), Color("9ee69a"), 1)
 
 func _draw_tab_set() -> void:
-	Type.text(self, "SCALE:", Vector2(10, 79), Color("d5dce4"), 1)
+	Type.text(self, "SCALE:", Vector2(10, 31), Color("d5dce4"), 1)
 	var cur_s := int(roundf(ui_scale))
 	var s_btns := [[BTN_SCALE_1, 1, "1X"], [BTN_SCALE_2, 2, "2X"], [BTN_SCALE_3, 3, "3X"]]
 	for sb: Array in s_btns:
 		var r: Rect2 = sb[0]
 		var sv := int(sb[1])
 		var act := sv == cur_s
-		var hov := r.has_point(_hover_pos)
+		var hov := r.has_point(_drawer_hover_pos)
 		draw_rect(r, Color("483822") if act else (Color("2c3640") if hov else Color("202730")))
 		draw_rect(r, Color("f0b868") if act else (Color("9eb4c4") if hov else Color("4f5c66")), false, 1)
 		_draw_centered(r, str(sb[2]), Color("ffe8b8") if act else Color("d5dce4"))
@@ -698,8 +725,8 @@ func _draw_tab_set() -> void:
 	draw_rect(BTN_RESET, Color("e06c6c") if _reset_armed else Color("855858"), false, 1)
 	_draw_centered(BTN_RESET, "CONFIRM!" if _reset_armed else "RESET RUN", Color("ffd8d8"))
 
-	draw_rect(BTN_QUIT, Color("4a2428") if BTN_QUIT.has_point(_hover_pos) else Color("342024"))
-	draw_rect(BTN_QUIT, Color("f07c74") if BTN_QUIT.has_point(_hover_pos) else Color("855458"), false, 1)
+	draw_rect(BTN_QUIT, Color("4a2428") if BTN_QUIT.has_point(_drawer_hover_pos) else Color("342024"))
+	draw_rect(BTN_QUIT, Color("f07c74") if BTN_QUIT.has_point(_drawer_hover_pos) else Color("855458"), false, 1)
 	_draw_centered(BTN_QUIT, "QUIT", Color("ffd8d8"))
 
-	Type.text(self, "ARROWS:PAN  R:RAID  B:VIEW  F1:MENU", Vector2(10, 124), Color("96a4b0"), 1)
+	Type.text(self, "ARROWS:PAN  R:RAID  B:VIEW  F1:MENU", Vector2(10, 76), Color("96a4b0"), 1)

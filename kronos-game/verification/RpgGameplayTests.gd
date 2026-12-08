@@ -2,6 +2,7 @@ extends SceneTree
 const Repo = preload("res://core/SaveRepository.gd")
 const Hud = preload("res://rpg/RpgHud.gd")
 const Balance = preload("res://rpg/RpgBalance.gd")
+const Gen = preload("res://rpg/CharacterGenerator.gd")
 
 var checks: Array[Dictionary] = []
 var test_root := ""
@@ -257,19 +258,37 @@ func _run() -> void:
 	view.handle_key(_key_event(KEY_RIGHT, false))
 	check("M3-C Right Arrow key pans Free Camera smoothly", world.camera_mode == "free" and world.camera_x > cam_pre_ad + 20.0)
 
-	# 11. Quick bottom drawer (inside 320x144) keeps world LIVE & absorbs pointer events without click-through
+	# 11. External Quick Menu dock (320x240, outside 320x144 game strip!) keeps full world LIVE & absorbs pointer input
+	var strip_anchor_y_before: int = app.shell.strip_screen_position().y
 	app._action("quick_menu")
-	check("M3-C/D Quick drawer opens inside 320x144 while keeping world LIVE", view.camp_open and app.mode == app.Mode.COMPACT and world.process_mode == Node.PROCESS_MODE_INHERIT and view.display.visible)
+	check("Quick Menu docks OUTSIDE 320x144 strip (320x240) while keeping full world strip LIVE",
+		view.camp_open and app.mode == app.Mode.COMPACT
+		and app.shell.companion.content_scale_size == Vector2i(320, 240)
+		and world.process_mode == Node.PROCESS_MODE_INHERIT and view.display.visible)
 	var cam_before_drawer_drag: float = float(world.camera_x)
-	view.handle_pointer(_mouse_btn(Vector2(120, 100), true))
-	view.handle_pointer(_mouse_motion(Vector2(180, 100)))
-	view.handle_pointer(_mouse_btn(Vector2(180, 100), false))
-	check("M3-C dragging inside open bottom drawer does NOT pan camera or click through to world", is_equal_approx(world.camera_x, cam_before_drawer_drag))
+	view.handle_pointer(_mouse_btn(Vector2(120, 180), true))
+	view.handle_pointer(_mouse_motion(Vector2(180, 180)))
+	view.handle_pointer(_mouse_btn(Vector2(180, 180), false))
+	check("dragging inside external Quick Menu dock does NOT pan camera or click through to world", is_equal_approx(world.camera_x, cam_before_drawer_drag))
+	# Verify DROPUP mode places Quick Menu at y=0..95 above strip (y=96..239) AND preserves strip screen anchor!
+	app.shell.set_panel_layout(96, 1.0, 1)
+	app._sync_dock_layout()
+	check("Dropup Quick Menu places menu above (y=0) & keeps live game strip at y=96 anchored at same desktop Y",
+		app.shell.menu_above and is_equal_approx(view.display.position.y, 96.0)
+		and app.shell.strip_screen_position().y == strip_anchor_y_before)
+	var cam_before_dropup_drag: float = float(world.camera_x)
+	view.handle_pointer(_mouse_btn(Vector2(120, 48), true))
+	view.handle_pointer(_mouse_motion(Vector2(180, 48)))
+	view.handle_pointer(_mouse_btn(Vector2(180, 48), false))
+	check("dragging inside DROPUP Quick Menu dock does NOT pan camera", is_equal_approx(world.camera_x, cam_before_dropup_drag))
 	for tab_i: int in 6:
 		view.hud.set_active_tab(tab_i)
 		view.hud.queue_redraw()
 	app._action("escape")
-	check("Escape collapses quick bottom drawer cleanly without hiding window", not view.camp_open and app.mode == app.Mode.COMPACT)
+	check("Escape collapses external Quick Menu back to 320x144 anchored at exact desktop Y",
+		not view.camp_open and app.mode == app.Mode.COMPACT
+		and app.shell.companion.content_scale_size == Vector2i(320, 144)
+		and app.shell.strip_screen_position().y == strip_anchor_y_before)
 
 	# 12. Integer scaling 1x / 2x / 3x in compact mode
 	app._change_scale(2.0)
@@ -358,6 +377,43 @@ func _run() -> void:
 	_step_world(world, 0.2)
 	var reassigned_on_safe: bool = coord.node_reservations.size() == 3
 	check("M3-B/C/D: RAID suspends SAFE reservations cleanly and SAFE return re-evaluates", had_res_before_raid and cleared_during_raid and reassigned_on_safe)
+
+	# 15b. M3-D Phase D2 live Industrious economy-safety + multi-trait Character Menu verification
+	app.rpg.reset_run()
+	world.reset_world()
+	# Temporarily grant Industrious on an isolated snapshot to verify 2-hit live harvest & strict 4W cap
+	app.rpg.data.characters["founder_ranger"].traits = ["precise", "industrious"]
+	app.rpg._stats_cache.clear()
+	world.refresh_equipment()
+	var rng_unit: Node2D = world.companions[0]
+	var oak_prop: Node2D = world.props["oak_1"]
+	var hits_for_first_wood := 0
+	var wood_from_oak := 0
+	for _sw: int in 20:
+		if not oak_prop.is_harvestable():
+			break
+		if oak_prop.strike_harvest(int(app.rpg.character_stats("founder_ranger").gather_hits)):
+			var hr: Dictionary = app.rpg.harvest_node("oak_1")
+			world._sync_resource_nodes()
+			if hr.get("ok", false):
+				wood_from_oak += 1
+				if hits_for_first_wood == 0:
+					hits_for_first_wood = _sw + 1
+	check("M3-D D2 live Industrious harvests each unit in 2 hits (not 3), moves faster in SAFE, and strictly caps Oak at 4W",
+		hits_for_first_wood == 2 and wood_from_oak == 4 and int(app.rpg.node_data("oak_1").remaining) == 0
+		and float(rng_unit.safe_walk_speed) > float(rng_unit.walk_speed) * 1.14)
+
+	# Verify 3-trait Legendary character renders cleanly in 320x288 Character Menu (isolated snapshot)
+	var leg_char := Gen.generate_for_class("test_leg_d2", "mage", 9001, "legendary")
+	leg_char.traits = ["arcane_gifted", "precise", "quick_learner"]
+	app.rpg.data.characters["test_leg_d2"] = leg_char
+	view.open_management_screen("character", "test_leg_d2")
+	view.panel.queue_redraw()
+	await process_frame
+	check("M3-D D2 3-trait Legendary character displays in 320x288 Character Menu cleanly",
+		view.panel_open and view.panel.selected_char_id == "test_leg_d2" and view.panel.active_screen == "character")
+	app._action("escape")
+	await process_frame
 
 	# Restore snapshot + set camera pref to Follow Lyra before INACTIVE/restore persistence check
 	app.rpg.data = saved_rpg_snapshot.duplicate(true)

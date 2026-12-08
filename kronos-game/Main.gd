@@ -60,6 +60,7 @@ func _ready() -> void:
 		if is_instance_valid(presentation): presentation.handle_key(event))
 	shell.controls_released.connect(func():
 		if is_instance_valid(presentation): presentation.release_controls())
+	shell.position_changed.connect(_sync_dock_layout)
 
 	var prefs: Dictionary = world.state.preferences
 	last_visible_mode = Mode.COMPACT
@@ -121,7 +122,8 @@ func set_mode(value: int) -> void:
 		if was_inactive:
 			rpg.apply_offline(float(world.state.elapsed_world_seconds) - elapsed_before)
 		world.state.preferences.last_visible_mode = mode
-		shell.set_layout(mode == Mode.EXPANDED, float(world.state.preferences.ui_scale))
+		var target_h := 144 if mode == Mode.EXPANDED else (96 if (is_instance_valid(presentation) and presentation.camp_open) else 0)
+		shell.set_panel_layout(target_h, float(world.state.preferences.ui_scale))
 		if not is_instance_valid(presentation):
 			presentation = RpgView.new()
 			presentation.catalog = catalog
@@ -139,15 +141,42 @@ func set_mode(value: int) -> void:
 			presentation.action_requested.connect(_action)
 			presentation.scale_requested.connect(_change_scale)
 			presentation.camera_pref_changed.connect(_on_camera_pref_changed)
-		_position_presentation()
 		presentation.set_panel_open(mode == Mode.EXPANDED)
+		_sync_dock_layout()
 		shell.show_companion()
 	mode_changed.emit(mode)
 
+func _active_menu_height() -> int:
+	if mode == Mode.EXPANDED:
+		return 144
+	if is_instance_valid(presentation) and presentation.camp_open:
+		return 96
+	return 0
+
+func _sync_dock_layout() -> void:
+	if not is_instance_valid(presentation):
+		return
+	presentation.position = Vector2.ZERO
+	presentation.set_dock_layout(shell.menu_height, shell.menu_above, shell.will_drop_up(96))
+	presentation.resize(shell.stage.size)
+
 func _position_presentation() -> void:
+	_sync_dock_layout()
+
+func _set_quick_menu(open: bool) -> void:
+	if mode == Mode.INACTIVE:
+		set_mode(Mode.COMPACT)
+	elif mode == Mode.EXPANDED:
+		mode = Mode.COMPACT
+		last_visible_mode = mode
+		world.state.preferences.last_visible_mode = mode
+		if is_instance_valid(presentation):
+			presentation.set_panel_open(false)
+		mode_changed.emit(mode)
 	if is_instance_valid(presentation):
-		presentation.position = Vector2.ZERO
-		presentation.resize(shell.stage.size)
+		presentation.set_camp_open(open)
+		shell.set_panel_layout(96 if open else 0, float(world.state.preferences.ui_scale))
+		_sync_dock_layout()
 
 func _action(action: String) -> void:
 	match action:
@@ -155,17 +184,20 @@ func _action(action: String) -> void:
 			if mode == Mode.EXPANDED:
 				set_mode(Mode.COMPACT)
 			elif is_instance_valid(presentation) and presentation.camp_open:
-				presentation.set_camp_open(false)
+				_set_quick_menu(false)
 			else:
 				set_mode(Mode.INACTIVE)
 		"quick_menu":
-			if mode != Mode.COMPACT:
-				set_mode(Mode.COMPACT)
-				if is_instance_valid(presentation):
-					presentation.set_camp_open(true)
-			elif is_instance_valid(presentation):
-				presentation.set_camp_open(not presentation.camp_open)
-		"compact": set_mode(Mode.COMPACT)
+			var should_open := true
+			if mode == Mode.COMPACT and is_instance_valid(presentation) and presentation.camp_open:
+				should_open = false
+			_set_quick_menu(should_open)
+		"quick_menu_open":
+			_set_quick_menu(true)
+		"compact":
+			if is_instance_valid(presentation):
+				presentation.set_camp_open(false)
+			set_mode(Mode.COMPACT)
 		"expanded": set_mode(Mode.EXPANDED)
 		"expand": set_mode(Mode.COMPACT if mode == Mode.EXPANDED else Mode.EXPANDED)
 		"restore": set_mode(last_visible_mode)
@@ -195,9 +227,10 @@ func _change_scale(value: float) -> void:
 	if value not in Format.VALID_SCALES:
 		return
 	world.state.preferences.ui_scale = value
-	shell.set_layout(mode == Mode.EXPANDED, value)
+	shell.set_panel_layout(_active_menu_height(), value)
 	if is_instance_valid(presentation):
 		presentation.set_ui_scale(shell.ui_scale)
+		_sync_dock_layout()
 	_save_checkpoint()
 
 func _on_camera_pref_changed(cam_mode: String, cam_target: String) -> void:
@@ -222,7 +255,7 @@ func _persist_rpg(candidate: Dictionary) -> bool:
 func _save_checkpoint() -> bool:
 	if repository == null or world == null or repository.read_only:
 		return false
-	var pos := shell.companion.position
+	var pos := shell.strip_screen_position()
 	world.state.preferences.window_position = [pos.x, pos.y]
 	if rpg != null:
 		world.state.rpg = rpg.data.duplicate(true)

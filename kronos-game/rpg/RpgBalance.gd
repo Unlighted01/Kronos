@@ -108,25 +108,52 @@ const CLASS_SPECS := {
 }
 
 # Approved v2 Rarity Targets (signature stat growth bonus only; permanent natural rarity)
+const POTENTIAL_START_MIN := -0.03
+const POTENTIAL_START_MAX := 0.03
+const POTENTIAL_GROWTH_MIN := -0.02
+const POTENTIAL_GROWTH_MAX := 0.02
+const POTENTIAL_START_KEYS := ["start_hp", "start_patk", "start_mpow", "start_armor", "start_mres"]
+const POTENTIAL_GROWTH_KEYS := ["growth_hp", "growth_patk", "growth_mpow", "growth_armor", "growth_mres"]
+
+const RARITY_ORDER := ["normal", "rare", "epic", "legendary"]
+const TAVERN_RARITY_WEIGHTS := {
+	"normal": 65,
+	"rare": 25,
+	"epic": 8,
+	"legendary": 2
+} # Unique is strictly excluded (0%) from RNG rolls
+
 const RARITY_SPECS := {
-	"normal": {"label": "NORMAL", "short": "NRM", "sig_growth": 0.00, "color": Color("c8d0d8")},
-	"rare": {"label": "RARE", "short": "RAR", "sig_growth": 0.03, "color": Color("7cc6ff")},
-	"epic": {"label": "EPIC", "short": "EPC", "sig_growth": 0.05, "color": Color("c896ff")},
-	"legendary": {"label": "LEGENDARY", "short": "LEG", "sig_growth": 0.08, "color": Color("ffd866")},
-	"unique": {"label": "UNIQUE", "short": "UNQ", "sig_growth": 0.10, "color": Color("ff9468")}
+	"normal": {"label": "NORMAL", "short": "NRM", "sig_growth": 0.00, "color": Color("c8d0d8"), "min_traits": 1, "max_traits": 1},
+	"rare": {"label": "RARE", "short": "RAR", "sig_growth": 0.03, "color": Color("7cc6ff"), "min_traits": 1, "max_traits": 2},
+	"epic": {"label": "EPIC", "short": "EPC", "sig_growth": 0.05, "color": Color("c896ff"), "min_traits": 2, "max_traits": 2},
+	"legendary": {"label": "LEGENDARY", "short": "LEG", "sig_growth": 0.08, "color": Color("ffd866"), "min_traits": 2, "max_traits": 3},
+	"unique": {"label": "UNIQUE", "short": "UNQ", "sig_growth": 0.10, "color": Color("ff9468"), "min_traits": 2, "max_traits": 3}
 }
 
-# Curated Trait Catalog (contradiction-free conflict groups; founding traits active in D1)
+# Curated Trait Catalog (contradiction-free conflict groups; anti-dead-roll forbidden pairs)
+const TRAIT_ORDER := ["strong", "agile", "hardy", "resilient", "arcane_gifted", "precise", "quick_learner", "industrious"]
+const TRAIT_FORBIDDEN_PAIRS := [
+	["strong", "arcane_gifted"]
+]
 const TRAIT_CATALOG := {
-	"strong": {"label": "STRONG", "summary": "+8% PATK -5% SPD", "conflict": "attack_tempo", "mods": {"patk_pct": 0.08, "aspd_pct": -0.05}},
-	"agile": {"label": "AGILE", "summary": "+10% SPD -8% HP", "conflict": "attack_tempo", "mods": {"aspd_pct": 0.10, "hp_pct": -0.08}},
-	"hardy": {"label": "HARDY", "summary": "+10% HP -8% MOVE", "conflict": "mobility", "mods": {"hp_pct": 0.10, "move_pct": -0.08}},
-	"resilient": {"label": "RESILIENT", "summary": "+8% DEF -5% OFF", "conflict": "armor_trade", "mods": {"armor_pct": 0.08, "mres_pct": 0.08, "patk_pct": -0.05, "mpow_pct": -0.05}},
-	"arcane_gifted": {"label": "ARCANE GIFTED", "summary": "+10% MAG -10% ARM", "conflict": "armor_trade", "mods": {"mpow_pct": 0.10, "armor_pct": -0.10}},
-	"precise": {"label": "PRECISE", "summary": "+6% CRIT -6% HP", "conflict": "crit_focus", "mods": {"crit_add": 0.06, "hp_pct": -0.06}},
-	"quick_learner": {"label": "QUICK LEARNER", "summary": "+15% COMBAT XP", "conflict": "utility_xp", "mods": {"xp_pct": 0.15}},
-	"industrious": {"label": "INDUSTRIOUS", "summary": "FAST GATHER/BUILD", "conflict": "utility_labor", "mods": {"gather_hits_delta": -1, "build_swings_delta": -1, "safe_move_pct": 0.15}}
+	"strong": {"label": "STRONG", "short": "STRONG", "summary": "+8% PATK -5% SPD", "conflict": "attack_tempo", "fit": ["paladin", "ranger"], "mods": {"patk_pct": 0.08, "aspd_pct": -0.05}},
+	"agile": {"label": "AGILE", "short": "AGILE", "summary": "+10% SPD -8% HP", "conflict": "attack_tempo", "fit": ["ranger"], "mods": {"aspd_pct": 0.10, "hp_pct": -0.08}},
+	"hardy": {"label": "HARDY", "short": "HARDY", "summary": "+10% HP -8% MOVE", "conflict": "mobility", "fit": ["paladin"], "mods": {"hp_pct": 0.10, "move_pct": -0.08}},
+	"resilient": {"label": "RESILIENT", "short": "RESIL", "summary": "+8% DEF -5% OFF", "conflict": "armor_trade", "fit": ["paladin"], "mods": {"armor_pct": 0.08, "mres_pct": 0.08, "patk_pct": -0.05, "mpow_pct": -0.05}},
+	"arcane_gifted": {"label": "ARCANE GIFTED", "short": "ARCANE", "summary": "+10% MAG -10% ARM", "conflict": "armor_trade", "fit": ["mage"], "mods": {"mpow_pct": 0.10, "armor_pct": -0.10}},
+	"precise": {"label": "PRECISE", "short": "PRECISE", "summary": "+6% CRIT -6% HP", "conflict": "crit_focus", "fit": ["ranger", "mage", "paladin"], "mods": {"crit_add": 0.06, "hp_pct": -0.06}},
+	"quick_learner": {"label": "QUICK LEARNER", "short": "Q.LEARN", "summary": "+15% COMBAT XP", "conflict": "utility_xp", "fit": [], "mods": {"xp_pct": 0.15}},
+	"industrious": {"label": "INDUSTRIOUS", "short": "INDUST", "summary": "FAST GATHER/BUILD", "conflict": "utility_labor", "fit": [], "mods": {"gather_hits_delta": -1, "build_swings_delta": -1, "safe_move_pct": 0.15}}
 }
+
+# Pixel-safe (A-Z only, 4-7 chars) Medieval-Fantasy Recruit Name Pool
+const RECRUIT_NAME_POOL := [
+	"BRAM", "CORIN", "ELARA", "FEN", "GARR", "HALEN", "IRIS", "JOREN",
+	"KARA", "LIRA", "MAREN", "NILS", "ORIN", "PIPA", "QUINN", "ROWAN",
+	"SABLE", "TARN", "UNA", "VAREN", "WREN", "YARA", "ZANE", "CEDRIC",
+	"DARA", "EDRIC", "FREYA", "GIDEON", "HELENA", "IVAR", "KAEL", "MIRA"
+]
 
 # Fixed Founding Hero Definitions (Alden, Lyra, Soren)
 const FOUNDER_SPECS := [

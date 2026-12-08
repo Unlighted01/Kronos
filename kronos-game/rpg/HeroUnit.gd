@@ -17,6 +17,7 @@ var class_id := "paladin"
 var combat_role := "melee"
 var show_hp_bar := true
 var walk_speed := DEFAULT_WALK_SPEED
+var safe_walk_speed := DEFAULT_WALK_SPEED
 var attack_speed_mult := 1.0
 var alive := true
 var incapacitated := false
@@ -55,6 +56,7 @@ func sync_from_character(char_dict: Dictionary, derived_stats: Dictionary) -> vo
 	alive = hp > 0 and not incapacitated
 	if not derived_stats.is_empty():
 		walk_speed = float(derived_stats.get("walk_speed", DEFAULT_WALK_SPEED))
+		safe_walk_speed = float(derived_stats.get("safe_walk_speed", walk_speed))
 		set_attack_speed_mult(float(derived_stats.get("attack_speed", 1.0)))
 	if alive and not was_alive and actor != null:
 		_death_timer = -1.0
@@ -101,7 +103,7 @@ func can_shoot() -> bool:
 		return false
 	return alive and not is_busy() and _bow_cd <= 0.0
 
-func move_toward_x(target_x: float, delta: float, stop_dist := 4.0) -> bool:
+func move_toward_x(target_x: float, delta: float, stop_dist := 4.0, speed_override := -1.0) -> bool:
 	if is_busy():
 		return false
 	var diff := target_x - position.x
@@ -109,7 +111,8 @@ func move_toward_x(target_x: float, delta: float, stop_dist := 4.0) -> bool:
 		actor.play("idle")
 		return true
 	actor.set_facing(diff < 0.0)
-	position.x = clampf(position.x + signf(diff) * walk_speed * delta, 24.0, 1240.0)
+	var spd := speed_override if speed_override > 0.0 else walk_speed
+	position.x = clampf(position.x + signf(diff) * spd * delta, 24.0, 1240.0)
 	actor.play("walk")
 	return false
 

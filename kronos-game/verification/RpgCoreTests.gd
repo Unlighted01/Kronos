@@ -8,6 +8,7 @@ const Shell = preload("res://desktop/DesktopShell.gd")
 const RpgState = preload("res://rpg/RpgState.gd")
 const Balance = preload("res://rpg/RpgBalance.gd")
 const Stats = preload("res://rpg/CharacterStats.gd")
+const Gen = preload("res://rpg/CharacterGenerator.gd")
 const Enemy = preload("res://rpg/EnemyUnit.gd")
 
 var checks: Array[Dictionary] = []
@@ -495,6 +496,113 @@ func _run() -> void:
 	var r_abort := rpg.start_dungeon()
 	check("abort_dungeon returns to safe keeping clears", r_abort.ok and rpg.abort_dungeon() and rpg.is_safe_phase())
 
+	# =========================================================================
+	# M3-D PHASE D2: DETERMINISTIC GENERATOR, TRAIT COMPATIBILITY, GROWTH & SAFEGUARDS
+	# =========================================================================
+	# 1. Deterministic seeded generation (identical seed -> identical output)
+	var g_a := Gen.generate_civilian("rec_det_1", 1337, ["ALDEN", "LYRA", "SOREN"])
+	var g_b := Gen.generate_civilian("rec_det_1", 1337, ["ALDEN", "LYRA", "SOREN"])
+	check("M3-D D2 deterministic generator produces identical record for identical seed",
+		not g_a.is_empty() and g_a == g_b and str(g_a.class_id) == "civilian" and str(g_a.origin) == "recruit" and Gen.valid_potential(g_a.potential) and Stats.are_traits_compatible(g_a.traits))
+
+	# 2. Founding hero immutability safeguard (never overwrite/regenerate founders)
+	check("M3-D D2 generator refuses founder IDs & preserves founder fixed traits + neutral potential",
+		Gen.generate_for_class("founder_paladin", "paladin", 42).is_empty()
+		and Gen.create_unique_character("founder_mage", "BAD", "mage", ["hardy", "precise"]).is_empty()
+		and Gen.is_founder(d1.character("founder_paladin"))
+		and Stats.potential_grade(d1.character("founder_paladin").potential) == "B"
+		and is_equal_approx(Stats.potential_score(d1.character("founder_paladin").potential), 0.0))
+
+	# 3. 1,000-roll distribution, trait-compatibility, potential-bounds & 0% Unique check
+	var rar_counts := {"normal": 0, "rare": 0, "epic": 0, "legendary": 0, "unique": 0}
+	var grade_counts := {"S": 0, "A": 0, "B": 0, "C": 0, "D": 0}
+	var all_traits_valid := true
+	var all_counts_valid := true
+	var all_pot_valid := true
+	var any_dead_roll := false
+	for i: int in 1000:
+		var rec := Gen.generate_civilian("sim_%d" % i, 50000 + i)
+		var rar := str(rec.get("rarity", ""))
+		rar_counts[rar] = int(rar_counts.get(rar, 0)) + 1
+		var rspec: Dictionary = Balance.RARITY_SPECS.get(rar, {})
+		var tr: Array = rec.get("traits", [])
+		if tr.size() < int(rspec.get("min_traits", 1)) or tr.size() > int(rspec.get("max_traits", 1)):
+			all_counts_valid = false
+		if not Stats.are_traits_compatible(tr):
+			all_traits_valid = false
+		if "strong" in tr and "arcane_gifted" in tr:
+			any_dead_roll = true
+		if not Gen.valid_potential(rec.get("potential", {})):
+			all_pot_valid = false
+		var gr := Stats.potential_grade(rec.potential)
+		grade_counts[gr] = int(grade_counts.get(gr, 0)) + 1
+	check("M3-D D2 1000-roll RNG has 0% Unique & matches 65/25/8/2 weights cleanly",
+		int(rar_counts.unique) == 0
+		and int(rar_counts.normal) >= 580 and int(rar_counts.normal) <= 720
+		and int(rar_counts.rare) >= 190 and int(rar_counts.rare) <= 310
+		and int(rar_counts.epic) >= 45 and int(rar_counts.epic) <= 120
+		and int(rar_counts.legendary) >= 5 and int(rar_counts.legendary) <= 45)
+	check("M3-D D2 1000-roll RNG has 0 trait conflicts, 0 dead-rolls, exact trait counts & bounded +-3%/+-2% potential",
+		all_traits_valid and all_counts_valid and all_pot_valid and not any_dead_roll
+		and int(grade_counts.S) > 0 and int(grade_counts.A) > 0 and int(grade_counts.B) > 0 and int(grade_counts.C) > 0 and int(grade_counts.D) > 0)
+
+	# 4. Trait compatibility rules & StateFormat strict save rejection
+	check("M3-D D2 trait compatibility allows hardy+resilient & arcane_gifted+precise, rejects strong+agile, resilient+arcane_gifted & strong+arcane_gifted",
+		Stats.are_traits_compatible(["hardy", "resilient"])
+		and Stats.are_traits_compatible(["arcane_gifted", "precise"])
+		and Stats.are_traits_compatible(["strong", "precise", "quick_learner"])
+		and not Stats.are_traits_compatible(["strong", "agile"])
+		and not Stats.are_traits_compatible(["resilient", "arcane_gifted"])
+		and not Stats.are_traits_compatible(["strong", "arcane_gifted"])
+		and not Stats.are_traits_compatible(["hardy", "hardy"]))
+	var bad_t := state.duplicate(true)
+	bad_t.rpg.characters.founder_paladin.traits = ["strong", "arcane_gifted"]
+	var bad_p := state.duplicate(true)
+	bad_p.rpg.characters.founder_paladin.potential.start_hp = 0.05
+	var bad_g := state.duplicate(true)
+	bad_g.rpg.characters.founder_paladin.potential.growth_patk = -0.04
+	check("M3-D D2 StateFormat rejects incompatible traits & out-of-bounds potential (+-3%/+-2%)",
+		not Format.valid(bad_t) and not Format.valid(bad_p) and not Format.valid(bad_g))
+
+	# 5. Handcrafted Unique schema & Lv 1 / 10 / 25 / 50 deterministic stat scaling across rarities
+	var unq := Gen.create_unique_character("unq_hero", "VALERIUS", "paladin", ["hardy", "resilient", "quick_learner"], {"start_hp": 0.09, "growth_hp": 0.02})
+	check("M3-D D2 handcrafted Unique validates cleanly and clamps out-of-bounds potential override",
+		not unq.is_empty() and str(unq.rarity) == "unique" and is_equal_approx(float(unq.potential.start_hp), 0.03) and is_equal_approx(float(unq.potential.growth_hp), 0.02))
+
+	var lv50_pal := {}
+	var lv50_rng := {}
+	var lv50_mag := {}
+	for rar: String in ["normal", "rare", "epic", "legendary", "unique"]:
+		var cp := Format.make_character("t_p_" + rar, "P", "paladin", rar, [], "recruit", "reserve", -1, 50, 0, 0)
+		var cr := Format.make_character("t_r_" + rar, "R", "ranger", rar, [], "recruit", "reserve", -1, 50, 0, 0)
+		var cm := Format.make_character("t_m_" + rar, "M", "mage", rar, [], "recruit", "reserve", -1, 50, 0, 0)
+		lv50_pal[rar] = Stats.compute(cp, {})
+		lv50_rng[rar] = Stats.compute(cr, {})
+		lv50_mag[rar] = Stats.compute(cm, {})
+	check("M3-D D2 Lv50 rarity signature growth matches approved v2 table (Pal HP 762..828, Rng PATK 86..94, Mag MPOW 103..112)",
+		int(lv50_pal.normal.max_hp) == 762 and int(lv50_pal.rare.max_hp) == 781 and int(lv50_pal.epic.max_hp) == 795 and int(lv50_pal.legendary.max_hp) == 814 and int(lv50_pal.unique.max_hp) == 828
+		and int(lv50_pal.normal.patk) == 120 and int(lv50_pal.legendary.patk) == 120
+		and int(lv50_rng.normal.patk) == 86 and int(lv50_rng.rare.patk) == 89 and int(lv50_rng.epic.patk) == 90 and int(lv50_rng.legendary.patk) == 93 and int(lv50_rng.unique.patk) == 94
+		and int(lv50_rng.normal.max_hp) == 489 and int(lv50_rng.legendary.max_hp) == 489
+		and int(lv50_mag.normal.mpow) == 103 and int(lv50_mag.rare.mpow) == 106 and int(lv50_mag.epic.mpow) == 108 and int(lv50_mag.legendary.mpow) == 111 and int(lv50_mag.unique.mpow) == 112
+		and int(lv50_mag.normal.mres) == 31 and int(lv50_mag.legendary.mres) == 33)
+
+	# 6. Economy-safe Industrious & rate-clamp anti-exploit verification
+	var ind_rpg := RpgState.new()
+	var ind_char := Format.make_character("rec_ind", "BRAM", "ranger", "rare", ["industrious", "precise"], "recruit", "reserve", -1, 1, 0, 0)
+	ind_rpg.data.characters["rec_ind"] = ind_char
+	var ind_st := ind_rpg.character_stats("rec_ind")
+	var wood_before := int(ind_rpg.data.resources.wood)
+	for _k: int in 6:
+		ind_rpg.harvest_node("oak_1")
+	var off_ind := ind_rpg.apply_offline(3600.0)
+	check("M3-D D2 Industrious speeds labor (2 hits / 2 swings / +15% SAFE move) with ZERO extra resource yield or offline wood",
+		int(ind_st.gather_hits) == 2 and int(ind_st.build_swings) == 2
+		and float(ind_st.safe_walk_speed) > float(ind_st.walk_speed) * 1.14
+		and int(ind_rpg.data.resources.wood) == wood_before + 4
+		and int(ind_rpg.node_data("oak_1").remaining) == 0
+		and int(off_ind.wood) == 0 and int(off_ind.stone) == 0)
+
 	# Catalog, bounds & lease
 	var catalog := Catalog.new()
 	check("catalog rejects traversal", not catalog.register("bad", "res://content/../../legacy.gd"))
@@ -511,6 +619,11 @@ func _run() -> void:
 	catalog.release_all()
 	check("inactive cache release", catalog.cached_count() == 0)
 	check("negative monitor clamping", Shell.bounded_position(Vector2i(-3000, 500), Vector2i(320, 144), Rect2i(-1920, 0, 1920, 1080)) == Vector2i(-1920, 500))
+	check("external menu chooses DROPUP near taskbar & DROPDOWN near top of screen",
+		Shell.choose_dropup(880, 144, 96, Rect2i(0, 0, 1920, 1040))
+		and Shell.choose_dropup(880, 144, 144, Rect2i(0, 0, 1920, 1040))
+		and not Shell.choose_dropup(60, 144, 96, Rect2i(0, 0, 1920, 1040))
+		and not Shell.choose_dropup(60, 144, 144, Rect2i(0, 0, 1920, 1040)))
 
 	var first := Lease.new()
 	var second := Lease.new()

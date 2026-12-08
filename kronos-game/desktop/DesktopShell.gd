@@ -3,6 +3,7 @@ signal action_requested(action: String)
 signal scale_requested(value: float)
 signal game_input(event: InputEvent)
 signal controls_released
+signal position_changed
 
 const STRIP_SIZE := Vector2i(320, 144)
 var companion: Window
@@ -15,8 +16,11 @@ var native_menu := false
 var pinned := false
 var ui_scale := 1.0
 var expanded := false
+var menu_height := 0
+var menu_above := false
+var _strip_offset_y := 0
 var compact_size := STRIP_SIZE
-var expanded_size := STRIP_SIZE
+var expanded_size := Vector2i(320, 288)
 var hide_chrome := true
 var _drag_start := Vector2i.ZERO
 var _drag_origin := Vector2i.ZERO
@@ -116,23 +120,76 @@ func _setup_tray() -> void:
 	tray.pressed.connect(func(_button: int, _position: Vector2i): action_requested.emit("restore"))
 	tray.visible = true
 
+static func choose_dropup(strip_top: int, phys_strip_h: int, phys_menu_h: int, usable: Rect2i) -> bool:
+	if phys_menu_h <= 0:
+		return false
+	var space_below := usable.end.y - (strip_top + phys_strip_h)
+	var space_above := strip_top - usable.position.y
+	if space_below >= phys_menu_h:
+		return false
+	if space_above >= phys_menu_h:
+		return true
+	return space_above > space_below
+
+func strip_offset_logical_y() -> int:
+	return _strip_offset_y
+
+func strip_screen_offset_y() -> int:
+	return _strip_offset_y * clampi(int(roundf(ui_scale)), 1, 3)
+
+func strip_screen_position() -> Vector2i:
+	if companion == null:
+		return Vector2i.ZERO
+	return Vector2i(companion.position.x, companion.position.y + strip_screen_offset_y())
+
+func will_drop_up(preview_menu_h := 96) -> bool:
+	if companion == null or DisplayServer.get_name() == "headless":
+		return false
+	var int_scale := clampi(int(roundf(ui_scale)), 1, 3)
+	var usable := DisplayServer.screen_get_usable_rect(companion.current_screen)
+	var strip_top := companion.position.y + _strip_offset_y * int_scale
+	return choose_dropup(strip_top, compact_size.y * int_scale, preview_menu_h * int_scale, usable)
+
 func set_layout(is_expanded: bool, scale_value: float) -> void:
+	var mh := maxi(0, expanded_size.y - compact_size.y) if is_expanded else 0
+	set_panel_layout(mh, scale_value)
+
+func set_panel_layout(target_menu_height: int, scale_value: float, force_above := -1) -> void:
 	var was_visible := companion.visible
-	expanded = is_expanded
+	var prev_scale := clampi(int(roundf(ui_scale)), 1, 3)
+	var strip_top := companion.position.y + _strip_offset_y * prev_scale
+	menu_height = maxi(0, target_menu_height)
+	expanded = menu_height >= 144
+
 	var int_scale := clampi(int(roundf(scale_value)), 1, 3)
-	ui_scale = float(int_scale)
-	var logical := expanded_size if expanded else compact_size
+	var logical := Vector2i(compact_size.x, compact_size.y + menu_height)
 	companion.content_scale_size = logical
 	_last_dpi = DisplayServer.screen_get_dpi(companion.current_screen)
-	# Exact integer display scaling (1x=320x144, 2x=640x288, 3x=960x432) for crisp nearest-neighbor pixels
+
 	var target_size := Vector2i(logical.x * int_scale, logical.y * int_scale)
+	var usable := Rect2i(0, 0, 1920, 1080)
 	if DisplayServer.get_name() != "headless":
-		var usable := DisplayServer.screen_get_usable_rect(companion.current_screen)
+		usable = DisplayServer.screen_get_usable_rect(companion.current_screen)
 		while int_scale > 1 and (target_size.x > usable.size.x or target_size.y > usable.size.y):
 			int_scale -= 1
 			target_size = Vector2i(logical.x * int_scale, logical.y * int_scale)
-		ui_scale = float(int_scale)
+	ui_scale = float(int_scale)
+
+	if menu_height <= 0:
+		menu_above = false
+	elif force_above == 1:
+		menu_above = true
+	elif force_above == 0:
+		menu_above = false
+	elif DisplayServer.get_name() != "headless":
+		menu_above = choose_dropup(strip_top, compact_size.y * int_scale, menu_height * int_scale, usable)
+	else:
+		menu_above = false
+
+	_strip_offset_y = menu_height if menu_above else 0
 	companion.size = target_size
+	var new_y := strip_top - _strip_offset_y * int_scale
+	companion.position = Vector2i(companion.position.x, new_y)
 	clamp_to_display()
 	if was_visible:
 		show_companion()
@@ -142,7 +199,7 @@ func _display_watch() -> void:
 		action_requested.emit("inactive")
 		return
 	if DisplayServer.screen_get_dpi(companion.current_screen) != _last_dpi:
-		set_layout(expanded, ui_scale)
+		set_panel_layout(menu_height, ui_scale)
 	clamp_to_display()
 
 static func bounded_position(pos: Vector2i, window_size: Vector2i, usable: Rect2i) -> Vector2i:
@@ -208,8 +265,12 @@ func _drag_input(event: InputEvent) -> void:
 func _window_input(event: InputEvent) -> void:
 	game_input.emit(event)
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
-		_dragging = false
-		clamp_to_display()
+		if _dragging:
+			_dragging = false
+			clamp_to_display()
+			position_changed.emit()
+		else:
+			clamp_to_display()
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
 			action_requested.emit("escape")
