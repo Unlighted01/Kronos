@@ -1,0 +1,952 @@
+{
+  "version": 3,
+  "actors": {
+    "soldier": {
+      "texture": "res://content/rpg/actors/soldier.png",
+      "cell": [
+        100,
+        100
+      ],
+      "foot_y": 60,
+      "center_x": 50,
+      "clips": {
+        "idle": {
+          "row": 0,
+          "frames": 6,
+          "fps": 8,
+          "loop": true
+        },
+        "walk": {
+          "row": 1,
+          "frames": 8,
+          "fps": 10,
+          "loop": true
+        },
+        "attack01": {
+          "row": 2,
+          "frames": 6,
+          "fps": 12,
+          "loop": false,
+          "hit_frame": 3
+        },
+        "attack02": {
+          "row": 3,
+          "frames": 6,
+          "fps": 12,
+          "loop": false,
+          "hit_frame": 3
+        },
+        "attack03": {
+          "row": 4,
+          "frames": 9,
+          "fps": 12,
+          "loop": false,
+          "hit_frame": 6
+        },
+        "hurt": {
+          "row": 5,
+          "frames": 4,
+          "fps": 10,
+          "loop": false
+        },
+        "death": {
+          "row": 6,
+          "frames": 4,
+          "fps": 8,
+          "loop": false
+        }
+      }
+    },
+    "orc": {
+      "texture": "res://content/rpg/actors/orc.png",
+      "cell": [
+        100,
+        100
+      ],
+      "foot_y": 57,
+      "center_x": 55,
+      "clips": {
+        "idle": {
+          "row": 0,
+          "frames": 6,
+          "fps": 8,
+          "loop": true
+        },
+        "walk": {
+          "row": 1,
+          "frames": 8,
+          "fps": 9,
+          "loop": true
+        },
+        "attack01": {
+          "row": 2,
+          "frames": 6,
+          "fps": 11,
+          "loop": false,
+          "hit_frame": 3
+        },
+        "attack02": {
+          "row": 3,
+          "frames": 6,
+          "fps": 11,
+          "loop": false,
+          "hit_frame": 3
+        },
+        "hurt": {
+          "row": 4,
+          "frames": 4,
+          "fps": 10,
+          "loop": false
+        },
+        "death": {
+          "row": 5,
+          "frames": 4,
+          "fps": 8,
+          "loop": false
+        }
+      }
+    },
+    "blood_monster": {
+      "texture": "res://content/rpg/actors/blood_monster.png",
+      "cell": [
+        100,
+        100
+      ],
+      "foot_y": 58,
+      "center_x": 52,
+      "clips": {
+        "idle": {
+          "row": 0,
+          "frames": 6,
+          "fps": 8,
+          "loop": true
+        },
+        "walk": {
+          "row": 1,
+          "frames": 8,
+          "fps": 9,
+          "loop": true
+        },
+        "attack01": {
+          "row": 2,
+          "frames": 8,
+          "fps": 11,
+          "loop": false,
+          "hit_frame": 4
+        },
+        "attack02": {
+          "row": 3,
+          "frames": 8,
+          "fps": 11,
+          "loop": false,
+          "hit_frame": 4
+        },
+        "hurt": {
+          "row": 4,
+          "frames": 4,
+          "fps": 10,
+          "loop": false
+        },
+        "death": {
+          "row": 5,
+          "frames": 4,
+          "fps": 8,
+          "loop": false
+        }
+      }
+    },
+    "demon": {
+      "texture": "res://content/rpg/actors/demon.png",
+      "cell": [
+        100,
+        100
+      ],
+      "foot_y": 59,
+      "center_x": 53,
+      "clips": {
+        "idle": {
+          "row": 0,
+          "frames": 6,
+          "fps": 8,
+          "loop": true
+        },
+        "walk": {
+          "row": 1,
+          "frames": 8,
+          "fps": 9,
+          "loop": true
+        },
+        "attack01": {
+          "row": 2,
+          "frames": 7,
+          "fps": 11,
+          "loop": false,
+          "hit_frame": 4
+        },
+        "attack02": {
+          "row": 3,
+          "frames": 7,
+          "fps": 11,
+          "loop": false,
+          "hit_frame": 4
+        },
+        "hurt": {
+          "row": 4,
+          "frames": 4,
+          "fps": 10,
+          "loop": false
+        },
+        "death": {
+          "row": 5,
+          "frames": 4,
+          "fps": 8,
+          "loop": false
+        }
+      }
+    }
+  },
+  "props": {
+    "texture": "res://content/rpg/props.png",
+    "items": {
+      "cottage_0": {
+        "rect": [
+          0,
+          0,
+          94,
+          76
+        ],
+        "anchor": [
+          47,
+          70
+        ]
+      },
+      "cottage_1": {
+        "rect": [
+          96,
+          0,
+          94,
+          76
+        ],
+        "anchor": [
+          47,
+          70
+        ]
+      },
+      "cottage_2": {
+        "rect": [
+          192,
+          0,
+          94,
+          76
+        ],
+        "anchor": [
+          47,
+          70
+        ]
+      },
+      "cottage_3": {
+        "rect": [
+          288,
+          0,
+          94,
+          76
+        ],
+        "anchor": [
+          47,
+          70
+        ]
+      },
+      "cottage_4": {
+        "rect": [
+          384,
+          0,
+          94,
+          76
+        ],
+        "anchor": [
+          47,
+          70
+        ]
+      },
+      "oak_0": {
+        "rect": [
+          480,
+          0,
+          76,
+          78
+        ],
+        "anchor": [
+          36,
+          74
+        ]
+      },
+      "oak_1": {
+        "rect": [
+          558,
+          0,
+          76,
+          78
+        ],
+        "anchor": [
+          36,
+          74
+        ]
+      },
+      "mine_0": {
+        "rect": [
+          636,
+          0,
+          90,
+          62
+        ],
+        "anchor": [
+          45,
+          54
+        ]
+      },
+      "mine_1": {
+        "rect": [
+          728,
+          0,
+          90,
+          62
+        ],
+        "anchor": [
+          45,
+          54
+        ]
+      },
+      "stone_0": {
+        "rect": [
+          820,
+          0,
+          50,
+          34
+        ],
+        "anchor": [
+          25,
+          30
+        ]
+      },
+      "stone_1": {
+        "rect": [
+          872,
+          0,
+          50,
+          34
+        ],
+        "anchor": [
+          25,
+          30
+        ]
+      },
+      "signpost": {
+        "rect": [
+          924,
+          0,
+          18,
+          18
+        ],
+        "anchor": [
+          6,
+          17
+        ]
+      },
+      "fence": {
+        "rect": [
+          944,
+          0,
+          30,
+          12
+        ],
+        "anchor": [
+          0,
+          11
+        ]
+      },
+      "smithy_site": {
+        "rect": [
+          0,
+          80,
+          92,
+          74
+        ],
+        "anchor": [
+          46,
+          68
+        ]
+      },
+      "smithy_0": {
+        "rect": [
+          94,
+          80,
+          92,
+          74
+        ],
+        "anchor": [
+          46,
+          68
+        ]
+      },
+      "smithy_1": {
+        "rect": [
+          188,
+          80,
+          92,
+          74
+        ],
+        "anchor": [
+          46,
+          68
+        ]
+      },
+      "smithy_2": {
+        "rect": [
+          282,
+          80,
+          92,
+          74
+        ],
+        "anchor": [
+          46,
+          68
+        ]
+      },
+      "smithy_3": {
+        "rect": [
+          376,
+          80,
+          92,
+          74
+        ],
+        "anchor": [
+          46,
+          68
+        ]
+      },
+      "smithy_4": {
+        "rect": [
+          470,
+          80,
+          92,
+          74
+        ],
+        "anchor": [
+          46,
+          68
+        ]
+      },
+      "smithy_5": {
+        "rect": [
+          564,
+          80,
+          92,
+          74
+        ],
+        "anchor": [
+          46,
+          68
+        ]
+      },
+      "campfire_0": {
+        "rect": [
+          660,
+          80,
+          30,
+          26
+        ],
+        "anchor": [
+          15,
+          24
+        ]
+      },
+      "campfire_1": {
+        "rect": [
+          692,
+          80,
+          30,
+          26
+        ],
+        "anchor": [
+          15,
+          24
+        ]
+      },
+      "campfire_2": {
+        "rect": [
+          724,
+          80,
+          30,
+          26
+        ],
+        "anchor": [
+          15,
+          24
+        ]
+      },
+      "campfire_3": {
+        "rect": [
+          756,
+          80,
+          30,
+          26
+        ],
+        "anchor": [
+          15,
+          24
+        ]
+      },
+      "anvil_0": {
+        "rect": [
+          790,
+          80,
+          28,
+          24
+        ],
+        "anchor": [
+          14,
+          22
+        ]
+      },
+      "anvil_1": {
+        "rect": [
+          820,
+          80,
+          28,
+          24
+        ],
+        "anchor": [
+          14,
+          22
+        ]
+      },
+      "barrel_0": {
+        "rect": [
+          852,
+          80,
+          18,
+          20
+        ],
+        "anchor": [
+          9,
+          18
+        ]
+      },
+      "barrel_1": {
+        "rect": [
+          872,
+          80,
+          18,
+          20
+        ],
+        "anchor": [
+          9,
+          18
+        ]
+      },
+      "weapon_rack": {
+        "rect": [
+          894,
+          80,
+          30,
+          28
+        ],
+        "anchor": [
+          15,
+          26
+        ]
+      },
+      "notice_board": {
+        "rect": [
+          928,
+          80,
+          22,
+          26
+        ],
+        "anchor": [
+          11,
+          24
+        ]
+      },
+      "training_dummy_0": {
+        "rect": [
+          954,
+          80,
+          22,
+          28
+        ],
+        "anchor": [
+          11,
+          26
+        ]
+      },
+      "training_dummy_1": {
+        "rect": [
+          978,
+          80,
+          22,
+          28
+        ],
+        "anchor": [
+          11,
+          26
+        ]
+      },
+      "town_hall_site": {
+        "rect": [
+          0,
+          160,
+          116,
+          86
+        ],
+        "anchor": [
+          58,
+          82
+        ]
+      },
+      "town_hall_0": {
+        "rect": [
+          118,
+          160,
+          116,
+          86
+        ],
+        "anchor": [
+          58,
+          82
+        ]
+      },
+      "town_hall_1": {
+        "rect": [
+          236,
+          160,
+          116,
+          86
+        ],
+        "anchor": [
+          58,
+          82
+        ]
+      },
+      "town_hall_2": {
+        "rect": [
+          354,
+          160,
+          116,
+          86
+        ],
+        "anchor": [
+          58,
+          82
+        ]
+      },
+      "town_hall_3": {
+        "rect": [
+          472,
+          160,
+          116,
+          86
+        ],
+        "anchor": [
+          58,
+          82
+        ]
+      },
+      "medical_camp_0": {
+        "rect": [
+          592,
+          160,
+          96,
+          74
+        ],
+        "anchor": [
+          48,
+          68
+        ]
+      },
+      "medical_camp_1": {
+        "rect": [
+          690,
+          160,
+          96,
+          74
+        ],
+        "anchor": [
+          48,
+          68
+        ]
+      },
+      "medical_camp_2": {
+        "rect": [
+          788,
+          160,
+          96,
+          74
+        ],
+        "anchor": [
+          48,
+          68
+        ]
+      },
+      "medical_camp_3": {
+        "rect": [
+          886,
+          160,
+          96,
+          74
+        ],
+        "anchor": [
+          48,
+          68
+        ]
+      },
+      "barracks_site": {
+        "rect": [
+          0,
+          252,
+          104,
+          82
+        ],
+        "anchor": [
+          52,
+          78
+        ]
+      },
+      "barracks_0": {
+        "rect": [
+          106,
+          252,
+          104,
+          82
+        ],
+        "anchor": [
+          52,
+          78
+        ]
+      },
+      "barracks_1": {
+        "rect": [
+          212,
+          252,
+          104,
+          82
+        ],
+        "anchor": [
+          52,
+          78
+        ]
+      },
+      "barracks_2": {
+        "rect": [
+          318,
+          252,
+          104,
+          82
+        ],
+        "anchor": [
+          52,
+          78
+        ]
+      },
+      "barracks_3": {
+        "rect": [
+          424,
+          252,
+          104,
+          82
+        ],
+        "anchor": [
+          52,
+          78
+        ]
+      },
+      "medical_camp_site": {
+        "rect": [
+          532,
+          252,
+          96,
+          74
+        ],
+        "anchor": [
+          48,
+          68
+        ]
+      },
+      "herb_cauldron_0": {
+        "rect": [
+          632,
+          252,
+          20,
+          22
+        ],
+        "anchor": [
+          10,
+          20
+        ]
+      },
+      "herb_cauldron_1": {
+        "rect": [
+          654,
+          252,
+          20,
+          22
+        ],
+        "anchor": [
+          10,
+          20
+        ]
+      },
+      "herb_cauldron_2": {
+        "rect": [
+          676,
+          252,
+          20,
+          22
+        ],
+        "anchor": [
+          10,
+          20
+        ]
+      },
+      "herb_cauldron_3": {
+        "rect": [
+          698,
+          252,
+          20,
+          22
+        ],
+        "anchor": [
+          10,
+          20
+        ]
+      }
+    }
+  },
+  "world_layers": {
+    "texture": "res://content/rpg/world_layers.png",
+    "layers": {
+      "sky": {
+        "rect": [
+          0,
+          0,
+          1280,
+          109
+        ],
+        "y": 0,
+        "parallax": 0.0
+      },
+      "clouds": {
+        "rect": [
+          0,
+          109,
+          1280,
+          22
+        ],
+        "y": 14,
+        "parallax": 0.08
+      },
+      "mountains": {
+        "rect": [
+          0,
+          131,
+          1280,
+          54
+        ],
+        "y": 55,
+        "parallax": 0.18
+      },
+      "spruces": {
+        "rect": [
+          0,
+          185,
+          1280,
+          35
+        ],
+        "y": 74,
+        "parallax": 0.4
+      },
+      "ground": {
+        "rect": [
+          0,
+          220,
+          1280,
+          36
+        ],
+        "y": 108,
+        "parallax": 1.0
+      }
+    }
+  },
+  "icons": {
+    "texture": "res://content/rpg/icons.png",
+    "items": {
+      "heart": [
+        0,
+        0,
+        16,
+        16
+      ],
+      "sword": [
+        16,
+        0,
+        16,
+        16
+      ],
+      "shield": [
+        32,
+        0,
+        16,
+        16
+      ],
+      "wood": [
+        48,
+        0,
+        16,
+        16
+      ],
+      "stone": [
+        64,
+        0,
+        16,
+        16
+      ],
+      "gold": [
+        80,
+        0,
+        16,
+        16
+      ],
+      "cottage": [
+        96,
+        0,
+        16,
+        16
+      ],
+      "hammer": [
+        112,
+        0,
+        16,
+        16
+      ],
+      "skull": [
+        128,
+        0,
+        16,
+        16
+      ],
+      "star": [
+        144,
+        0,
+        16,
+        16
+      ]
+    }
+  },
+  "arrow": {
+    "texture": "res://content/rpg/arrow.png",
+    "size": [
+      32,
+      32
+    ]
+  }
+}
