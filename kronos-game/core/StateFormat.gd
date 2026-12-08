@@ -1,6 +1,6 @@
 extends RefCounted
-## Validated RPG save schema v3 with seamless v1->v2->v3 migration; strict finite bounds.
-const VERSION := 3
+## Validated RPG save schema v4 with seamless v1->v2->v3->v4 migration; strict finite bounds.
+const VERSION := 4
 const MAX_CATCHUP_SECONDS := 28800.0
 const MAX_WORLD_X := 1280.0
 const VIEW_MODES := ["ground", "scene", "clear"]
@@ -13,6 +13,7 @@ const MAX_TOWN_HALL_STAGE := 1
 const MAX_BARRACKS_STAGE := 1
 const MAX_MEDICAL_CAMP_STAGE := 1
 const MAX_GEAR_LEVEL := 20
+const MAX_STAGE_ID := 99
 
 static func fresh(now: int) -> Dictionary:
 	return {
@@ -34,6 +35,11 @@ static func fresh_rpg() -> Dictionary:
 		"phase": "safe",
 		"dungeon_clears": 0,
 		"last_clear_reward_id": 0,
+		"highest_dungeon_unlocked": 1,
+		"selected_dungeon": 1,
+		"highest_dungeon_cleared": 0,
+		"stage_clears": {"1": 0, "2": 0, "3": 0, "4": 0},
+		"current_progression_objective": "build:cottage_1",
 		"hero": {
 			"x": 160.0,
 			"hp": 100,
@@ -73,8 +79,7 @@ static func migrate_v2(state: Dictionary) -> Dictionary:
 	var next := state.duplicate(true)
 	if not next.preferences.has("reduced_motion"):
 		next.preferences.reduced_motion = false
-	next.rpg.version = VERSION
-	# Always reload into SAFE phase so players are never ambushed on startup/migration.
+	next.rpg.version = 3
 	next.rpg.phase = "safe"
 	if not next.rpg.has("dungeon_clears"):
 		next.rpg.dungeon_clears = 0
@@ -88,6 +93,39 @@ static func migrate_v2(state: Dictionary) -> Dictionary:
 		next.rpg.medical_camp_stage = 0
 	if next.rpg.get("kills") is Dictionary and not next.rpg.kills.has("goblin"):
 		next.rpg.kills.goblin = 0
+	return migrate_v3(next)
+
+static func migrate_v3(state: Dictionary) -> Dictionary:
+	if not state is Dictionary or not state.get("preferences") is Dictionary or not state.get("rpg") is Dictionary:
+		return {}
+	var next := state.duplicate(true)
+	next.rpg.version = VERSION
+	next.rpg.phase = "safe"
+	var clears := maxi(0, int(next.rpg.get("dungeon_clears", 0)))
+	var unlocked := 1
+	var cleared := 0
+	if clears >= 1:
+		cleared = 1
+		if int(next.rpg.get("gear_level", 0)) >= 1 or int(next.rpg.get("hero", {}).get("level", 1)) >= 3:
+			unlocked = 2
+	if clears >= 3 and unlocked >= 2:
+		cleared = 2
+		if int(next.rpg.get("town_hall_stage", 0)) >= 1 or int(next.rpg.get("gear_level", 0)) >= 3 or int(next.rpg.get("hero", {}).get("level", 1)) >= 6:
+			unlocked = 3
+	if clears >= 6 and unlocked >= 3:
+		cleared = 3
+		if int(next.rpg.get("barracks_stage", 0)) >= 1 or int(next.rpg.get("medical_camp_stage", 0)) >= 1 or int(next.rpg.get("gear_level", 0)) >= 5:
+			unlocked = 4
+	if not next.rpg.has("highest_dungeon_unlocked"):
+		next.rpg.highest_dungeon_unlocked = unlocked
+	if not next.rpg.has("highest_dungeon_cleared"):
+		next.rpg.highest_dungeon_cleared = cleared
+	if not next.rpg.has("selected_dungeon"):
+		next.rpg.selected_dungeon = clampi(unlocked, 1, int(next.rpg.highest_dungeon_unlocked))
+	if not next.rpg.has("stage_clears"):
+		next.rpg.stage_clears = {"1": clears, "2": 0, "3": 0, "4": 0}
+	if not next.rpg.has("current_progression_objective"):
+		next.rpg.current_progression_objective = "build:cottage_1" if int(next.rpg.get("cottage_stage", 0)) == 0 else "ready_dungeon"
 	return next if valid(next) else {}
 
 static func _is_int(value: Variant, low: int, high: int) -> bool:
@@ -135,6 +173,29 @@ static func valid_rpg(rpg: Dictionary) -> bool:
 	if not _is_int(rpg.get("dungeon_clears"), 0, 100000):
 		return false
 	if not _is_int(rpg.get("last_clear_reward_id"), 0, 100000):
+		return false
+	if not _is_int(rpg.get("highest_dungeon_unlocked"), 1, MAX_STAGE_ID):
+		return false
+	var max_unlocked := int(rpg.highest_dungeon_unlocked)
+	if not _is_int(rpg.get("selected_dungeon"), 1, max_unlocked):
+		return false
+	if not _is_int(rpg.get("highest_dungeon_cleared"), 0, MAX_STAGE_ID):
+		return false
+	if not rpg.get("stage_clears") is Dictionary:
+		return false
+	var sc: Dictionary = rpg.stage_clears
+	if sc.is_empty() or sc.size() > MAX_STAGE_ID:
+		return false
+	for k: Variant in sc.keys():
+		if not k is String or not str(k).is_valid_int():
+			return false
+		var sid := int(str(k))
+		if sid < 1 or sid > MAX_STAGE_ID:
+			return false
+		if not _is_int(sc[k], 0, 100000):
+			return false
+	var obj: Variant = rpg.get("current_progression_objective")
+	if not obj is String or str(obj).is_empty() or str(obj).length() > 48:
 		return false
 	if not rpg.get("hero") is Dictionary or not rpg.get("resources") is Dictionary or not rpg.get("kills") is Dictionary:
 		return false

@@ -18,6 +18,9 @@ func _step(world: Node2D, seconds: float, dt := 1.0 / 30.0) -> void:
 	var n := int(roundf(seconds / dt))
 	for _i: int in n:
 		world.hero.actor._process(dt)
+		for comp: Node2D in world.companions:
+			if is_instance_valid(comp):
+				comp.actor._process(dt)
 		for enemy: Node2D in world.enemies:
 			if is_instance_valid(enemy):
 				enemy.actor._process(dt)
@@ -54,8 +57,11 @@ func _run() -> void:
 	app.rpg.data.barracks_stage = 1
 	app.rpg.data.medical_camp_stage = 1
 	app.rpg.data.gear_level = 5
-	app.rpg.data.dungeon_clears = 2
-	app.rpg.data.resources = {"wood": 12, "stone": 9, "gold": 115}
+	app.rpg.data.dungeon_clears = 6
+	app.rpg.data.highest_dungeon_unlocked = 4
+	app.rpg.data.highest_dungeon_cleared = 3
+	app.rpg.data.selected_dungeon = 4
+	app.rpg.data.resources = {"wood": 12, "stone": 9, "gold": 145}
 	app.rpg.data.hero.level = 4
 	app.rpg.data.hero.hp = 162
 	app.rpg.data.hero.max_hp = 178
@@ -66,10 +72,14 @@ func _run() -> void:
 	world._sync_building_props()
 	world.hero.sync_hp(162, 178)
 
-	# 1. Camp Left: Cottage + Blacksmith Forging + Town Hall (SAFE PHASE, SCENE mode)
+	# 1. Camp Left: 3-Hero Party at Cottage + Blacksmith Forging + Town Hall (SAFE PHASE, SCENE mode)
 	view.set_view_mode("scene")
 	world.hero.position.x = world.brain.ANVIL_STAND_X
 	world.hero.face_x(world.brain.ANVIL_STAND_X + 20.0)
+	world.companions[0].position.x = world.brain.ANVIL_STAND_X - 28.0
+	world.companions[0].face_x(world.brain.ANVIL_STAND_X)
+	world.companions[1].position.x = world.brain.ANVIL_STAND_X - 54.0
+	world.companions[1].face_x(world.brain.ANVIL_STAND_X)
 	world.brain.mode = "FORGE"
 	world.brain.forge_cycles_left = 2
 	world.brain.forge_cycle_idx = 6
@@ -81,11 +91,15 @@ func _run() -> void:
 	view._sync_hud()
 	await _grab(app, out_dir.path_join("live_m2_camp_smithy_hall.png"))
 
-	# 2. Camp Right: Barracks + Training Dummy + Medical Camp + Cauldron (SAFE PHASE, SCENE mode)
+	# 2. Camp Right: 3-Hero Party at Barracks + Training Dummy + Medical Camp (SAFE PHASE, SCENE mode)
 	world.brain.forge_cycles_left = 0
 	world.brain.mode = "TRAIN"
 	world.hero.position.x = world.brain.DUMMY_STAND_X
 	world.hero.face_x(496.0)
+	world.companions[0].position.x = world.brain.DUMMY_STAND_X - 26.0
+	world.companions[0].face_x(496.0)
+	world.companions[1].position.x = world.brain.DUMMY_STAND_X - 50.0
+	world.companions[1].face_x(496.0)
 	world.hero.trigger_melee("train:dummy")
 	world.props["training_dummy"].trigger_flash(0.35)
 	_step(world, 0.25)
@@ -105,29 +119,38 @@ func _run() -> void:
 	view._sync_hud()
 	await _grab(app, out_dir.path_join("live_m2_ground_transparent.png"))
 
-	# 4. Active Dungeon Goblin Raid at Mine Frontier (SCENE mode)
+	# 4. Active Stage 4 Demon Overlord Boss Raid: 3-Hero Battle Line (Mage -> Ranger -> Paladin vs Boss!)
 	view.set_view_mode("scene")
-	app.rpg.data.dungeon_clears = 0
+	app.rpg.data.selected_dungeon = 4
 	world.start_dungeon_raid()
+	world._clear_enemies()
+	world._dungeon_queue.assign(["demon_boss"])
+	world._spawn_next_from_queue(1120.0)
 	var enemy: Node2D = world.enemies[0]
-	enemy.position.x = 1110.0
-	world.hero.position.x = 1086.0
-	world.hero.face_x(1110.0)
+	world.hero.position.x = 1092.0
+	world.hero.face_x(1120.0)
+	world.companions[0].position.x = 1054.0
+	world.companions[0].face_x(1120.0)
+	world.companions[1].position.x = 1024.0
+	world.companions[1].face_x(1120.0)
 	enemy.actor.set_facing(true)
 	world.hero.trigger_melee("combat")
-	_step(world, 0.25)
+	world.companions[0].trigger_ranged()
+	world.companions[1].trigger_ranged()
+	_step(world, 0.55)
 	world.camera_x = 960.0
 	world._world_layer.position.x = -960.0
 	world._backdrop_layer.queue_redraw()
 	world._fx_layer.queue_redraw()
 	view._sync_hud()
-	await _grab(app, out_dir.path_join("live_m2_dungeon_goblin_raid.png"))
+	await _grab(app, out_dir.path_join("live_m3a_demon_boss_raid.png"))
 
-	# 5. Non-overlay F1 Camp UI showing 4 buildings, SAFE goal, Forge sink cost & CALM
+	# 5. Non-overlay F1 Camp UI showing <- D4 BOSS -> stage selector, 4 buildings, SAFE goal & Exit X
 	app.rpg.data.phase = "safe"
-	app.rpg.data.dungeon_clears = 2
+	app.rpg.data.highest_dungeon_unlocked = 4
+	app.rpg.data.selected_dungeon = 4
 	app._action("expanded")
-	await _grab(app, out_dir.path_join("live_m2_camp_menu_f1.png"))
+	await _grab(app, out_dir.path_join("live_m3a_camp_menu_f1.png"))
 
 	app.lease.release()
 	quit(0)

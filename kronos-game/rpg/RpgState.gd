@@ -1,12 +1,13 @@
 extends RefCounted
-## Durable RPG progression authority (M2): Safe/Dungeon two-phase loop, 4 Camp buildings,
-## idempotent clear rewards, forge cap/sink, Barracks crit, Medical Camp regen & safe-aligned offline catch-up.
+## Durable RPG progression authority (M3-A):
+## Separates dungeon farming (selected_dungeon) from flexible stage unlocking (highest_dungeon_unlocked),
+## enforces unique/upgradeable building caps & resource reservations, and keeps forging/raids player-controlled.
 const Format = preload("res://core/StateFormat.gd")
 const Balance = preload("res://rpg/RpgBalance.gd")
 
 const COTTAGE_STAGE_NAMES := Balance.COTTAGE_STAGE_NAMES
 const COTTAGE_COSTS := Balance.COTTAGE_COSTS
-const SMITHY_COST := {"wood": 4, "stone": 3, "gold": 0}
+const SMITHY_COST := {"wood": 10, "stone": 7, "gold": 0}
 const ENEMY_TABLE := Balance.ENEMY_TABLE
 
 signal state_changed
@@ -18,10 +19,14 @@ var _rng := RandomNumberGenerator.new()
 
 func _init(initial: Dictionary = {}, persist: Callable = Callable()) -> void:
 	data = Format.fresh_rpg() if initial.is_empty() else initial.duplicate(true)
+	data.current_progression_objective = str(compute_objective(data).id)
 	writer = persist
 	_rng.randomize()
 
 func _commit(candidate: Dictionary) -> bool:
+	candidate.highest_dungeon_unlocked = _compute_unlocked_stage(candidate)
+	candidate.selected_dungeon = clampi(int(candidate.selected_dungeon), 1, int(candidate.highest_dungeon_unlocked))
+	candidate.current_progression_objective = str(compute_objective(candidate).id)
 	if read_only or not Format.valid_rpg(candidate):
 		return false
 	if writer.is_valid() and not writer.call(candidate):
@@ -37,7 +42,7 @@ func is_dungeon_phase() -> bool:
 	return str(data.get("phase", "safe")) == "dungeon"
 
 func xp_to_next() -> int:
-	return 40 + (int(data.hero.level) - 1) * 30
+	return Balance.xp_for_level(int(data.hero.level))
 
 func _can_afford(cost: Dictionary) -> bool:
 	return (
@@ -50,6 +55,23 @@ func _spend(next: Dictionary, cost: Dictionary) -> void:
 	next.resources.wood = int(next.resources.wood) - int(cost.get("wood", 0))
 	next.resources.stone = int(next.resources.stone) - int(cost.get("stone", 0))
 	next.resources.gold = int(next.resources.gold) - int(cost.get("gold", 0))
+
+func building_meta(key: String) -> Dictionary:
+	return Balance.BUILDING_META.get(key, {})
+
+func building_stage(key: String) -> int:
+	match key:
+		"cottage": return int(data.cottage_stage)
+		"smithy": return int(data.smithy_stage)
+		"town_hall": return int(data.town_hall_stage)
+		"barracks": return int(data.barracks_stage)
+		"medical_camp": return int(data.medical_camp_stage)
+		_: return 0
+
+func building_cost(key: String) -> Dictionary:
+	if key == "cottage":
+		return next_cottage_cost()
+	return Balance.BUILDING_COSTS.get(key, {})
 
 func next_cottage_cost() -> Dictionary:
 	var stage := int(data.cottage_stage)
@@ -65,25 +87,34 @@ func smithy_unlocked() -> bool:
 	return int(data.cottage_stage) >= 1
 
 func can_build_smithy() -> bool:
-	return smithy_unlocked() and int(data.smithy_stage) < Format.MAX_SMITHY_STAGE and _can_afford(Balance.BUILDING_COSTS.smithy)
+	return smithy_unlocked() and int(data.smithy_stage) < int(Balance.BUILDING_META.smithy.max_stage) and _can_afford(Balance.BUILDING_COSTS.smithy)
 
 func town_hall_unlocked() -> bool:
 	return int(data.smithy_stage) >= 1
 
 func can_build_town_hall() -> bool:
-	return town_hall_unlocked() and int(data.town_hall_stage) < Format.MAX_TOWN_HALL_STAGE and _can_afford(Balance.BUILDING_COSTS.town_hall)
+	return town_hall_unlocked() and int(data.town_hall_stage) < int(Balance.BUILDING_META.town_hall.max_stage) and _can_afford(Balance.BUILDING_COSTS.town_hall)
 
 func barracks_unlocked() -> bool:
 	return int(data.town_hall_stage) >= 1
 
 func can_build_barracks() -> bool:
-	return barracks_unlocked() and int(data.barracks_stage) < Format.MAX_BARRACKS_STAGE and _can_afford(Balance.BUILDING_COSTS.barracks)
+	return barracks_unlocked() and int(data.barracks_stage) < int(Balance.BUILDING_META.barracks.max_stage) and _can_afford(Balance.BUILDING_COSTS.barracks)
 
 func medical_camp_unlocked() -> bool:
 	return int(data.town_hall_stage) >= 1
 
 func can_build_medical_camp() -> bool:
-	return medical_camp_unlocked() and int(data.medical_camp_stage) < Format.MAX_MEDICAL_CAMP_STAGE and _can_afford(Balance.BUILDING_COSTS.medical_camp)
+	return medical_camp_unlocked() and int(data.medical_camp_stage) < int(Balance.BUILDING_META.medical_camp.max_stage) and _can_afford(Balance.BUILDING_COSTS.medical_camp)
+
+func can_build(key: String) -> bool:
+	match key:
+		"cottage": return can_build_cottage()
+		"smithy": return can_build_smithy()
+		"town_hall": return can_build_town_hall()
+		"barracks": return can_build_barracks()
+		"medical_camp": return can_build_medical_camp()
+		_: return false
 
 func max_gear_level() -> int:
 	return Balance.GEAR_CAP_TOWN_HALL if int(data.town_hall_stage) >= 1 else Balance.GEAR_CAP_BASE
@@ -121,60 +152,169 @@ func gold_multiplier() -> float:
 	return Balance.TOWN_HALL_GOLD_MULT if int(data.town_hall_stage) >= 1 else 1.0
 
 func camp_regen_per_sec() -> float:
-	var base := 8.0 + float(int(data.cottage_stage)) * 4.0
+	var base := Balance.REGEN_BASE + float(int(data.cottage_stage)) * Balance.REGEN_PER_COTTAGE
 	return base * (Balance.MEDICAL_REGEN_MULT if int(data.medical_camp_stage) >= 1 else 1.0)
 
 func total_kills() -> int:
 	return int(data.kills.goblin) + int(data.kills.orc) + int(data.kills.blood_monster) + int(data.kills.demon)
 
-func next_safe_goal() -> Dictionary:
-	# Deterministic SAFE progression order:
-	# Cottage 0->1 -> 1. Blacksmith -> 2. Town Hall -> 3. Barracks -> 4. Medical Camp -> Cottage 1->4 -> Forge
-	var targets: Array[Dictionary] = []
-	if int(data.cottage_stage) == 0:
-		targets.append({"kind": "cottage", "name": "COTTAGE", "cost": next_cottage_cost()})
-	elif int(data.smithy_stage) == 0:
-		targets.append({"kind": "smithy", "name": "SMITHY", "cost": Balance.BUILDING_COSTS.smithy})
-	elif int(data.town_hall_stage) == 0:
-		targets.append({"kind": "town_hall", "name": "HALL", "cost": Balance.BUILDING_COSTS.town_hall})
-	elif int(data.barracks_stage) == 0:
-		targets.append({"kind": "barracks", "name": "BARRACKS", "cost": Balance.BUILDING_COSTS.barracks})
-	elif int(data.medical_camp_stage) == 0:
-		targets.append({"kind": "medical_camp", "name": "MED CAMP", "cost": Balance.BUILDING_COSTS.medical_camp})
-	elif not next_cottage_cost().is_empty():
-		targets.append({"kind": "cottage", "name": "COTTAGE", "cost": next_cottage_cost()})
-	elif int(data.gear_level) < max_gear_level():
-		targets.append({"kind": "forge", "name": "FORGE", "cost": forge_cost_spec()})
+func _compute_unlocked_stage(d: Dictionary) -> int:
+	# Flexible OR prerequisites: buildings give strong edges while players keep freedom.
+	var unlocked := clampi(int(d.get("highest_dungeon_unlocked", 1)), 1, Balance.MAX_STAGE_ID)
+	var cleared := maxi(0, int(d.get("highest_dungeon_cleared", 0)))
+	var lv := int(d.hero.level)
+	var gear := int(d.gear_level)
+	var hall := int(d.town_hall_stage)
+	var brks := int(d.barracks_stage)
+	var med := int(d.medical_camp_stage)
 
-	if targets.is_empty():
-		return {"kind": "ready", "label": "READY TO RAID", "need": "", "missing_wood": 0, "missing_stone": 0, "missing_gold": 0}
-	var goal: Dictionary = targets[0]
-	var cost: Dictionary = goal.cost
-	var mw := maxi(0, int(cost.get("wood", 0)) - int(data.resources.wood))
-	var ms := maxi(0, int(cost.get("stone", 0)) - int(data.resources.stone))
-	var mg := maxi(0, int(cost.get("gold", 0)) - int(data.resources.gold))
+	if unlocked < 2 and cleared >= 1 and (gear >= 1 or lv >= 3):
+		unlocked = 2
+	if unlocked >= 2 and unlocked < 3 and cleared >= 2 and (hall >= 1 or gear >= 3 or lv >= 6):
+		unlocked = 3
+	if unlocked >= 3 and unlocked < 4 and cleared >= 3 and (brks >= 1 or med >= 1 or gear >= 5):
+		unlocked = 4
+	if unlocked >= 4 and cleared >= unlocked and unlocked < Balance.MAX_STAGE_ID:
+		unlocked = mini(Balance.MAX_STAGE_ID, cleared + 1)
+	return unlocked
+
+func next_unlock_hint() -> String:
+	var unlocked := int(data.highest_dungeon_unlocked)
+	var cleared := int(data.highest_dungeon_cleared)
+	if unlocked == 1:
+		return "CLR D1 + G1/LV3" if cleared < 1 else "FORGE +1 OR LV3"
+	if unlocked == 2:
+		return "CLR D2 + HALL/G3" if cleared < 2 else "HALL/G3/LV6 -> D3"
+	if unlocked == 3:
+		return "CLR D3 + BRKS/MED" if cleared < 3 else "BRKS/MED/G5 -> D4"
+	return "CLR %s -> +1" % Balance.stage_tag(unlocked)
+
+func select_dungeon(stage_id: int) -> bool:
+	if not is_safe_phase():
+		return false
+	var clamped := clampi(stage_id, 1, int(data.highest_dungeon_unlocked))
+	if clamped != stage_id:
+		return false
+	if int(data.selected_dungeon) == clamped:
+		return true
+	var next := data.duplicate(true)
+	next.selected_dungeon = clamped
+	next.wave = clamped
+	return _commit(next)
+
+func cycle_selected_dungeon(delta_step: int) -> bool:
+	if not is_safe_phase():
+		return false
+	var max_u := int(data.highest_dungeon_unlocked)
+	if max_u <= 1:
+		return false
+	var cur := int(data.selected_dungeon)
+	var target := ((cur - 1 + delta_step) % max_u + max_u) % max_u + 1
+	return select_dungeon(target)
+
+func compute_objective(d: Dictionary) -> Dictionary:
+	# Deterministic early-chapter objective sequence; respects manual forging & manual raids.
+	var obj_id := "ready_dungeon"
+	var building := ""
+	var title := "RAID"
+	var cost: Dictionary = {}
+
+	var c_stage := int(d.cottage_stage)
+	if c_stage == 0:
+		obj_id = "build:cottage_1"
+		building = "cottage"
+		title = "COTTAGE"
+		cost = COTTAGE_COSTS[0]
+	elif int(d.smithy_stage) == 0:
+		obj_id = "build:smithy"
+		building = "smithy"
+		title = "SMITHY"
+		cost = Balance.BUILDING_COSTS.smithy
+	elif int(d.town_hall_stage) == 0:
+		obj_id = "build:town_hall"
+		building = "town_hall"
+		title = "HALL"
+		cost = Balance.BUILDING_COSTS.town_hall
+	elif int(d.barracks_stage) == 0:
+		obj_id = "build:barracks"
+		building = "barracks"
+		title = "BARRACKS"
+		cost = Balance.BUILDING_COSTS.barracks
+	elif int(d.medical_camp_stage) == 0:
+		obj_id = "build:medical_camp"
+		building = "medical_camp"
+		title = "MED CAMP"
+		cost = Balance.BUILDING_COSTS.medical_camp
+	elif c_stage < Format.MAX_COTTAGE_STAGE:
+		obj_id = "build:cottage_%d" % (c_stage + 1)
+		building = "cottage"
+		title = "COTTAGE"
+		cost = COTTAGE_COSTS[c_stage]
+
+	if building.is_empty():
+		var can_f := int(d.smithy_stage) >= 1 and int(d.gear_level) < (Balance.GEAR_CAP_TOWN_HALL if int(d.town_hall_stage) >= 1 else Balance.GEAR_CAP_BASE)
+		var fcost := Balance.forge_cost(int(d.gear_level))
+		if can_f and int(d.resources.gold) >= int(fcost.gold) and int(d.resources.wood) >= int(fcost.wood) and int(d.resources.stone) >= int(fcost.stone):
+			return {"id": "ready_forge", "kind": "forge", "building": "", "label": "FORGE +GEAR", "need": "", "cost": {}, "missing_wood": 0, "missing_stone": 0, "missing_gold": 0}
+		return {"id": "ready_dungeon", "kind": "ready", "building": "", "label": "RAID %s" % Balance.stage_tag(int(d.selected_dungeon)), "need": "", "cost": {}, "missing_wood": 0, "missing_stone": 0, "missing_gold": 0}
+
+	var mw := maxi(0, int(cost.get("wood", 0)) - int(d.resources.wood))
+	var ms := maxi(0, int(cost.get("stone", 0)) - int(d.resources.stone))
+	var mg := maxi(0, int(cost.get("gold", 0)) - int(d.resources.gold))
 	if mw > 0:
-		return {"kind": goal.kind, "label": "NEED %dW -> %s" % [mw, goal.name], "need": "wood", "missing_wood": mw, "missing_stone": ms, "missing_gold": mg}
+		return {"id": obj_id, "kind": building, "building": building, "label": "NEED %dW -> %s" % [mw, title], "need": "wood", "cost": cost, "missing_wood": mw, "missing_stone": ms, "missing_gold": mg}
 	if ms > 0:
-		return {"kind": goal.kind, "label": "NEED %dS -> %s" % [ms, goal.name], "need": "stone", "missing_wood": mw, "missing_stone": ms, "missing_gold": mg}
+		return {"id": obj_id, "kind": building, "building": building, "label": "NEED %dS -> %s" % [ms, title], "need": "stone", "cost": cost, "missing_wood": mw, "missing_stone": ms, "missing_gold": mg}
 	if mg > 0:
-		return {"kind": goal.kind, "label": "RAID %dG -> %s" % [mg, goal.name], "need": "gold", "missing_wood": mw, "missing_stone": ms, "missing_gold": mg}
-	return {"kind": goal.kind, "label": "BUILD %s" % goal.name if goal.kind != "forge" else "FORGE +GEAR", "need": "", "missing_wood": 0, "missing_stone": 0, "missing_gold": 0}
+		return {"id": obj_id, "kind": building, "building": building, "label": "RAID %dG -> %s" % [mg, title], "need": "gold", "cost": cost, "missing_wood": mw, "missing_stone": ms, "missing_gold": mg}
+	return {"id": obj_id, "kind": building, "building": building, "label": "BUILD %s" % title, "need": "", "cost": cost, "missing_wood": 0, "missing_stone": 0, "missing_gold": 0}
+
+func next_safe_goal() -> Dictionary:
+	return compute_objective(data)
+
+func reserved_resources() -> Dictionary:
+	var obj := compute_objective(data)
+	var cost: Dictionary = obj.get("cost", {})
+	return {
+		"wood": int(cost.get("wood", 0)),
+		"stone": int(cost.get("stone", 0)),
+		"gold": int(cost.get("gold", 0))
+	}
+
+func can_auto_build(building_key: String) -> bool:
+	if not can_build(building_key):
+		return false
+	var obj := compute_objective(data)
+	if str(obj.building) == building_key:
+		return true
+	# Do not steal resources reserved for a higher-priority progression objective!
+	var res := reserved_resources()
+	var cost := building_cost(building_key)
+	return (
+		int(data.resources.wood) - int(cost.get("wood", 0)) >= int(res.wood)
+		and int(data.resources.stone) - int(cost.get("stone", 0)) >= int(res.stone)
+		and int(data.resources.gold) - int(cost.get("gold", 0)) >= int(res.gold)
+	)
 
 func needed_resource() -> String:
 	var need := str(next_safe_goal().need)
 	return need if need in ["wood", "stone"] else ""
 
 func next_dungeon_spec() -> Dictionary:
-	return Balance.dungeon_wave(int(data.dungeon_clears))
+	return Balance.dungeon_stage(int(data.selected_dungeon))
+
+func stage_clear_count(stage_id: int) -> int:
+	return int(data.stage_clears.get(str(stage_id), 0))
 
 func start_dungeon() -> Dictionary:
 	if not is_safe_phase():
 		return {"ok": false}
+	var stage_id := clampi(int(data.selected_dungeon), 1, int(data.highest_dungeon_unlocked))
+	var spec := Balance.dungeon_stage(stage_id)
 	var next := data.duplicate(true)
 	next.phase = "dungeon"
-	var spec := Balance.dungeon_wave(int(next.dungeon_clears))
-	next.wave = int(spec.dungeon_level)
+	next.selected_dungeon = stage_id
+	next.wave = stage_id
 	if not _commit(next):
 		return {"ok": false}
 	spec["ok"] = true
@@ -186,19 +326,32 @@ func complete_dungeon(clear_id: int) -> Dictionary:
 		return {"ok": false, "reason": "not_in_dungeon"}
 	if clear_id <= int(data.last_clear_reward_id):
 		return {"ok": false, "reason": "duplicate_clear"}
-	var spec := Balance.dungeon_wave(int(data.dungeon_clears))
+	var stage_id := int(data.selected_dungeon)
+	var spec := Balance.dungeon_stage(stage_id)
 	var bonus_gold := int(floor(float(int(spec.clear_gold)) * gold_multiplier()))
 	var bonus_xp := int(spec.clear_xp)
+	var unlocked_before := int(data.highest_dungeon_unlocked)
 	var next := data.duplicate(true)
 	next.phase = "safe"
 	next.dungeon_clears = mini(100000, int(next.dungeon_clears) + 1)
 	next.last_clear_reward_id = clear_id
-	next.wave = int(next.dungeon_clears) + 1
+	next.highest_dungeon_cleared = maxi(int(next.highest_dungeon_cleared), stage_id)
+	var key := str(stage_id)
+	next.stage_clears[key] = mini(100000, int(next.stage_clears.get(key, 0)) + 1)
 	next.resources.gold = mini(100000000, int(next.resources.gold) + bonus_gold)
 	var leveled := _apply_xp(next, bonus_xp)
 	if not _commit(next):
 		return {"ok": false, "reason": "commit_failed"}
-	return {"ok": true, "gold": bonus_gold, "xp": bonus_xp, "leveled": leveled, "clears": int(data.dungeon_clears)}
+	var newly_unlocked := int(data.highest_dungeon_unlocked) > unlocked_before
+	return {
+		"ok": true,
+		"stage_id": stage_id,
+		"gold": bonus_gold,
+		"xp": bonus_xp,
+		"leveled": leveled,
+		"clears": int(data.dungeon_clears),
+		"unlocked_stage": int(data.highest_dungeon_unlocked) if newly_unlocked else 0
+	}
 
 func abort_dungeon() -> bool:
 	if not is_dungeon_phase():
@@ -307,24 +460,28 @@ func respawn_hero() -> bool:
 func _apply_xp(next: Dictionary, amount: int) -> bool:
 	next.hero.xp = int(next.hero.xp) + amount
 	var leveled := false
-	while next.hero.xp >= 40 + (int(next.hero.level) - 1) * 30 and int(next.hero.level) < 999:
-		next.hero.xp -= 40 + (int(next.hero.level) - 1) * 30
+	while next.hero.xp >= Balance.xp_for_level(int(next.hero.level)) and int(next.hero.level) < 999:
+		next.hero.xp -= Balance.xp_for_level(int(next.hero.level))
 		next.hero.level = int(next.hero.level) + 1
-		next.hero.max_hp = mini(100000, int(next.hero.max_hp) + 12)
-		next.hero.hp = int(next.hero.max_hp)
-		next.hero.atk = mini(10000, int(next.hero.atk) + 3)
+		next.hero.max_hp = mini(100000, int(next.hero.max_hp) + Balance.LEVEL_HP_GAIN)
+		var burst := int(round(float(int(next.hero.max_hp)) * Balance.LEVEL_HEAL_FRACTION))
+		next.hero.hp = mini(int(next.hero.max_hp), int(next.hero.hp) + maxi(Balance.LEVEL_HP_GAIN, burst))
+		next.hero.atk = mini(10000, int(next.hero.atk) + Balance.LEVEL_ATK_GAIN)
 		if int(next.hero.level) % 2 == 0:
 			next.hero.def = mini(10000, int(next.hero.def) + 1)
 		leveled = true
 	return leveled
 
-func award_kill(kind: String) -> Dictionary:
+func award_kill(kind: String, stage_gold_mult := 1.0) -> Dictionary:
 	if not ENEMY_TABLE.has(kind):
 		return {"ok": false}
 	var spec: Dictionary = ENEMY_TABLE[kind]
-	var earned_gold := int(floor(float(int(spec.gold)) * gold_multiplier()))
+	var kill_key := str(spec.get("kill_key", kind))
+	var base_gold := float(int(spec.gold)) * stage_gold_mult
+	var earned_gold := maxi(1, int(floor(base_gold * gold_multiplier())))
 	var next := data.duplicate(true)
-	next.kills[kind] = mini(100000000, int(next.kills[kind]) + 1)
+	if next.kills.has(kill_key):
+		next.kills[kill_key] = mini(100000000, int(next.kills[kill_key]) + 1)
 	next.resources.gold = mini(100000000, int(next.resources.gold) + earned_gold)
 	var leveled := _apply_xp(next, int(spec.xp))
 	var ok := _commit(next)
@@ -332,6 +489,7 @@ func award_kill(kind: String) -> Dictionary:
 
 func apply_offline(seconds: float) -> Dictionary:
 	# Safe-aligned 8h cap: Wood/Stone gathering always; passive Gold tax ONLY when Town Hall is built.
+	# Never auto-clears or auto-unlocks dungeon stages while offline.
 	var elapsed := clampf(seconds, 0.0, Format.MAX_CATCHUP_SECONDS)
 	if elapsed < 30.0:
 		return {"gold": 0, "wood": 0, "stone": 0}

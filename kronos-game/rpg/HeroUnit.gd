@@ -1,5 +1,5 @@
 extends Node2D
-## Auto-moving Soldier hero with melee combos, ranged bow shot, hammer/build swing, and HP bar.
+## Role-restricted RPG Hero unit (Paladin = melee-only, Ranger = ranged bow-only, Mage = ranged magic-only).
 const Actor = preload("res://rpg/SpriteActor.gd")
 
 signal strike_triggered(clip_name: String, facing_dir: float)
@@ -9,6 +9,8 @@ const WALK_SPEED := 56.0
 const MELEE_REACH := 25.0
 
 var actor: Actor
+var combat_role := "melee"
+var show_hp_bar := true
 var alive := true
 var hp := 100
 var max_hp := 100
@@ -19,16 +21,34 @@ var _death_timer := -1.0
 var _combo := 0
 var _action_context := ""
 
-func setup(actor_spec: Dictionary, texture: Texture2D, initial_hp: int, initial_max_hp: int) -> void:
+func setup(actor_spec: Dictionary, texture: Texture2D, initial_hp: int, initial_max_hp: int, id := "paladin", role := "melee", draw_hp := true) -> void:
 	hp = initial_hp
 	max_hp = initial_max_hp
+	combat_role = role
+	show_hp_bar = draw_hp
 	alive = hp > 0
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	actor = Actor.new()
 	add_child(actor)
-	actor.setup("soldier", actor_spec, texture)
+	actor.setup(id, actor_spec, texture)
 	actor.hit_frame_reached.connect(_on_hit_frame)
 	actor.clip_finished.connect(_on_clip_finished)
+
+func is_melee_role() -> bool:
+	return combat_role == "melee"
+
+func is_ranged_role() -> bool:
+	return combat_role == "ranged_bow" or combat_role == "ranged_magic"
+
+func swap_actor(id: String, actor_spec: Dictionary, texture: Texture2D) -> void:
+	if actor == null or texture == null or actor_spec.is_empty():
+		return
+	var prev_clip := actor.clip
+	var prev_left := actor.facing_left
+	actor.setup(id, actor_spec, texture)
+	actor.set_facing(prev_left)
+	if not actor.play(prev_clip, true):
+		actor.play("idle", true)
 
 func sync_hp(current_hp: int, current_max_hp: int) -> void:
 	hp = current_hp
@@ -54,10 +74,14 @@ func is_busy() -> bool:
 		return true
 	return actor.clip in ["attack01", "attack02", "attack03"] and not actor.is_clip_finished()
 
-func can_melee() -> bool:
+func can_melee(context := "combat") -> bool:
+	if context == "combat" and not is_melee_role():
+		return false
 	return alive and not is_busy() and _attack_cd <= 0.0
 
 func can_shoot() -> bool:
+	if not is_ranged_role():
+		return false
 	return alive and not is_busy() and _bow_cd <= 0.0
 
 func move_toward_x(target_x: float, delta: float, stop_dist := 4.0) -> bool:
@@ -77,7 +101,7 @@ func face_x(target_x: float) -> void:
 		actor.set_facing(target_x < position.x)
 
 func trigger_melee(context := "combat") -> bool:
-	if not can_melee():
+	if not can_melee(context):
 		return false
 	_action_context = context
 	_combo = (_combo + 1) % 2
@@ -89,11 +113,14 @@ func trigger_melee(context := "combat") -> bool:
 func trigger_bow() -> bool:
 	if not can_shoot():
 		return false
-	_action_context = "ranged"
+	_action_context = "ranged_magic" if combat_role == "ranged_magic" else "ranged_bow"
 	actor.play("attack03", true)
-	_bow_cd = 4.2
+	_bow_cd = 2.05 if combat_role == "ranged_magic" else 1.55
 	_attack_cd = 0.75
 	return true
+
+func trigger_ranged() -> bool:
+	return trigger_bow()
 
 func take_hit(knock_dir: float, new_hp: int) -> void:
 	if not alive:
@@ -136,7 +163,7 @@ func _on_clip_finished(clip_name: String) -> void:
 		actor.play("idle")
 
 func _draw() -> void:
-	if not alive or hp >= max_hp:
+	if not show_hp_bar or not alive or hp >= max_hp:
 		return
 	var ratio := clampf(float(hp) / float(max_hp), 0.0, 1.0)
 	draw_rect(Rect2(-11, -30, 22, 4), Color(0.12, 0.13, 0.16, 0.9))

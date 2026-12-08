@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cguocew6jxyho"
-path="res://.godot/imported/blood_monster.png-5fd4f854bed09e9bd3490b785275bca0.ctex"
+uid="uid://ch58wxk53h08s"
+path="res://.godot/imported/vfx.png-70c99c0eb7e3a28c7439f33fbfb1e5ae.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://content/rpg/actors/blood_monster.png"
-dest_files=["res://.godot/imported/blood_monster.png-5fd4f854bed09e9bd3490b785275bca0.ctex"]
+source_file="res://content/rpg/vfx.png"
+dest_files=["res://.godot/imported/vfx.png-70c99c0eb7e3a28c7439f33fbfb1e5ae.ctex"]
 
 [params]
 

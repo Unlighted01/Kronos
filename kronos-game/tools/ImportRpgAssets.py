@@ -1,62 +1,24 @@
-"""Stages curated RPG sprite sheets, upgraded v3 props, 3/4 Blacksmith Smithy,
+"""Stages Kronos 100% Unified Custom Cast (3 resized 20-22px heroes + 4 custom mobs),
+curated Super Pixel Effects Gigapack VFX atlas (vfx.png), upgraded v3 props,
 5-band GPU parallax/ground layers, and 16x16 Raven icons into kronos-game/content/rpg/."""
 from __future__ import annotations
 
+import io
 import json
 import sys
+import zipfile
 from pathlib import Path
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 ASSETS = REPO / "Assets" / "Game assets"
+VFX_ZIP = Path(r"D:\Downloads\Super Pixel Effects Gigapack (Free Version) v3.3.0.zip")
 OUT = REPO / "kronos-game" / "content" / "rpg"
 
 sys.path.insert(0, str(HERE))
 from GenerateWorldArt import build_props_atlas, build_world_layers_atlas
-
-
-def pack_actor(actor_id: str, folder: Path, prefix: str, clips_spec: list[tuple[str, str, int, bool, int]]) -> dict:
-    """Pack split 100x100 horizontal strips into one row-per-clip atlas."""
-    rows: list[tuple[str, Image.Image, int, int, bool, int]] = []
-    max_frames = 0
-    foot_y = 0
-    centers: list[float] = []
-
-    for clip_name, suffix, fps, loop, hit_frame in clips_spec:
-        src_path = folder / f"{prefix}_{suffix}.png"
-        sheet = Image.open(src_path).convert("RGBA")
-        assert sheet.height == 100 and sheet.width % 100 == 0, f"Unexpected cell size in {src_path}: {sheet.size}"
-        frames = sheet.width // 100
-        max_frames = max(max_frames, frames)
-        if clip_name == "idle":
-            for i in range(frames):
-                bbox = sheet.crop((i * 100, 0, (i + 1) * 100, 100)).getbbox()
-                if bbox:
-                    foot_y = max(foot_y, bbox[3])
-                    centers.append((bbox[0] + bbox[2]) * 0.5)
-        rows.append((clip_name, sheet, frames, fps, loop, hit_frame))
-
-    atlas = Image.new("RGBA", (max_frames * 100, len(rows) * 100), (0, 0, 0, 0))
-    clip_meta: dict[str, dict] = {}
-    for row_idx, (clip_name, sheet, frames, fps, loop, hit_frame) in enumerate(rows):
-        atlas.paste(sheet, (0, row_idx * 100))
-        entry = {"row": row_idx, "frames": frames, "fps": fps, "loop": loop}
-        if hit_frame >= 0:
-            entry["hit_frame"] = hit_frame
-        clip_meta[clip_name] = entry
-
-    out_file = OUT / "actors" / f"{actor_id}.png"
-    out_file.parent.mkdir(parents=True, exist_ok=True)
-    atlas.save(out_file)
-    center_x = round(sum(centers) / len(centers)) if centers else 50
-    return {
-        "texture": f"res://content/rpg/actors/{actor_id}.png",
-        "cell": [100, 100],
-        "foot_y": foot_y,
-        "center_x": center_x,
-        "clips": clip_meta,
-    }
+from GenerateUnifiedCast import build_all_unified_actors, render_showcase
 
 
 def pack_icons() -> dict:
@@ -86,75 +48,140 @@ def pack_icons() -> dict:
     return {"texture": "res://content/rpg/icons.png", "items": mapping}
 
 
-def copy_projectile() -> dict:
-    pack1 = ASSETS / "Tiny RPG Character Asset Pack 01 v2.0 -Free Soldier&Orc"
-    src = pack1 / "Arrow(Projectile)" / "Arrow01(32x32).png"
-    img = Image.open(src).convert("RGBA")
+def build_projectile() -> dict:
+    """Build a crisp 32x32 unified pixel projectile bolt/arrow."""
+    im = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+    px = im.load()
+    ink = (24, 20, 37, 255)
+    shaft = (138, 86, 56, 255)
+    tip_lit = (255, 244, 170, 255)
+    tip_mid = (237, 184, 62, 255)
+    fletch = (240, 248, 255, 255)
+    # Center row y=16, pointing right x=8..24
+    for x in range(10, 22):
+        px[x, 15] = ink
+        px[x, 16] = shaft
+        px[x, 17] = ink
+    # Glowing arrowhead
+    for x, y, c in [
+        (21, 14, ink), (22, 14, ink), (23, 15, ink), (24, 15, ink), (25, 16, ink),
+        (24, 17, ink), (23, 17, ink), (22, 18, ink), (21, 18, ink),
+        (21, 15, tip_mid), (22, 15, tip_lit), (22, 16, tip_lit), (23, 16, tip_lit), (24, 16, tip_lit),
+        (21, 17, tip_mid), (22, 17, tip_mid),
+    ]:
+        px[x, y] = c
+    # Crisp white fletching
+    for x, y, c in [
+        (8, 14, ink), (9, 14, ink), (10, 14, ink),
+        (8, 15, fletch), (9, 15, fletch), (9, 16, fletch),
+        (8, 17, fletch), (9, 17, fletch),
+        (8, 18, ink), (9, 18, ink), (10, 18, ink), (7, 15, ink), (7, 17, ink),
+    ]:
+        px[x, y] = c
     out_file = OUT / "arrow.png"
-    img.save(out_file)
-    return {"texture": "res://content/rpg/arrow.png", "size": [img.width, img.height]}
+    im.save(out_file)
+    return {"texture": "res://content/rpg/arrow.png", "size": [32, 32]}
+
+
+def pack_vfx_atlas() -> dict:
+    """Pack 6 curated small spritesheets from Super Pixel Effects Gigapack into ONE vfx.png atlas."""
+    specs = [
+        ("hit_slash", "directional_impact_001", 20, [16, 16]),
+        ("crit_impact", "symmetrical_impact_001", 20, [24, 24]),
+        ("death_puff", "stylized_skull_smoke_burst_001", 16, [16, 20]),
+        ("sparkle_burst", "round_sparkle_burst_001", 18, [16, 16]),
+        ("heal_aura", "spell_heal_001", 18, [32, 46]),
+        ("lightning_strike", "lightning_strike_001", 18, [32, 54]),
+    ]
+    rows: list[tuple[str, Image.Image, int, int, int, int, list[int]]] = []
+    with zipfile.ZipFile(VFX_ZIP) as zf:
+        names = zf.namelist()
+        for vfx_id, folder_key, fps, anchor in specs:
+            matches = sorted(
+                n for n in names
+                if "/spritesheet/" in n and f"/{folder_key}/" in n and "_small_" in n and n.endswith("spritesheet.png")
+            )
+            assert matches, f"VFX not found in zip: {folder_key}"
+            sheet_path = matches[0]
+            im = Image.open(io.BytesIO(zf.read(sheet_path))).convert("RGBA")
+            sub = sheet_path.replace("/spritesheet/", "/PNG/").replace("/spritesheet.png", "/")
+            frame_count = len([n for n in names if n.startswith(sub) and n.endswith(".png")])
+            assert frame_count > 0, f"No PNG frames found for {sheet_path}"
+            cell_w = im.width // frame_count
+            cell_h = im.height
+            rows.append((vfx_id, im, cell_w, cell_h, frame_count, fps, anchor))
+
+    atlas_w = max(im.width for _, im, _, _, _, _, _ in rows)
+    atlas_h = sum(cell_h + 2 for _, _, _, cell_h, _, _, _ in rows)
+    atlas = Image.new("RGBA", (atlas_w, atlas_h), (0, 0, 0, 0))
+    items: dict[str, dict] = {}
+    y = 0
+    for vfx_id, im, cell_w, cell_h, frame_count, fps, anchor in rows:
+        atlas.paste(im, (0, y))
+        items[vfx_id] = {
+            "y": y,
+            "cell": [cell_w, cell_h],
+            "frames": frame_count,
+            "fps": fps,
+            "anchor": anchor,
+        }
+        y += cell_h + 2
+
+    out_file = OUT / "vfx.png"
+    atlas.save(out_file)
+    return {"texture": "res://content/rpg/vfx.png", "items": items}
+
+
+def pack_combined_atlas(
+    out_name: str,
+    ids: list[str],
+    built: dict[str, tuple[Image.Image, dict]],
+) -> dict[str, dict]:
+    """Pack multiple 100x100 actor sheets into ONE shared vertical atlas (1 ContentCatalog slot!)."""
+    max_w = max(built[aid][0].width for aid in ids)
+    total_h = sum(built[aid][0].height for aid in ids)
+    combined = Image.new("RGBA", (max_w, total_h), (0, 0, 0, 0))
+    tex_path = f"res://content/rpg/actors/{out_name}"
+    result_meta: dict[str, dict] = {}
+    row_offset = 0
+    for aid in ids:
+        img, meta = built[aid]
+        combined.paste(img, (0, row_offset * 100))
+        shifted_clips: dict[str, dict] = {}
+        for cname, cspec in meta["clips"].items():
+            entry = dict(cspec)
+            entry["row"] = int(cspec["row"]) + row_offset
+            shifted_clips[cname] = entry
+        result_meta[aid] = {
+            "texture": tex_path,
+            "cell": meta["cell"],
+            "foot_y": meta["foot_y"],
+            "center_x": meta["center_x"],
+            "clips": shifted_clips,
+        }
+        row_offset += img.height // 100
+    combined.save(OUT / "actors" / out_name)
+    return result_meta
 
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    pack1 = ASSETS / "Tiny RPG Character Asset Pack 01 v2.0 -Free Soldier&Orc" / "Characters(100x100 split)"
-    pack2 = ASSETS / "Tiny RPG Character Asset Pack 02 -Free Demon_A&Blood Monster_A" / "Characters(100x100 split)"
+    actors_dir = OUT / "actors"
+    actors_dir.mkdir(parents=True, exist_ok=True)
 
-    actors = {
-        "soldier": pack_actor(
-            "soldier",
-            pack1 / "Soldier" / "Soldier",
-            "Soldier",
-            [
-                ("idle", "Idle", 8, True, -1),
-                ("walk", "Walk", 10, True, -1),
-                ("attack01", "Attack01", 12, False, 3),
-                ("attack02", "Attack02", 12, False, 3),
-                ("attack03", "Attack03", 12, False, 6),
-                ("hurt", "Hurt", 10, False, -1),
-                ("death", "Death", 8, False, -1),
-            ],
-        ),
-        "orc": pack_actor(
-            "orc",
-            pack1 / "Orc" / "Orc",
-            "Orc",
-            [
-                ("idle", "Idle", 8, True, -1),
-                ("walk", "Walk", 9, True, -1),
-                ("attack01", "Attack01", 11, False, 3),
-                ("attack02", "Attack02", 11, False, 3),
-                ("hurt", "Hurt", 10, False, -1),
-                ("death", "Death", 8, False, -1),
-            ],
-        ),
-        "blood_monster": pack_actor(
-            "blood_monster",
-            pack2 / "Blood Monster_A" / "Blood Monster_A",
-            "Blood Monster_A",
-            [
-                ("idle", "Idle", 8, True, -1),
-                ("walk", "Walk", 9, True, -1),
-                ("attack01", "Attack01", 11, False, 4),
-                ("attack02", "Attack02", 11, False, 4),
-                ("hurt", "Hurt", 10, False, -1),
-                ("death", "Death", 8, False, -1),
-            ],
-        ),
-        "demon": pack_actor(
-            "demon",
-            pack2 / "Demon_A" / "Demon_A",
-            "Demon_A",
-            [
-                ("idle", "Idle", 8, True, -1),
-                ("walk", "Walk", 9, True, -1),
-                ("attack01", "Attack01", 11, False, 4),
-                ("attack02", "Attack02", 11, False, 4),
-                ("hurt", "Hurt", 10, False, -1),
-                ("death", "Death", 8, False, -1),
-            ],
-        ),
-    }
+    # Clean up individual actor sheets now that all 3 heroes share heroes.png & all 4 mobs share mobs.png
+    for old_p in list(actors_dir.glob("*.png")) + list(actors_dir.glob("*.png.import")):
+        if old_p.name not in ("heroes.png", "heroes.png.import", "mobs.png", "mobs.png.import"):
+            old_p.unlink()
+
+    built_actors = build_all_unified_actors()
+    actors_meta: dict[str, dict] = {}
+    actors_meta.update(pack_combined_atlas("heroes.png", ["paladin", "ranger", "mage"], built_actors))
+    actors_meta.update(pack_combined_atlas("mobs.png", ["goblin", "orc", "blood_monster", "demon"], built_actors))
+
+    art_dir = Path(r"C:\Users\netne\.gemini\antigravity\brain\6951abe0-6269-4537-9153-4f82d9b577dd")
+    if art_dir.exists():
+        render_showcase(built_actors, art_dir)
 
     props_img, props_meta = build_props_atlas()
     props_img.save(OUT / "props.png")
@@ -163,15 +190,16 @@ def main() -> None:
     layers_img.save(OUT / "world_layers.png")
 
     manifest = {
-        "version": 3,
-        "actors": actors,
+        "version": 4,
+        "actors": actors_meta,
+        "vfx": pack_vfx_atlas(),
         "props": props_meta,
         "world_layers": layers_meta,
         "icons": pack_icons(),
-        "arrow": copy_projectile(),
+        "arrow": build_projectile(),
     }
     (OUT / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    print(f"Staged RPG v3 assets into {OUT}")
+    print(f"Staged Kronos Unified Cast + Gigapack VFX into {OUT}")
     for p in sorted(OUT.rglob("*.png")):
         im = Image.open(p)
         print(f"  {p.relative_to(OUT)}: {im.size[0]}x{im.size[1]} ({p.stat().st_size} bytes)")

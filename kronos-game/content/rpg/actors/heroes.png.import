@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://0uywyepqes1d"
-path="res://.godot/imported/orc.png-e6f90cf3715bf04be8466c494341b567.ctex"
+uid="uid://b5g32dm8eyf57"
+path="res://.godot/imported/heroes.png-df658b62fe962ba64f0ef9a1414c1d7c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://content/rpg/actors/orc.png"
-dest_files=["res://.godot/imported/orc.png-e6f90cf3715bf04be8466c494341b567.ctex"]
+source_file="res://content/rpg/actors/heroes.png"
+dest_files=["res://.godot/imported/heroes.png-df658b62fe962ba64f0ef9a1414c1d7c.ctex"]
 
 [params]
 

@@ -1,15 +1,17 @@
 extends Node2D
 ## Ground-anchored multi-frame pixel prop (5-stage cottage, 4 guild buildings + animated stations, oak, ore, mine).
+const Balance = preload("res://rpg/RpgBalance.gd")
+
 var kind := "oak"
 var props_meta: Dictionary = {}
 var texture: Texture2D
 var sprite: Sprite2D
 var stage := 0
 var reduced_motion := false
-var hits_left := 3
-var max_hits := 3
+var hits_left := Balance.NODE_MAX_HITS
+var max_hits := Balance.NODE_MAX_HITS
 var respawn_timer := 0.0
-var respawn_duration := 9.0
+var respawn_duration := Balance.NODE_RESPAWN_SECONDS
 var _shake := 0.0
 var _spark := 0.0
 var _anim_time := 0.0

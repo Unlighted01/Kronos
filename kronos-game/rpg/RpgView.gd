@@ -57,6 +57,7 @@ func _ready() -> void:
 	hud.reduced_motion_toggled.connect(func(): action_requested.emit("toggle_calm"))
 	hud.forge_requested.connect(_on_forge_requested)
 	hud.raid_requested.connect(_on_raid_requested)
+	hud.stage_cycled.connect(_on_stage_cycled)
 	hud.reset_confirmed.connect(_on_reset_confirmed)
 	hud.quit_requested.connect(func(): action_requested.emit("quit"))
 	add_child(hud)
@@ -158,6 +159,10 @@ func _on_forge_requested() -> void:
 func _on_raid_requested() -> void:
 	if world != null and state != null and state.is_safe_phase():
 		world.start_dungeon_raid()
+
+func _on_stage_cycled(delta_step: int) -> void:
+	if state != null and state.cycle_selected_dungeon(delta_step):
+		_sync_hud()
 
 func _on_reset_confirmed() -> void:
 	if state.reset_run():

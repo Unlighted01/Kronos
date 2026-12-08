@@ -38,6 +38,13 @@ func _read(path: String) -> Dictionary:
 		if migrated_v2.is_empty():
 			return {"ok": false, "error": "invalid_state"}
 		return {"ok": true, "state": migrated_v2, "migrated": true}
+	if int(data.schema_version) == 3:
+		if not data.get("state") is Dictionary:
+			return {"ok": false, "error": "invalid_state"}
+		var migrated_v3: Dictionary = Format.migrate_v3(data.state)
+		if migrated_v3.is_empty():
+			return {"ok": false, "error": "invalid_state"}
+		return {"ok": true, "state": migrated_v3, "migrated": true}
 	if int(data.schema_version) != Format.VERSION:
 		return {"ok": false, "error": "newer_schema" if float(data.schema_version) > Format.VERSION else "schema"}
 	if not data.get("state") is Dictionary or not Format.valid(data.state):

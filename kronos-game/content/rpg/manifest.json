@@ -1,8 +1,8 @@
 {
-  "version": 3,
+  "version": 4,
   "actors": {
-    "soldier": {
-      "texture": "res://content/rpg/actors/soldier.png",
+    "paladin": {
+      "texture": "res://content/rpg/actors/heroes.png",
       "cell": [
         100,
         100
@@ -57,14 +57,126 @@
         }
       }
     },
-    "orc": {
-      "texture": "res://content/rpg/actors/orc.png",
+    "ranger": {
+      "texture": "res://content/rpg/actors/heroes.png",
       "cell": [
         100,
         100
       ],
-      "foot_y": 57,
-      "center_x": 55,
+      "foot_y": 60,
+      "center_x": 50,
+      "clips": {
+        "idle": {
+          "row": 7,
+          "frames": 6,
+          "fps": 8,
+          "loop": true
+        },
+        "walk": {
+          "row": 8,
+          "frames": 8,
+          "fps": 10,
+          "loop": true
+        },
+        "attack01": {
+          "row": 9,
+          "frames": 6,
+          "fps": 12,
+          "loop": false,
+          "hit_frame": 3
+        },
+        "attack02": {
+          "row": 10,
+          "frames": 6,
+          "fps": 12,
+          "loop": false,
+          "hit_frame": 3
+        },
+        "attack03": {
+          "row": 11,
+          "frames": 9,
+          "fps": 12,
+          "loop": false,
+          "hit_frame": 6
+        },
+        "hurt": {
+          "row": 12,
+          "frames": 4,
+          "fps": 10,
+          "loop": false
+        },
+        "death": {
+          "row": 13,
+          "frames": 4,
+          "fps": 8,
+          "loop": false
+        }
+      }
+    },
+    "mage": {
+      "texture": "res://content/rpg/actors/heroes.png",
+      "cell": [
+        100,
+        100
+      ],
+      "foot_y": 60,
+      "center_x": 50,
+      "clips": {
+        "idle": {
+          "row": 14,
+          "frames": 6,
+          "fps": 8,
+          "loop": true
+        },
+        "walk": {
+          "row": 15,
+          "frames": 8,
+          "fps": 10,
+          "loop": true
+        },
+        "attack01": {
+          "row": 16,
+          "frames": 6,
+          "fps": 12,
+          "loop": false,
+          "hit_frame": 3
+        },
+        "attack02": {
+          "row": 17,
+          "frames": 6,
+          "fps": 12,
+          "loop": false,
+          "hit_frame": 3
+        },
+        "attack03": {
+          "row": 18,
+          "frames": 9,
+          "fps": 12,
+          "loop": false,
+          "hit_frame": 6
+        },
+        "hurt": {
+          "row": 19,
+          "frames": 4,
+          "fps": 10,
+          "loop": false
+        },
+        "death": {
+          "row": 20,
+          "frames": 4,
+          "fps": 8,
+          "loop": false
+        }
+      }
+    },
+    "goblin": {
+      "texture": "res://content/rpg/actors/mobs.png",
+      "cell": [
+        100,
+        100
+      ],
+      "foot_y": 60,
+      "center_x": 50,
       "clips": {
         "idle": {
           "row": 0,
@@ -100,6 +212,55 @@
         },
         "death": {
           "row": 5,
+          "frames": 4,
+          "fps": 8,
+          "loop": false
+        }
+      }
+    },
+    "orc": {
+      "texture": "res://content/rpg/actors/mobs.png",
+      "cell": [
+        100,
+        100
+      ],
+      "foot_y": 60,
+      "center_x": 50,
+      "clips": {
+        "idle": {
+          "row": 6,
+          "frames": 6,
+          "fps": 8,
+          "loop": true
+        },
+        "walk": {
+          "row": 7,
+          "frames": 8,
+          "fps": 9,
+          "loop": true
+        },
+        "attack01": {
+          "row": 8,
+          "frames": 6,
+          "fps": 11,
+          "loop": false,
+          "hit_frame": 3
+        },
+        "attack02": {
+          "row": 9,
+          "frames": 6,
+          "fps": 11,
+          "loop": false,
+          "hit_frame": 3
+        },
+        "hurt": {
+          "row": 10,
+          "frames": 4,
+          "fps": 10,
+          "loop": false
+        },
+        "death": {
+          "row": 11,
           "frames": 4,
           "fps": 8,
           "loop": false
@@ -107,48 +268,48 @@
       }
     },
     "blood_monster": {
-      "texture": "res://content/rpg/actors/blood_monster.png",
+      "texture": "res://content/rpg/actors/mobs.png",
       "cell": [
         100,
         100
       ],
-      "foot_y": 58,
-      "center_x": 52,
+      "foot_y": 60,
+      "center_x": 50,
       "clips": {
         "idle": {
-          "row": 0,
+          "row": 12,
           "frames": 6,
           "fps": 8,
           "loop": true
         },
         "walk": {
-          "row": 1,
+          "row": 13,
           "frames": 8,
           "fps": 9,
           "loop": true
         },
         "attack01": {
-          "row": 2,
-          "frames": 8,
+          "row": 14,
+          "frames": 6,
           "fps": 11,
           "loop": false,
-          "hit_frame": 4
+          "hit_frame": 3
         },
         "attack02": {
-          "row": 3,
-          "frames": 8,
+          "row": 15,
+          "frames": 6,
           "fps": 11,
           "loop": false,
-          "hit_frame": 4
+          "hit_frame": 3
         },
         "hurt": {
-          "row": 4,
+          "row": 16,
           "frames": 4,
           "fps": 10,
           "loop": false
         },
         "death": {
-          "row": 5,
+          "row": 17,
           "frames": 4,
           "fps": 8,
           "loop": false
@@ -156,52 +317,135 @@
       }
     },
     "demon": {
-      "texture": "res://content/rpg/actors/demon.png",
+      "texture": "res://content/rpg/actors/mobs.png",
       "cell": [
         100,
         100
       ],
-      "foot_y": 59,
-      "center_x": 53,
+      "foot_y": 60,
+      "center_x": 50,
       "clips": {
         "idle": {
-          "row": 0,
+          "row": 18,
           "frames": 6,
           "fps": 8,
           "loop": true
         },
         "walk": {
-          "row": 1,
+          "row": 19,
           "frames": 8,
           "fps": 9,
           "loop": true
         },
         "attack01": {
-          "row": 2,
-          "frames": 7,
+          "row": 20,
+          "frames": 6,
           "fps": 11,
           "loop": false,
-          "hit_frame": 4
+          "hit_frame": 3
         },
         "attack02": {
-          "row": 3,
-          "frames": 7,
+          "row": 21,
+          "frames": 6,
           "fps": 11,
           "loop": false,
-          "hit_frame": 4
+          "hit_frame": 3
         },
         "hurt": {
-          "row": 4,
+          "row": 22,
           "frames": 4,
           "fps": 10,
           "loop": false
         },
         "death": {
-          "row": 5,
+          "row": 23,
           "frames": 4,
           "fps": 8,
           "loop": false
         }
+      }
+    }
+  },
+  "vfx": {
+    "texture": "res://content/rpg/vfx.png",
+    "items": {
+      "hit_slash": {
+        "y": 0,
+        "cell": [
+          32,
+          32
+        ],
+        "frames": 7,
+        "fps": 20,
+        "anchor": [
+          16,
+          16
+        ]
+      },
+      "crit_impact": {
+        "y": 34,
+        "cell": [
+          48,
+          48
+        ],
+        "frames": 7,
+        "fps": 20,
+        "anchor": [
+          24,
+          24
+        ]
+      },
+      "death_puff": {
+        "y": 84,
+        "cell": [
+          32,
+          32
+        ],
+        "frames": 12,
+        "fps": 16,
+        "anchor": [
+          16,
+          20
+        ]
+      },
+      "sparkle_burst": {
+        "y": 118,
+        "cell": [
+          32,
+          32
+        ],
+        "frames": 14,
+        "fps": 18,
+        "anchor": [
+          16,
+          16
+        ]
+      },
+      "heal_aura": {
+        "y": 152,
+        "cell": [
+          64,
+          64
+        ],
+        "frames": 16,
+        "fps": 18,
+        "anchor": [
+          32,
+          46
+        ]
+      },
+      "lightning_strike": {
+        "y": 218,
+        "cell": [
+          64,
+          64
+        ],
+        "frames": 7,
+        "fps": 18,
+        "anchor": [
+          32,
+          54
+        ]
       }
     }
   },

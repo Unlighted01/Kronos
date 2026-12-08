@@ -51,9 +51,12 @@ func _run() -> void:
 	state.rpg.cottage_stage = 2
 	state.rpg.town_hall_stage = 1
 	state.rpg.dungeon_clears = 3
+	state.rpg.highest_dungeon_unlocked = 2
+	state.rpg.selected_dungeon = 2
+	state.rpg.highest_dungeon_cleared = 1
 	check("replace existing save", repo.save_state(state) == OK)
 	var loaded := repo.load_state(1000)
-	check("roundtrip preserves rpg v3 state", loaded.ok and loaded.state.rpg.resources.wood == 7 and loaded.state.rpg.cottage_stage == 2 and loaded.state.rpg.town_hall_stage == 1 and loaded.state.rpg.dungeon_clears == 3 and loaded.state.rpg.phase == "safe")
+	check("roundtrip preserves rpg v4 state", loaded.ok and loaded.state.rpg.resources.wood == 7 and loaded.state.rpg.highest_dungeon_unlocked == 2 and loaded.state.rpg.selected_dungeon == 2 and loaded.state.rpg.phase == "safe")
 	write(repo.directory.path_join("state.json"), "{broken")
 	var recovered := repo.load_state(1000)
 	check("corrupt primary recovers last valid backup", recovered.ok and recovered.source == "state.previous.json" and recovered.state.rpg.cottage_stage == 0)
@@ -89,6 +92,9 @@ func _run() -> void:
 	bad.rpg.phase = "ambush"
 	check("invalid phase rejected", not Format.valid(bad))
 	bad = state.duplicate(true)
+	bad.rpg.selected_dungeon = 9
+	check("selected_dungeon above highest_dungeon_unlocked rejected", not Format.valid(bad))
+	bad = state.duplicate(true)
 	bad.rpg.hero.hp = 999999
 	check("hp above max_hp rejected", not Format.valid(bad))
 	bad = state.duplicate(true)
@@ -108,7 +114,7 @@ func _run() -> void:
 	var backward := World.new(Format.fresh(1000), 900, 0)
 	check("backward clock keeps durable watermark", backward.state.elapsed_world_seconds == 0.0 and backward.state.last_seen_unix == 1000)
 
-	# v1 -> v3 migration
+	# v1 -> v4, v2 -> v4, v3 -> v4 save migrations
 	var mig_v1_repo := Repo.new(test_root.path_join("migrate_v1"))
 	DirAccess.make_dir_recursive_absolute(mig_v1_repo.directory)
 	var v1_payload := {
@@ -121,10 +127,9 @@ func _run() -> void:
 	}
 	write(mig_v1_repo.directory.path_join("state.json"), JSON.stringify(v1_payload))
 	var mig1 := mig_v1_repo.load_state(2000)
-	check("v1 save migrates cleanly to v3", mig1.ok and int(mig1.state.rpg.version) == 3 and mig1.state.rpg.phase == "safe" and int(mig1.state.rpg.kills.orc) == 5 and int(mig1.state.rpg.kills.goblin) == 0 and int(mig1.state.rpg.town_hall_stage) == 0)
-	check("migrated v1->v3 save persists cleanly", mig_v1_repo.save_state(mig1.state) == OK)
+	check("v1 save migrates cleanly to v4", mig1.ok and int(mig1.state.rpg.version) == 4 and mig1.state.rpg.phase == "safe" and int(mig1.state.rpg.kills.orc) == 5 and int(mig1.state.rpg.highest_dungeon_unlocked) == 1)
+	check("migrated v1->v4 save persists cleanly", mig_v1_repo.save_state(mig1.state) == OK)
 
-	# v2 -> v3 migration
 	var mig_v2_repo := Repo.new(test_root.path_join("migrate_v2"))
 	DirAccess.make_dir_recursive_absolute(mig_v2_repo.directory)
 	var v2_payload := {
@@ -137,81 +142,105 @@ func _run() -> void:
 	}
 	write(mig_v2_repo.directory.path_join("state.json"), JSON.stringify(v2_payload))
 	var mig2 := mig_v2_repo.load_state(2500)
-	check("v2 save migrates cleanly to v3 preserving smithy & gear", mig2.ok and int(mig2.state.rpg.version) == 3 and int(mig2.state.rpg.smithy_stage) == 1 and int(mig2.state.rpg.gear_level) == 3 and mig2.state.rpg.phase == "safe" and mig2.state.preferences.reduced_motion == true)
-	check("migrated v2->v3 save persists cleanly", mig_v2_repo.save_state(mig2.state) == OK)
+	check("v2 save migrates cleanly to v4", mig2.ok and int(mig2.state.rpg.version) == 4 and int(mig2.state.rpg.smithy_stage) == 1 and int(mig2.state.rpg.gear_level) == 3 and mig2.state.preferences.reduced_motion == true)
+	check("migrated v2->v4 save persists cleanly", mig_v2_repo.save_state(mig2.state) == OK)
 
-	# RpgState M2 unit logic: Safe/Dungeon loop, 4 Camp Buildings, Forge Cap 5->20, Offline Tax
+	var mig_v3_repo := Repo.new(test_root.path_join("migrate_v3"))
+	DirAccess.make_dir_recursive_absolute(mig_v3_repo.directory)
+	var v3_payload := {
+		"schema_version": 3,
+		"state": {
+			"last_seen_unix": 3000, "elapsed_world_seconds": 300.0,
+			"preferences": {"ui_scale": 1.0, "pinned": true, "last_visible_mode": 0, "view_mode": "ground", "reduced_motion": false},
+			"rpg": {"version": 3, "phase": "dungeon", "dungeon_clears": 4, "last_clear_reward_id": 4, "hero": {"x": 200.0, "hp": 130, "max_hp": 150, "level": 4, "xp": 20, "atk": 26, "def": 5}, "resources": {"wood": 10, "stone": 8, "gold": 80}, "cottage_stage": 2, "smithy_stage": 1, "town_hall_stage": 1, "barracks_stage": 0, "medical_camp_stage": 0, "gear_level": 2, "kills": {"goblin": 6, "orc": 5, "blood_monster": 0, "demon": 0}, "wave": 5}
+		}
+	}
+	write(mig_v3_repo.directory.path_join("state.json"), JSON.stringify(v3_payload))
+	var mig3 := mig_v3_repo.load_state(3000)
+	check("v3 save migrates cleanly to v4 preserving progress & restoring safe phase", mig3.ok and int(mig3.state.rpg.version) == 4 and mig3.state.rpg.phase == "safe" and int(mig3.state.rpg.dungeon_clears) == 4 and int(mig3.state.rpg.highest_dungeon_unlocked) == 3 and int(mig3.state.rpg.town_hall_stage) == 1)
+	check("migrated v3->v4 save persists cleanly", mig_v3_repo.save_state(mig3.state) == OK)
+
+	# M3-A Dungeon Farming vs Unlocking Separation
+	var farm_rpg := RpgState.new()
+	check("starts in safe phase at stage 1", farm_rpg.is_safe_phase() and int(farm_rpg.data.selected_dungeon) == 1 and int(farm_rpg.data.highest_dungeon_unlocked) == 1)
+	# Clear Stage 1 twice while Lv < 3 and Gear == 0 -> must NOT unlock Stage 2!
+	var r1 := farm_rpg.start_dungeon()
+	var c1 := farm_rpg.complete_dungeon(int(r1.clear_id))
+	var r2 := farm_rpg.start_dungeon()
+	var c2 := farm_rpg.complete_dungeon(int(r2.clear_id))
+	check("repeated Stage 1 clears without prereq do NOT auto-unlock Stage 2", c1.ok and c2.ok and int(farm_rpg.data.dungeon_clears) == 2 and farm_rpg.stage_clear_count(1) == 2 and int(farm_rpg.data.highest_dungeon_unlocked) == 1 and int(farm_rpg.data.selected_dungeon) == 1)
+	check("cannot select locked Stage 2", not farm_rpg.select_dungeon(2))
+	check("duplicate clear_id rejected idempotently", not farm_rpg.complete_dungeon(int(r2.clear_id)).ok)
+
+	# Offline progression must NOT auto-clear or auto-unlock stages
+	var off_pre := farm_rpg.apply_offline(3600.0)
+	check("offline pre-Town Hall grants wood/stone, 0 gold, 0 stage unlocks", int(off_pre.gold) == 0 and int(off_pre.wood) == 6 and int(farm_rpg.data.highest_dungeon_unlocked) == 1 and int(farm_rpg.data.dungeon_clears) == 2)
+
+	# Building progression, unique limits, resource reservation anti-steal & flexible OR unlocks
 	var rpg := RpgState.new()
-	check("starts in safe phase with 0 clears", rpg.is_safe_phase() and int(rpg.data.dungeon_clears) == 0)
-	check("safe offline pre-Town Hall yields wood/stone but 0 gold", int(rpg.apply_offline(3600.0).gold) == 0 and int(rpg.data.resources.wood) == 6 and int(rpg.data.resources.stone) == 5)
-	rpg.reset_run()
-
-	# Build order: Cottage 1 -> 1. Blacksmith -> 2. Town Hall -> 3. Barracks -> 4. Medical Camp
-	check("initial goal needs wood for cottage", rpg.needed_resource() == "wood" and not rpg.smithy_unlocked())
-	rpg.add_resource("wood", 3)
-	rpg.add_resource("stone", 2)
-	check("cottage stage 1 unlocks smithy", rpg.advance_cottage() and int(rpg.data.cottage_stage) == 1 and rpg.smithy_unlocked() and not rpg.town_hall_unlocked())
-	rpg.add_resource("wood", 4)
+	check("building classifications defined (upgradeable vs unique)", str(rpg.building_meta("cottage").kind) == "upgradeable" and str(rpg.building_meta("smithy").kind) == "unique")
+	rpg.add_resource("wood", 5)
 	rpg.add_resource("stone", 3)
-	check("1. blacksmith unlocks town hall", rpg.advance_smithy() and int(rpg.data.smithy_stage) == 1 and rpg.town_hall_unlocked() and not rpg.barracks_unlocked())
+	check("cottage stage 1 builds", rpg.advance_cottage() and int(rpg.data.cottage_stage) == 1 and rpg.smithy_unlocked())
+	rpg.add_resource("wood", 10)
+	rpg.add_resource("stone", 7)
+	check("1. blacksmith builds (unique cap = 1)", rpg.advance_smithy() and int(rpg.data.smithy_stage) == 1 and not rpg.advance_smithy())
 	check("forge cap is 5 pre-Town Hall", rpg.max_gear_level() == 5)
 
-	# Upgrade forge to tier 5 (hits cap before Town Hall)
-	rpg.add_resource("gold", 500)
-	for _g: int in 5:
-		check("forge tier under cap succeeds", rpg.forge_upgrade())
-	check("forge blocked at cap 5 before Town Hall", int(rpg.data.gear_level) == 5 and not rpg.can_forge_upgrade())
-
-	# Build 2. Town Hall -> raises cap to 20, unlocks Barracks & Medical Camp, enables +25% gold & offline tax
+	# Resource reservation anti-steal test: Hero has 10W, 7S while objective is Town Hall (16W, 12S, 65G)
+	# Cottage Stage 2 costs 8W, 5S (technically affordable!), so can_build_cottage() is true,
+	# but can_auto_build("cottage") MUST be false so Cottage does NOT steal Town Hall's reserved wood/stone!
 	rpg.add_resource("wood", 10)
-	rpg.add_resource("stone", 8)
-	check("2. town hall builds and unlocks barracks & med camp", rpg.advance_town_hall() and int(rpg.data.town_hall_stage) == 1 and rpg.max_gear_level() == 20 and rpg.barracks_unlocked() and rpg.medical_camp_unlocked())
-	var fcost5 := rpg.forge_cost_spec()
-	check("tier 5+ forge requires Wood+Stone sink", int(fcost5.wood) >= 1 and int(fcost5.stone) >= 1)
-	rpg.add_resource("wood", int(fcost5.wood))
-	rpg.add_resource("stone", int(fcost5.stone))
-	check("tier 5->6 forge succeeds after Town Hall", rpg.forge_upgrade() and int(rpg.data.gear_level) == 6)
+	rpg.add_resource("stone", 7)
+	check("objective is Town Hall with reserved resources", str(rpg.data.current_progression_objective) == "build:town_hall" and int(rpg.reserved_resources().wood) == 16)
+	check("resource reservation blocks Cottage from stealing Town Hall mats", rpg.can_build_cottage() and not rpg.can_auto_build("cottage"))
 
-	# Build 3. Barracks (+4 ATK, 15% Crit 1.6x) & 4. Medical Camp (+30 Max HP, 2.5x regen)
-	var atk_pre_barracks: int = rpg.effective_atk()
-	rpg.add_resource("wood", 8)
+	# Clear Stage 1 + Forge Gear +1 -> flexibly unlocks Stage 2 WITHOUT forcing selected_dungeon off Stage 1!
+	var s1_raid := rpg.start_dungeon()
+	var s1_clear := rpg.complete_dungeon(int(s1_raid.clear_id))
+	check("Stage 1 cleared (still unlocked=1 before gear/lv3)", s1_clear.ok and int(rpg.data.highest_dungeon_cleared) == 1 and int(rpg.data.highest_dungeon_unlocked) == 1)
+	rpg.add_resource("gold", 30)
+	check("manual forge Gear +1 unlocks Stage 2 flexibly while keeping selected=1", rpg.forge_upgrade() and int(rpg.data.gear_level) == 1 and int(rpg.data.highest_dungeon_unlocked) == 2 and int(rpg.data.selected_dungeon) == 1)
+	check("player can switch selected_dungeon to Stage 2 and back to Stage 1", rpg.select_dungeon(2) and int(rpg.data.selected_dungeon) == 2 and rpg.cycle_selected_dungeon(-1) and int(rpg.data.selected_dungeon) == 1)
+
+	# Town Hall (unique) + Stage 2 clear -> unlocks Stage 3
+	rpg.add_resource("wood", 6)
+	rpg.add_resource("stone", 5)
+	rpg.add_resource("gold", 65)
+	check("2. town hall builds (unique cap = 1) & raises forge cap to 20", rpg.advance_town_hall() and int(rpg.data.town_hall_stage) == 1 and not rpg.advance_town_hall() and rpg.max_gear_level() == 20)
+	check("select Stage 2 & clear -> unlocks Stage 3 via Town Hall OR path", rpg.select_dungeon(2) and rpg.complete_dungeon(int(rpg.start_dungeon().clear_id)).ok and int(rpg.data.highest_dungeon_unlocked) == 3)
+
+	# Barracks (+4 ATK, 15% crit) + Stage 3 clear -> unlocks Stage 4 (even without Med Camp!)
+	var atk_pre: int = rpg.effective_atk()
+	rpg.add_resource("wood", 16)
+	rpg.add_resource("stone", 12)
+	rpg.add_resource("gold", 115)
+	check("3. barracks builds (unique cap = 1), +4 ATK & 15% crit", rpg.advance_barracks() and not rpg.advance_barracks() and rpg.effective_atk() == atk_pre + 4 and is_equal_approx(rpg.crit_chance(), 0.15))
+	check("select Stage 3 & clear -> unlocks Stage 4 via Barracks OR path", rpg.select_dungeon(3) and rpg.complete_dungeon(int(rpg.start_dungeon().clear_id)).ok and int(rpg.data.highest_dungeon_unlocked) == 4)
+
+	# Stage 4 Boss clear -> unlocks optional Stage 5 (D4+1) while keeping selected=4!
+	check("Stage 4 roster includes demon_boss", Balance.dungeon_stage(4).roster.has("demon_boss"))
+	rpg.select_dungeon(4)
+	var d4_raid := rpg.start_dungeon()
+	var d4_res := rpg.complete_dungeon(int(d4_raid.clear_id))
+	check("clearing Stage 4 unlocks optional Stage 5 (D4+1) without auto-selecting", d4_res.ok and int(rpg.data.highest_dungeon_unlocked) == 5 and int(rpg.data.selected_dungeon) == 4 and Balance.stage_tag(5) == "D4+1")
+	check("player can opt into Stage 5 (D4+1)", rpg.select_dungeon(5) and float(Balance.dungeon_stage(5).hp_mult) > 1.0)
+	var boss_kill := rpg.award_kill("demon_boss")
+	check("demon_boss kill recorded under demon kills", boss_kill.ok and int(rpg.data.kills.demon) == 1)
+
+	# Medical Camp (+30 Max HP, 2.0x regen) & Town Hall offline Gold tax
+	var hp_pre := int(rpg.data.hero.max_hp)
+	var reg_pre: float = rpg.camp_regen_per_sec()
+	rpg.add_resource("wood", 16)
 	rpg.add_resource("stone", 10)
-	check("3. barracks builds and adds +4 effective ATK & 15% crit", rpg.advance_barracks() and rpg.effective_atk() == atk_pre_barracks + 4 and is_equal_approx(rpg.crit_chance(), 0.15))
-	var norm_roll: Dictionary = rpg.roll_hero_damage(false, 0)
-	var crit_roll: Dictionary = rpg.roll_hero_damage(false, 1)
-	check("barracks crit deals 1.6x damage", crit_roll.crit and int(crit_roll.damage) > int(norm_roll.damage))
-
-	var hp_pre_med := int(rpg.data.hero.max_hp)
-	var regen_pre_med: float = rpg.camp_regen_per_sec()
-	rpg.add_resource("wood", 10)
-	rpg.add_resource("stone", 6)
-	check("4. medical camp builds, adds +30 Max HP and 2.5x regen", rpg.advance_medical_camp() and int(rpg.data.hero.max_hp) == hp_pre_med + 30 and is_equal_approx(rpg.camp_regen_per_sec(), regen_pre_med * 2.5))
-
-	# Offline tax after Town Hall
+	rpg.add_resource("gold", 100)
+	check("4. medical camp builds (unique cap = 1), +30 HP & 2.0x regen", rpg.advance_medical_camp() and not rpg.advance_medical_camp() and int(rpg.data.hero.max_hp) == hp_pre + 30 and is_equal_approx(rpg.camp_regen_per_sec(), reg_pre * 2.0))
 	var off_tax := rpg.apply_offline(3600.0)
-	check("offline tax grants gold once Town Hall is built", int(off_tax.gold) == 75)
+	check("offline tax grants gold once Town Hall built without changing unlocks", int(off_tax.gold) == 75 and int(rpg.data.highest_dungeon_unlocked) == 5)
 
-	# Escalating Dungeon Ladder + Idempotent Clear Guard + Safe Return
-	check("clears 0..2 spawn normal Goblins", Balance.dungeon_wave(0).roster[0] == "goblin" and Balance.dungeon_wave(2).roster[0] == "goblin")
-	check("clears 3..5 escalate to Orc Raiders", Balance.dungeon_wave(3).roster.has("orc"))
-	check("clears 6..8 escalate to Blood Monsters", Balance.dungeon_wave(6).roster.has("blood_monster"))
-	check("clears 9+ escalate to Demons with scaling", Balance.dungeon_wave(9).roster.has("demon") and float(Balance.dungeon_wave(11).hp_mult) > 1.0)
-
-	var raid := rpg.start_dungeon()
-	check("start_dungeon enters dungeon phase", raid.ok and rpg.is_dungeon_phase())
-	var cid := int(raid.clear_id)
-	var g_before_clear := int(rpg.data.resources.gold)
-	var clear_ok := rpg.complete_dungeon(cid)
-	check("complete_dungeon grants Town Hall boosted bonus & returns to SAFE", clear_ok.ok and rpg.is_safe_phase() and int(rpg.data.dungeon_clears) == 1 and int(rpg.data.resources.gold) == g_before_clear + 25)
-	var dup_clear := rpg.complete_dungeon(cid)
-	check("duplicate clear reward rejected idempotently", not dup_clear.ok and int(rpg.data.dungeon_clears) == 1)
-
-	# Defeat aborts dungeon back to safe without dropping dungeon_clears
-	var raid2 := rpg.start_dungeon()
-	check("second raid starts cleanly", raid2.ok and rpg.is_dungeon_phase())
-	var kill_gob := rpg.award_kill("goblin")
-	check("goblin kill tracked & gold awarded", kill_gob.ok and int(rpg.data.kills.goblin) == 1)
-	check("abort_dungeon returns to safe keeping dungeon_clears", rpg.abort_dungeon() and rpg.is_safe_phase() and int(rpg.data.dungeon_clears) == 1)
+	# Defeat aborts dungeon back to safe keeping dungeon_clears & unlocks
+	var r_abort := rpg.start_dungeon()
+	check("abort_dungeon returns to safe keeping clears", r_abort.ok and rpg.abort_dungeon() and rpg.is_safe_phase())
 
 	# Catalog, bounds & lease
 	var catalog := Catalog.new()

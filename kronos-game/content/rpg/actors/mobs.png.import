@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cpmwyv70ukvwu"
-path="res://.godot/imported/demon.png-81de85fa871ebc86ef1ccee7b36fa2dd.ctex"
+uid="uid://bpo37ajwj76ir"
+path="res://.godot/imported/mobs.png-8709edecef9ef312c236e2212ba7afef.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://content/rpg/actors/demon.png"
-dest_files=["res://.godot/imported/demon.png-81de85fa871ebc86ef1ccee7b36fa2dd.ctex"]
+source_file="res://content/rpg/actors/mobs.png"
+dest_files=["res://.godot/imported/mobs.png-8709edecef9ef312c236e2212ba7afef.ctex"]
 
 [params]
 
