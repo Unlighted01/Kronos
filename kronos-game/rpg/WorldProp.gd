@@ -10,6 +10,10 @@ var stage := 0
 var reduced_motion := false
 var hits_left := Balance.NODE_MAX_HITS
 var max_hits := Balance.NODE_MAX_HITS
+var remaining_yield := 4
+var max_yield := 4
+var clears_since_depleted := 0
+var replenish_clears := 1
 var respawn_timer := 0.0
 var respawn_duration := Balance.NODE_RESPAWN_SECONDS
 var _shake := 0.0
@@ -98,8 +102,22 @@ func trigger_flash(duration := 0.20) -> void:
 	_flash_timer = duration
 	_apply_visual()
 
+func sync_node_state(node_dict: Dictionary) -> void:
+	if node_dict.is_empty():
+		return
+	var prev_rem := remaining_yield
+	remaining_yield = int(node_dict.get("remaining", 0))
+	max_yield = maxi(1, int(node_dict.get("max_yield", 1)))
+	clears_since_depleted = int(node_dict.get("clears_since_depleted", 0))
+	replenish_clears = maxi(1, int(node_dict.get("replenish_clears", 1)))
+	if remaining_yield > 0 and prev_rem <= 0:
+		hits_left = max_hits
+	if sprite != null:
+		sprite.modulate = Color.WHITE if remaining_yield > 0 else Color(0.55, 0.58, 0.55, 0.55)
+	queue_redraw()
+
 func is_harvestable() -> bool:
-	return kind in ["oak", "stone_deposit"] and respawn_timer <= 0.0
+	return kind in ["oak", "stone_deposit"] and remaining_yield > 0
 
 func resource_type() -> String:
 	return "wood" if kind == "oak" else "stone" if kind == "stone_deposit" else ""
@@ -110,9 +128,7 @@ func strike_harvest() -> bool:
 	pulse_hit()
 	hits_left -= 1
 	if hits_left <= 0:
-		respawn_timer = respawn_duration
 		hits_left = max_hits
-		sprite.modulate = Color(0.55, 0.58, 0.55, 0.55)
 		return true
 	return false
 
@@ -141,11 +157,6 @@ func _frame_period() -> float:
 		_: return 0.0
 
 func _process(delta: float) -> void:
-	if respawn_timer > 0.0:
-		respawn_timer = maxf(0.0, respawn_timer - delta)
-		if respawn_timer <= 0.0 and sprite != null:
-			sprite.modulate = Color.WHITE
-			queue_redraw()
 	if _flash_timer > 0.0:
 		_flash_timer = maxf(0.0, _flash_timer - delta)
 		if _flash_timer <= 0.0:
@@ -174,7 +185,19 @@ func _draw() -> void:
 		draw_rect(Rect2(-4, -18, 2, 2), color)
 		draw_rect(Rect2(4, -22, 2, 2), color)
 		draw_rect(Rect2(1, -14, 1, 2), Color("fff0bc"))
-	if kind in ["oak", "stone_deposit"] and respawn_timer > 0.0:
-		var ratio := 1.0 - (respawn_timer / respawn_duration)
-		draw_rect(Rect2(-12, -4, 24, 3), Color(0.15, 0.17, 0.2, 0.8))
-		draw_rect(Rect2(-11, -3, int(roundf(22.0 * ratio)), 1), Color("95a35c"))
+	if kind in ["oak", "stone_deposit"]:
+		if remaining_yield <= 0:
+			# Dungeon-clear replenishment pips (amber = clears remaining; bright green = ready)
+			var pip_w := 5
+			var total_w := replenish_clears * (pip_w + 2) + 2
+			var x0 := -int(total_w / 2)
+			draw_rect(Rect2(x0, -5, total_w, 4), Color(0.12, 0.14, 0.18, 0.88))
+			for i: int in replenish_clears:
+				var filled := i < clears_since_depleted
+				draw_rect(Rect2(x0 + 2 + i * (pip_w + 2), -4, pip_w, 2), Color("ffd866") if filled else Color("4a545e"))
+		elif remaining_yield < max_yield:
+			# Subtle remaining-yield pips while partially harvested
+			var bar_w := 18
+			draw_rect(Rect2(-9, -4, bar_w, 3), Color(0.12, 0.14, 0.18, 0.78))
+			var fill_w := int(roundf(float(bar_w - 2) * float(remaining_yield) / float(max_yield)))
+			draw_rect(Rect2(-8, -3, fill_w, 1), Color("a8bf6e") if kind == "oak" else Color("c8d4e0"))

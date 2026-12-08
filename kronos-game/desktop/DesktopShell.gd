@@ -39,6 +39,7 @@ func build() -> void:
 	companion.transient = false
 	companion.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	companion.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+	companion.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
 	add_child(companion)
 	companion.close_requested.connect(func(): action_requested.emit("inactive"))
 	companion.window_input.connect(_window_input)
@@ -84,20 +85,21 @@ func _setup_tray() -> void:
 	tray_menu.name = "TrayMenu"
 	tray_menu.prefer_native_menu = true
 	tray_menu.add_item("Show Kronos", 0)
-	tray_menu.add_item("Camp / Stats (F1)", 1)
+	tray_menu.add_item("Town Panel (320x288)", 1)
+	tray_menu.add_item("Quick Menu (F1)", 4)
 	tray_menu.add_check_item("Always on top", 2)
 	tray_menu.add_separator()
-	tray_menu.add_item("Scale 100%", 10)
-	tray_menu.add_item("Scale 150%", 11)
-	tray_menu.add_item("Scale 200%", 12)
+	tray_menu.add_item("Scale 1x", 10)
+	tray_menu.add_item("Scale 2x", 11)
+	tray_menu.add_item("Scale 3x", 12)
 	tray_menu.add_separator()
 	tray_menu.add_item("Quit", 3)
 	add_child(tray_menu)
 	tray_menu.id_pressed.connect(func(id: int):
 		if id == 10: scale_requested.emit(1.0)
-		elif id == 11: scale_requested.emit(1.5)
-		elif id == 12: scale_requested.emit(2.0)
-		else: action_requested.emit({0: "compact", 1: "expanded", 2: "pin", 3: "quit"}.get(id, "compact")))
+		elif id == 11: scale_requested.emit(2.0)
+		elif id == 12: scale_requested.emit(3.0)
+		else: action_requested.emit({0: "compact", 1: "expanded", 2: "pin", 3: "quit", 4: "quick_menu"}.get(id, "compact")))
 
 	tray = StatusIndicator.new()
 	tray.name = "Tray"
@@ -117,12 +119,20 @@ func _setup_tray() -> void:
 func set_layout(is_expanded: bool, scale_value: float) -> void:
 	var was_visible := companion.visible
 	expanded = is_expanded
-	ui_scale = scale_value
+	var int_scale := clampi(int(roundf(scale_value)), 1, 3)
+	ui_scale = float(int_scale)
 	var logical := expanded_size if expanded else compact_size
 	companion.content_scale_size = logical
 	_last_dpi = DisplayServer.screen_get_dpi(companion.current_screen)
-	var dpi_scale := maxf(1.0, float(_last_dpi) / 96.0)
-	companion.size = Vector2i(Vector2(logical) * scale_value * dpi_scale)
+	# Exact integer display scaling (1x=320x144, 2x=640x288, 3x=960x432) for crisp nearest-neighbor pixels
+	var target_size := Vector2i(logical.x * int_scale, logical.y * int_scale)
+	if DisplayServer.get_name() != "headless":
+		var usable := DisplayServer.screen_get_usable_rect(companion.current_screen)
+		while int_scale > 1 and (target_size.x > usable.size.x or target_size.y > usable.size.y):
+			int_scale -= 1
+			target_size = Vector2i(logical.x * int_scale, logical.y * int_scale)
+		ui_scale = float(int_scale)
+	companion.size = target_size
 	clamp_to_display()
 	if was_visible:
 		show_companion()
@@ -206,4 +216,4 @@ func _window_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_Q and event.ctrl_pressed:
 			action_requested.emit("quit")
 		elif event.keycode == KEY_F1:
-			action_requested.emit("expand")
+			action_requested.emit("quick_menu")

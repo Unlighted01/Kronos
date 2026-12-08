@@ -7,6 +7,8 @@ const Lease = preload("res://core/ProfileLease.gd")
 const Shell = preload("res://desktop/DesktopShell.gd")
 const RpgState = preload("res://rpg/RpgState.gd")
 const Balance = preload("res://rpg/RpgBalance.gd")
+const Stats = preload("res://rpg/CharacterStats.gd")
+const Enemy = preload("res://rpg/EnemyUnit.gd")
 
 var checks: Array[Dictionary] = []
 var test_root := ""
@@ -41,7 +43,7 @@ func _run() -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(test_root)
 
-	# Persistence & recovery
+	# Persistence & recovery (Schema v6)
 	var repo := Repo.new(test_root.path_join("roundtrip"))
 	check("fresh profile", repo.load_state(1000).source == "fresh")
 	var state := Format.fresh(1000)
@@ -56,7 +58,7 @@ func _run() -> void:
 	state.rpg.highest_dungeon_cleared = 1
 	check("replace existing save", repo.save_state(state) == OK)
 	var loaded := repo.load_state(1000)
-	check("roundtrip preserves rpg v4 state", loaded.ok and loaded.state.rpg.resources.wood == 7 and loaded.state.rpg.highest_dungeon_unlocked == 2 and loaded.state.rpg.selected_dungeon == 2 and loaded.state.rpg.phase == "safe")
+	check("roundtrip preserves rpg v6 state", loaded.ok and int(loaded.state.rpg.version) == 6 and loaded.state.rpg.resources.wood == 7 and loaded.state.rpg.highest_dungeon_unlocked == 2 and loaded.state.rpg.selected_dungeon == 2 and loaded.state.rpg.phase == "safe")
 	write(repo.directory.path_join("state.json"), "{broken")
 	var recovered := repo.load_state(1000)
 	check("corrupt primary recovers last valid backup", recovered.ok and recovered.source == "state.previous.json" and recovered.state.rpg.cottage_stage == 0)
@@ -81,7 +83,7 @@ func _run() -> void:
 	check("failed final rename reports failure", failing.save_state(state) == ERR_FILE_CANT_WRITE)
 	check("failed rename preserves primary", FileAccess.get_file_as_string(atomic.directory.path_join("state.json")) == before)
 
-	# Schema validation guards
+	# Schema v6 validation guards
 	var bad := state.duplicate(true)
 	bad.elapsed_world_seconds = NAN
 	check("nonfinite time rejected", atomic.save_state(bad) == ERR_INVALID_DATA)
@@ -95,11 +97,23 @@ func _run() -> void:
 	bad.rpg.selected_dungeon = 9
 	check("selected_dungeon above highest_dungeon_unlocked rejected", not Format.valid(bad))
 	bad = state.duplicate(true)
-	bad.rpg.hero.hp = 999999
-	check("hp above max_hp rejected", not Format.valid(bad))
+	bad.rpg.characters.founder_paladin.hp = 999999
+	check("character hp above max_hp rejected", not Format.valid(bad))
 	bad = state.duplicate(true)
 	bad.preferences.view_mode = "invalid"
 	check("invalid view_mode rejected", not Format.valid(bad))
+	bad = state.duplicate(true)
+	bad.preferences.ui_scale = 1.5
+	check("non-integer ui_scale rejected in v6", not Format.valid(bad))
+	bad = state.duplicate(true)
+	bad.preferences.camera_mode = "orbit"
+	check("invalid camera_mode rejected", not Format.valid(bad))
+	bad = state.duplicate(true)
+	bad.rpg.plots.plot_0 = "smithy"
+	check("non-cottage on plot_0 rejected", not Format.valid(bad))
+	bad = state.duplicate(true)
+	bad.rpg.active_party = ["nonexistent_hero"]
+	check("unknown active_party id rejected", not Format.valid(bad))
 
 	# WorldSession offline cap & monotonic clock
 	var world := World.new(Format.fresh(1000), 1100, 0)
@@ -114,7 +128,7 @@ func _run() -> void:
 	var backward := World.new(Format.fresh(1000), 900, 0)
 	check("backward clock keeps durable watermark", backward.state.elapsed_world_seconds == 0.0 and backward.state.last_seen_unix == 1000)
 
-	# v1 -> v4, v2 -> v4, v3 -> v4 save migrations
+	# Chained v1 -> v6, v2 -> v6, v3 -> v6, v4 -> v6, and direct v5 -> v6 save migrations
 	var mig_v1_repo := Repo.new(test_root.path_join("migrate_v1"))
 	DirAccess.make_dir_recursive_absolute(mig_v1_repo.directory)
 	var v1_payload := {
@@ -127,8 +141,8 @@ func _run() -> void:
 	}
 	write(mig_v1_repo.directory.path_join("state.json"), JSON.stringify(v1_payload))
 	var mig1 := mig_v1_repo.load_state(2000)
-	check("v1 save migrates cleanly to v4", mig1.ok and int(mig1.state.rpg.version) == 4 and mig1.state.rpg.phase == "safe" and int(mig1.state.rpg.kills.orc) == 5 and int(mig1.state.rpg.highest_dungeon_unlocked) == 1)
-	check("migrated v1->v4 save persists cleanly", mig_v1_repo.save_state(mig1.state) == OK)
+	check("v1 save migrates cleanly to v6 preserving level/xp across all 3 founders", mig1.ok and int(mig1.state.rpg.version) == 6 and mig1.state.rpg.phase == "safe" and int(mig1.state.rpg.kills.orc) == 5 and int(mig1.state.rpg.characters.founder_paladin.level) == 2 and int(mig1.state.rpg.characters.founder_ranger.level) == 2 and int(mig1.state.rpg.characters.founder_mage.xp) == 30)
+	check("migrated v1->v6 save persists cleanly", mig_v1_repo.save_state(mig1.state) == OK)
 
 	var mig_v2_repo := Repo.new(test_root.path_join("migrate_v2"))
 	DirAccess.make_dir_recursive_absolute(mig_v2_repo.directory)
@@ -142,8 +156,8 @@ func _run() -> void:
 	}
 	write(mig_v2_repo.directory.path_join("state.json"), JSON.stringify(v2_payload))
 	var mig2 := mig_v2_repo.load_state(2500)
-	check("v2 save migrates cleanly to v4", mig2.ok and int(mig2.state.rpg.version) == 4 and int(mig2.state.rpg.smithy_stage) == 1 and int(mig2.state.rpg.gear_level) == 3 and mig2.state.preferences.reduced_motion == true)
-	check("migrated v2->v4 save persists cleanly", mig_v2_repo.save_state(mig2.state) == OK)
+	check("v2 save migrates cleanly to v6 inheriting full gear_level=3 & snapping ui_scale 1.5->2.0", mig2.ok and int(mig2.state.rpg.version) == 6 and int(mig2.state.rpg.characters.founder_paladin.forge_tier) == 3 and int(mig2.state.rpg.characters.founder_ranger.forge_tier) == 3 and int(mig2.state.rpg.characters.founder_mage.forge_tier) == 3 and is_equal_approx(float(mig2.state.preferences.ui_scale), 2.0))
+	check("migrated v2->v6 save persists cleanly", mig_v2_repo.save_state(mig2.state) == OK)
 
 	var mig_v3_repo := Repo.new(test_root.path_join("migrate_v3"))
 	DirAccess.make_dir_recursive_absolute(mig_v3_repo.directory)
@@ -157,13 +171,144 @@ func _run() -> void:
 	}
 	write(mig_v3_repo.directory.path_join("state.json"), JSON.stringify(v3_payload))
 	var mig3 := mig_v3_repo.load_state(3000)
-	check("v3 save migrates cleanly to v4 preserving progress & restoring safe phase", mig3.ok and int(mig3.state.rpg.version) == 4 and mig3.state.rpg.phase == "safe" and int(mig3.state.rpg.dungeon_clears) == 4 and int(mig3.state.rpg.highest_dungeon_unlocked) == 3 and int(mig3.state.rpg.town_hall_stage) == 1)
-	check("migrated v3->v4 save persists cleanly", mig_v3_repo.save_state(mig3.state) == OK)
+	check("v3 save migrates cleanly to v6 preserving progress & plots", mig3.ok and int(mig3.state.rpg.version) == 6 and mig3.state.rpg.phase == "safe" and int(mig3.state.rpg.dungeon_clears) == 4 and int(mig3.state.rpg.highest_dungeon_unlocked) == 3 and str(mig3.state.rpg.plots.plot_2) == "town_hall" and mig3.state.rpg.plots.has("plot_5"))
+	check("migrated v3->v6 save persists cleanly", mig_v3_repo.save_state(mig3.state) == OK)
+
+	var mig_v4_repo := Repo.new(test_root.path_join("migrate_v4"))
+	DirAccess.make_dir_recursive_absolute(mig_v4_repo.directory)
+	var v4_payload := {
+		"schema_version": 4,
+		"state": {
+			"last_seen_unix": 3500, "elapsed_world_seconds": 400.0,
+			"preferences": {"ui_scale": 1.25, "pinned": false, "last_visible_mode": 0, "view_mode": "ground", "reduced_motion": false},
+			"rpg": {"version": 4, "phase": "safe", "dungeon_clears": 2, "last_clear_reward_id": 2, "selected_dungeon": 1, "highest_dungeon_unlocked": 2, "highest_dungeon_cleared": 1, "stage_clears": {"1": 2}, "current_progression_objective": "build:town_hall", "hero": {"x": 210.0, "hp": 110, "max_hp": 120, "level": 3, "xp": 15, "atk": 20, "def": 4}, "resources": {"wood": 5, "stone": 4, "gold": 90}, "cottage_stage": 1, "smithy_stage": 1, "town_hall_stage": 0, "barracks_stage": 0, "medical_camp_stage": 0, "gear_level": 1, "kills": {"goblin": 10, "orc": 0, "blood_monster": 0, "demon": 0}, "wave": 1}
+		}
+	}
+	write(mig_v4_repo.directory.path_join("state.json"), JSON.stringify(v4_payload))
+	var mig4 := mig_v4_repo.load_state(3500)
+	check("v4 save migrates cleanly to v6 with 6 plots, 4 nodes & 3 founding heroes", mig4.ok and int(mig4.state.rpg.version) == 6 and mig4.state.rpg.nodes.size() == 4 and mig4.state.rpg.plots.size() == 6 and str(mig4.state.rpg.plots.plot_1) == "smithy" and str(mig4.state.preferences.camera_target) == "founder_paladin")
+	check("migrated v4->v6 save persists cleanly", mig_v4_repo.save_state(mig4.state) == OK)
+
+	# Direct v5 -> v6 migration test (full M3-C save with equipped weapons, level 5, gear 4, ranger camera)
+	var mig_v5_repo := Repo.new(test_root.path_join("migrate_v5"))
+	DirAccess.make_dir_recursive_absolute(mig_v5_repo.directory)
+	var v5_payload := {
+		"schema_version": 5,
+		"state": {
+			"last_seen_unix": 4000, "elapsed_world_seconds": 600.0,
+			"preferences": {"ui_scale": 2.0, "pinned": true, "last_visible_mode": 0, "view_mode": "ground", "reduced_motion": false, "camera_mode": "follow", "camera_target": "ranger"},
+			"rpg": {
+				"version": 5, "phase": "safe", "dungeon_clears": 6, "last_clear_reward_id": 6,
+				"selected_dungeon": 3, "highest_dungeon_unlocked": 3, "highest_dungeon_cleared": 2,
+				"stage_clears": {"1": 3, "2": 3}, "current_progression_objective": "ready_dungeon",
+				"hero": {"x": 240.0, "hp": 140, "max_hp": 175, "level": 5, "xp": 42, "atk": 28, "def": 7},
+				"resources": {"wood": 11, "stone": 9, "gold": 220},
+				"cottage_stage": 2, "smithy_stage": 1, "town_hall_stage": 1, "barracks_stage": 1, "medical_camp_stage": 0, "gear_level": 4,
+				"nodes": Format.fresh_nodes(),
+				"plots": {"plot_0": "cottage", "plot_1": "smithy", "plot_2": "town_hall", "plot_3": "barracks", "plot_4": ""},
+				"projects": {},
+				"owned_items": ["sunforged_mace", "whisperwood_bow", "azure_focus_staff"],
+				"equipped_items": {"paladin": "sunforged_mace", "ranger": "whisperwood_bow", "mage": "azure_focus_staff"},
+				"kills": {"goblin": 15, "orc": 12, "blood_monster": 4, "demon": 0}, "wave": 3
+			}
+		}
+	}
+	write(mig_v5_repo.directory.path_join("state.json"), JSON.stringify(v5_payload))
+	var mig5 := mig_v5_repo.load_state(4000)
+	var m5_chars: Dictionary = mig5.state.rpg.characters
+	var m5_ok: bool = (
+		mig5.ok and int(mig5.state.rpg.version) == 6
+		and str(mig5.state.preferences.camera_target) == "founder_ranger"
+		and mig5.state.rpg.plots.size() == 6 and str(mig5.state.rpg.plots.plot_5) == ""
+		and int(m5_chars.founder_paladin.level) == 5 and int(m5_chars.founder_paladin.xp) == 42 and int(m5_chars.founder_paladin.forge_tier) == 4
+		and int(m5_chars.founder_ranger.level) == 5 and int(m5_chars.founder_ranger.xp) == 42 and int(m5_chars.founder_ranger.forge_tier) == 4
+		and int(m5_chars.founder_mage.level) == 5 and int(m5_chars.founder_mage.xp) == 42 and int(m5_chars.founder_mage.forge_tier) == 4
+		and str(m5_chars.founder_paladin.equipment.weapon) == "sunforged_mace"
+		and str(m5_chars.founder_ranger.equipment.weapon) == "whisperwood_bow"
+		and str(m5_chars.founder_mage.equipment.weapon) == "azure_focus_staff"
+		and "hardy" in m5_chars.founder_paladin.traits
+		and "precise" in m5_chars.founder_ranger.traits
+		and "arcane_gifted" in m5_chars.founder_mage.traits
+	)
+	check("M3-D v5->v6 migration inherits 100% level/xp/forge_tier, weapons, founder traits & camera target", m5_ok)
+	check("migrated v5->v6 save persists cleanly", mig_v5_repo.save_state(mig5.state) == OK)
+
+	# =========================================================================
+	# M3-D PHASE D1: INDIVIDUAL CHARACTERS, TRAITS, STATS, BARRACKS CATCH-UP XP
+	# =========================================================================
+	var d1 := RpgState.new()
+	var alden := d1.character("founder_paladin")
+	var lyra := d1.character("founder_ranger")
+	var soren := d1.character("founder_mage")
+	var st_alden := d1.character_stats("founder_paladin")
+	var st_lyra := d1.character_stats("founder_ranger")
+	var st_soren := d1.character_stats("founder_mage")
+	check("M3-D founding heroes have fixed names & thematic traits (Alden:hardy, Lyra:precise, Soren:arcane_gifted)",
+		str(alden.name) == "ALDEN" and "hardy" in alden.traits
+		and str(lyra.name) == "LYRA" and "precise" in lyra.traits
+		and str(soren.name) == "SOREN" and "arcane_gifted" in soren.traits)
+	check("M3-D CharacterStats reflects Hardy (+10% HP), Precise (+6% crit -> 20%), Arcane Gifted (+10% MPOW -> 11)",
+		int(st_alden.max_hp) == 110 and int(st_alden.patk) == 12
+		and is_equal_approx(float(st_lyra.crit_chance), 0.20) and int(st_lyra.max_hp) == 68
+		and int(st_soren.mpow) == 11 and int(st_soren.mres) == 4)
+
+	# Equal active-party XP, 0 XP to reserve character, Barracks +15% catch-up (additive +30% with quick_learner), ends at parity!
+	var xp_test := RpgState.new()
+	xp_test.data.barracks_stage = 1
+	xp_test.data.characters["founder_paladin"].level = 4
+	xp_test.data.characters["founder_ranger"].level = 2 # below highest (4) -> +15% catch-up (1.15x)
+	xp_test.data.characters["founder_mage"].level = 2
+	xp_test.data.characters["founder_mage"].traits = ["arcane_gifted", "quick_learner"] # +15% catchup + 15% quick = 1.30x ADDITIVE!
+	xp_test.data.characters["reserve_test"] = Format.make_character("reserve_test", "TEST", "paladin", "normal", [], "recruit", "reserve", -1, 1, 0, 0)
+	xp_test._stats_cache.clear()
+	check("M3-D Barracks +15% catch-up combines ADDITIVELY with Quick Learner (+30%, NOT 1.3225x)",
+		is_equal_approx(float(xp_test.character_stats("founder_paladin").xp_mult), 1.0)
+		and is_equal_approx(float(xp_test.character_stats("founder_ranger").xp_mult), 1.15)
+		and is_equal_approx(float(xp_test.character_stats("founder_mage").xp_mult), 1.30))
+	# Award a goblin kill (base 12 XP): Paladin +12, Ranger +14 (round 13.8), Mage +16 (round 15.6), Reserve +0!
+	xp_test.award_kill("goblin")
+	check("M3-D active party receives equal base XP scaled by individual xp_mult while reserve gets 0 XP",
+		int(xp_test.character("founder_paladin").xp) == 12
+		and int(xp_test.character("founder_ranger").xp) == 14
+		and int(xp_test.character("founder_mage").xp) == 16
+		and int(xp_test.character("reserve_test").xp) == 0)
+	# Once Ranger catches up to Level 4, catch-up bonus ends immediately!
+	xp_test.data.characters["founder_ranger"].level = 4
+	xp_test._stats_cache.clear()
+	check("M3-D Barracks catch-up XP bonus ends immediately when hero reaches highest trained level",
+		is_equal_approx(float(xp_test.character_stats("founder_ranger").xp_mult), 1.0)
+		and not bool(xp_test.character_stats("founder_ranger").has_catchup_xp))
+
+	# Individual damage (armor vs mres), incapacitation, Medical Camp 2 beds (4x heal, cap 2, auto-release at 100%)
+	var med_test := RpgState.new()
+	med_test.data.medical_camp_stage = 1
+	med_test._sync_all_max_hp(med_test.data, 0)
+	med_test._stats_cache.clear()
+	var soren_phys := med_test.damage_character("founder_mage", 20, "physical") # armor=1 -> 19
+	var soren_mag := med_test.damage_character("founder_mage", 20, "magic") # mres=4 -> 16
+	check("M3-D individual hero defense separates Physical Armor from Magic Resistance", soren_phys == 19 and soren_mag == 16)
+	med_test.damage_character("founder_paladin", 500, "physical")
+	med_test.damage_character("founder_ranger", 30, "physical")
+	check("M3-D downing Paladin marks only Paladin incapacitated while party remains alive",
+		bool(med_test.character("founder_paladin").status.incapacitated)
+		and not bool(med_test.character("founder_ranger").status.incapacitated)
+		and med_test.any_active_alive())
+	check("M3-D Medical Camp allows admitting up to 2 injured heroes (4.0x rapid heal) and enforces cap=2",
+		med_test.assign_med_bed("founder_paladin")
+		and med_test.assign_med_bed("founder_ranger")
+		and not med_test.assign_med_bed("founder_mage")
+		and is_equal_approx(med_test.camp_regen_per_sec("founder_paladin"), Balance.REGEN_BASE * 4.0)
+		and is_equal_approx(med_test.camp_regen_per_sec("founder_mage"), Balance.REGEN_BASE * 2.0))
+	# Healing incapacitated Paladin to >= 50% revives him; healing to 100% auto-releases his bed!
+	var pal_max := int(med_test.character("founder_paladin").max_hp)
+	med_test.heal_character("founder_paladin", int(ceil(float(pal_max) * 0.50)))
+	check("M3-D healing downed hero to 50% revives from incapacitation", not bool(med_test.character("founder_paladin").status.incapacitated))
+	med_test.heal_character("founder_paladin", pal_max)
+	check("M3-D reaching 100% HP auto-releases Medical Camp bed", not bool(med_test.character("founder_paladin").status.in_med_bed) and med_test.med_bed_ids().size() == 1)
 
 	# M3-A Dungeon Farming vs Unlocking Separation
 	var farm_rpg := RpgState.new()
 	check("starts in safe phase at stage 1", farm_rpg.is_safe_phase() and int(farm_rpg.data.selected_dungeon) == 1 and int(farm_rpg.data.highest_dungeon_unlocked) == 1)
-	# Clear Stage 1 twice while Lv < 3 and Gear == 0 -> must NOT unlock Stage 2!
 	var r1 := farm_rpg.start_dungeon()
 	var c1 := farm_rpg.complete_dungeon(int(r1.clear_id))
 	var r2 := farm_rpg.start_dungeon()
@@ -172,35 +317,46 @@ func _run() -> void:
 	check("cannot select locked Stage 2", not farm_rpg.select_dungeon(2))
 	check("duplicate clear_id rejected idempotently", not farm_rpg.complete_dungeon(int(r2.clear_id)).ok)
 
-	# Offline progression must NOT auto-clear or auto-unlock stages
+	# Offline progression policy: NO offline Wood/Stone generation; restores all heroes' HP; 0 stage unlocks
+	farm_rpg.damage_character("founder_paladin", 30)
+	farm_rpg.damage_character("founder_ranger", 25)
 	var off_pre := farm_rpg.apply_offline(3600.0)
-	check("offline pre-Town Hall grants wood/stone, 0 gold, 0 stage unlocks", int(off_pre.gold) == 0 and int(off_pre.wood) == 6 and int(farm_rpg.data.highest_dungeon_unlocked) == 1 and int(farm_rpg.data.dungeon_clears) == 2)
+	check("M3-C/D offline pre-Town Hall grants 0W/0S/0G, restores all heroes' HP, 0 stage unlocks",
+		int(off_pre.gold) == 0 and int(off_pre.wood) == 0 and int(off_pre.stone) == 0
+		and int(farm_rpg.character("founder_paladin").hp) == int(farm_rpg.character("founder_paladin").max_hp)
+		and int(farm_rpg.character("founder_ranger").hp) == int(farm_rpg.character("founder_ranger").max_hp)
+		and int(farm_rpg.data.highest_dungeon_unlocked) == 1 and int(farm_rpg.data.dungeon_clears) == 2)
 
 	# Building progression, unique limits, resource reservation anti-steal & flexible OR unlocks
 	var rpg := RpgState.new()
 	check("building classifications defined (upgradeable vs unique)", str(rpg.building_meta("cottage").kind) == "upgradeable" and str(rpg.building_meta("smithy").kind) == "unique")
 	rpg.add_resource("wood", 5)
 	rpg.add_resource("stone", 3)
-	check("cottage stage 1 builds", rpg.advance_cottage() and int(rpg.data.cottage_stage) == 1 and rpg.smithy_unlocked())
+	check("cottage stage 1 builds and raises roster cap 3->5", rpg.advance_cottage() and int(rpg.data.cottage_stage) == 1 and rpg.roster_capacity() == 5 and rpg.smithy_unlocked())
 	rpg.add_resource("wood", 10)
 	rpg.add_resource("stone", 7)
 	check("1. blacksmith builds (unique cap = 1)", rpg.advance_smithy() and int(rpg.data.smithy_stage) == 1 and not rpg.advance_smithy())
 	check("forge cap is 5 pre-Town Hall", rpg.max_gear_level() == 5)
 
-	# Resource reservation anti-steal test: Hero has 10W, 7S while objective is Town Hall (16W, 12S, 65G)
-	# Cottage Stage 2 costs 8W, 5S (technically affordable!), so can_build_cottage() is true,
-	# but can_auto_build("cottage") MUST be false so Cottage does NOT steal Town Hall's reserved wood/stone!
+	# Player-approved reservation test
 	rpg.add_resource("wood", 10)
 	rpg.add_resource("stone", 7)
-	check("objective is Town Hall with reserved resources", str(rpg.data.current_progression_objective) == "build:town_hall" and int(rpg.reserved_resources().wood) == 16)
-	check("resource reservation blocks Cottage from stealing Town Hall mats", rpg.can_build_cottage() and not rpg.can_auto_build("cottage"))
+	check("M3-C approve Town Hall on plot_2 sets project objective & reserved resources", rpg.approve_build("plot_2", "town_hall") and str(rpg.data.current_progression_objective) == "project:town_hall" and int(rpg.reserved_resources().wood) == 12)
+	check("M3-C unapproved Cottage is NOT auto-built while Town Hall project is active", rpg.can_build_cottage() and not rpg.can_auto_build("cottage"))
+	check("M3-C unpaid project can be cancelled cleanly", rpg.cancel_project("plot_2") and not rpg.data.projects.has("plot_2"))
 
-	# Clear Stage 1 + Forge Gear +1 -> flexibly unlocks Stage 2 WITHOUT forcing selected_dungeon off Stage 1!
+	# Clear Stage 1 + Per-Hero Forge +1 -> unlocks Stage 2 flexibly & increments ONLY forged hero!
 	var s1_raid := rpg.start_dungeon()
 	var s1_clear := rpg.complete_dungeon(int(s1_raid.clear_id))
 	check("Stage 1 cleared (still unlocked=1 before gear/lv3)", s1_clear.ok and int(rpg.data.highest_dungeon_cleared) == 1 and int(rpg.data.highest_dungeon_unlocked) == 1)
 	rpg.add_resource("gold", 30)
-	check("manual forge Gear +1 unlocks Stage 2 flexibly while keeping selected=1", rpg.forge_upgrade() and int(rpg.data.gear_level) == 1 and int(rpg.data.highest_dungeon_unlocked) == 2 and int(rpg.data.selected_dungeon) == 1)
+	var pal_patk_pre := int(rpg.character_stats("founder_paladin").patk)
+	check("M3-D per-hero forge upgrades ONLY Alden (+2 PATK, +1 ARM) & unlocks Stage 2 flexibly",
+		rpg.forge_character("founder_paladin")
+		and int(rpg.character("founder_paladin").forge_tier) == 1
+		and int(rpg.character("founder_ranger").forge_tier) == 0
+		and int(rpg.character_stats("founder_paladin").patk) == pal_patk_pre + 2
+		and int(rpg.data.highest_dungeon_unlocked) == 2 and int(rpg.data.selected_dungeon) == 1)
 	check("player can switch selected_dungeon to Stage 2 and back to Stage 1", rpg.select_dungeon(2) and int(rpg.data.selected_dungeon) == 2 and rpg.cycle_selected_dungeon(-1) and int(rpg.data.selected_dungeon) == 1)
 
 	# Town Hall (unique) + Stage 2 clear -> unlocks Stage 3
@@ -210,12 +366,16 @@ func _run() -> void:
 	check("2. town hall builds (unique cap = 1) & raises forge cap to 20", rpg.advance_town_hall() and int(rpg.data.town_hall_stage) == 1 and not rpg.advance_town_hall() and rpg.max_gear_level() == 20)
 	check("select Stage 2 & clear -> unlocks Stage 3 via Town Hall OR path", rpg.select_dungeon(2) and rpg.complete_dungeon(int(rpg.start_dungeon().clear_id)).ok and int(rpg.data.highest_dungeon_unlocked) == 3)
 
-	# Barracks (+4 ATK, 15% crit) + Stage 3 clear -> unlocks Stage 4 (even without Med Camp!)
-	var atk_pre: int = rpg.effective_atk()
+	# Barracks (unique, NO generic party ATK/Crit buff!) + Stage 3 clear -> unlocks Stage 4
+	var atk_pre := int(rpg.character_stats("founder_paladin").patk)
+	var crit_pre := float(rpg.character_stats("founder_paladin").crit_chance)
 	rpg.add_resource("wood", 16)
 	rpg.add_resource("stone", 12)
 	rpg.add_resource("gold", 115)
-	check("3. barracks builds (unique cap = 1), +4 ATK & 15% crit", rpg.advance_barracks() and not rpg.advance_barracks() and rpg.effective_atk() == atk_pre + 4 and is_equal_approx(rpg.crit_chance(), 0.15))
+	check("3. barracks builds (unique cap = 1) WITHOUT generic ATK/Crit buff (replaced by +15% catch-up XP)",
+		rpg.advance_barracks() and not rpg.advance_barracks()
+		and int(rpg.character_stats("founder_paladin").patk) == atk_pre
+		and is_equal_approx(float(rpg.character_stats("founder_paladin").crit_chance), crit_pre))
 	check("select Stage 3 & clear -> unlocks Stage 4 via Barracks OR path", rpg.select_dungeon(3) and rpg.complete_dungeon(int(rpg.start_dungeon().clear_id)).ok and int(rpg.data.highest_dungeon_unlocked) == 4)
 
 	# Stage 4 Boss clear -> unlocks optional Stage 5 (D4+1) while keeping selected=4!
@@ -228,17 +388,110 @@ func _run() -> void:
 	var boss_kill := rpg.award_kill("demon_boss")
 	check("demon_boss kill recorded under demon kills", boss_kill.ok and int(rpg.data.kills.demon) == 1)
 
-	# Medical Camp (+30 Max HP, 2.0x regen) & Town Hall offline Gold tax
-	var hp_pre := int(rpg.data.hero.max_hp)
+	# Medical Camp (+30 Max HP to all heroes, 2.0x safe regen) & Town Hall offline Gold tax
+	var hp_pre_pal := int(rpg.character("founder_paladin").max_hp)
+	var hp_pre_mag := int(rpg.character("founder_mage").max_hp)
 	var reg_pre: float = rpg.camp_regen_per_sec()
 	rpg.add_resource("wood", 16)
 	rpg.add_resource("stone", 10)
 	rpg.add_resource("gold", 100)
-	check("4. medical camp builds (unique cap = 1), +30 HP & 2.0x regen", rpg.advance_medical_camp() and not rpg.advance_medical_camp() and int(rpg.data.hero.max_hp) == hp_pre + 30 and is_equal_approx(rpg.camp_regen_per_sec(), reg_pre * 2.0))
+	check("4. medical camp builds (unique cap = 1), +30 HP to all heroes & 2.0x regen",
+		rpg.advance_medical_camp("plot_5") and not rpg.advance_medical_camp()
+		and str(rpg.data.plots.plot_5) == "medical_camp"
+		and int(rpg.character("founder_paladin").max_hp) == hp_pre_pal + 30
+		and int(rpg.character("founder_mage").max_hp) == hp_pre_mag + 30
+		and is_equal_approx(rpg.camp_regen_per_sec(), reg_pre * 2.0))
 	var off_tax := rpg.apply_offline(3600.0)
-	check("offline tax grants gold once Town Hall built without changing unlocks", int(off_tax.gold) == 75 and int(rpg.data.highest_dungeon_unlocked) == 5)
+	check("M3-C/D offline post-Town Hall grants Gold tax & 0W/0S without changing unlocks", int(off_tax.gold) == 75 and int(off_tax.wood) == 0 and int(off_tax.stone) == 0 and int(rpg.data.highest_dungeon_unlocked) == 5)
 
-	# Defeat aborts dungeon back to safe keeping dungeon_clears & unlocks
+	# =========================================================================
+	# M3-C DUNGEON-CYCLE NODES, STRICT CONSTRUCTION TIMING & ITEM SHOP CHECKS
+	# =========================================================================
+	var m3c := RpgState.new()
+	for _h: int in 4:
+		m3c.harvest_node("oak_1")
+	for _h: int in 3:
+		m3c.harvest_node("stone_deposit_1")
+	m3c.harvest_node("oak_2")
+	check("M3-C oak_1 (4W) and stone_deposit_1 (3S) deplete to 0 and refuse extra harvest", int(m3c.node_data("oak_1").remaining) == 0 and int(m3c.node_data("stone_deposit_1").remaining) == 0 and not m3c.harvest_node("oak_1").ok and not m3c.harvest_node("stone_deposit_1").ok)
+
+	# Aborted & failed raids must NOT replenish nodes
+	m3c.start_dungeon()
+	m3c.abort_dungeon()
+	m3c.start_dungeon()
+	m3c.respawn_party_after_wipe()
+	check("M3-C aborted and wiped raids do NOT replenish depleted nodes", int(m3c.node_data("oak_1").remaining) == 0 and int(m3c.node_data("stone_deposit_1").remaining) == 0 and int(m3c.node_data("stone_deposit_1").clears_since_depleted) == 0)
+
+	# Clear 1 & 2 replenish Oak (1 clear) and Stone (2 clears)
+	var mr1 := m3c.start_dungeon()
+	var mc1 := m3c.complete_dungeon(int(mr1.clear_id))
+	check("M3-C Clear 1 refills Oaks (1 clear) and advances Stone to 1/2", mc1.ok and int(m3c.node_data("oak_1").remaining) == 4 and int(m3c.node_data("oak_2").remaining) == 4 and int(m3c.node_data("stone_deposit_1").remaining) == 0 and int(m3c.node_data("stone_deposit_1").clears_since_depleted) == 1)
+	var mr2 := m3c.start_dungeon()
+	var mc2 := m3c.complete_dungeon(int(mr2.clear_id))
+	check("M3-C Clear 2 refills depleted Stone Deposit to full 3/3", mc2.ok and int(m3c.node_data("stone_deposit_1").remaining) == 3 and int(m3c.node_data("stone_deposit_1").clears_since_depleted) == 0)
+
+	# Strict raid_eligible construction timing + 6-plot placement validation
+	var btest := RpgState.new()
+	btest.add_resource("wood", 20)
+	btest.add_resource("stone", 15)
+	btest.add_resource("gold", 200)
+	check("M3-C/D plot_0 rejects non-cottage and plot_5 rejects cottage", not btest.approve_build("plot_0", "smithy") and not btest.approve_build("plot_5", "cottage"))
+	check("M3-C Cottage approves & breaks ground on plot_0 (1 clear req)", btest.approve_build("plot_0", "cottage") and btest.break_ground("plot_0") and not btest.cancel_project("plot_0"))
+	var br1 := btest.start_dungeon()
+	check("M3-C under_construction project snapshotted raid_eligible=true at raid start", bool(btest.data.projects["plot_0"].raid_eligible))
+	var bc1 := btest.complete_dungeon(int(br1.clear_id))
+	check("M3-C Cottage completes immediately on final qualifying clear", bc1.ok and "cottage" in bc1.completed_buildings and int(btest.data.cottage_stage) == 1 and not btest.data.projects.has("plot_0"))
+
+	# Approve Smithy on custom plot_5 (new 5th guild plot!), start raid BEFORE break_ground -> MUST NOT count!
+	check("M3-D Smithy approves on custom plot_5", btest.approve_build("plot_5", "smithy") and not btest.approve_build("plot_5", "smithy"))
+	var br2 := btest.start_dungeon()
+	check("M3-C unpaid approved project has raid_eligible=false at raid start", not bool(btest.data.projects["plot_5"].raid_eligible))
+	btest.break_ground("plot_5")
+	var bc2 := btest.complete_dungeon(int(br2.clear_id))
+	check("M3-C raid started before groundbreak does NOT advance Smithy clears_done", bc2.ok and int(btest.data.smithy_stage) == 0 and int(btest.data.projects["plot_5"].clears_done) == 0)
+	var br3 := btest.start_dungeon()
+	var bc3 := btest.complete_dungeon(int(br3.clear_id))
+	check("M3-D qualifying raid completes Smithy on plot_5", bc3.ok and "smithy" in bc3.completed_buildings and int(btest.data.smithy_stage) == 1 and str(btest.data.plots.plot_5) == "smithy")
+
+	# Item Shop Prototype & Physical Armor (def) vs Magic Resistance (mres) separation
+	var shop := RpgState.new()
+	shop.add_resource("gold", 500)
+	var pal_atk0 := int(shop.character_stats("founder_paladin").patk)
+	var pal_arm0 := int(shop.character_stats("founder_paladin").armor)
+	var rng_atk0 := int(shop.character_stats("founder_ranger").patk)
+	var mag_mp0 := int(shop.character_stats("founder_mage").mpow)
+	check("M3-D Sunforged Mace purchase spends 150G, auto-equips Alden (+8 PATK / +5 ARM)",
+		shop.buy_item("sunforged_mace") and not shop.buy_item("sunforged_mace")
+		and int(shop.data.resources.gold) == 350
+		and int(shop.character_stats("founder_paladin").patk) == pal_atk0 + 8
+		and int(shop.character_stats("founder_paladin").armor) == pal_arm0 + 5)
+	check("M3-D toggle_equip unequips and re-equips cleanly",
+		shop.toggle_equip("sunforged_mace") and int(shop.character_stats("founder_paladin").patk) == pal_atk0
+		and shop.toggle_equip("sunforged_mace") and int(shop.character_stats("founder_paladin").patk) == pal_atk0 + 8)
+	check("M3-D Whisperwood Bow equips Lyra (+6 PATK, +15% ASPD)",
+		shop.buy_item("whisperwood_bow")
+		and int(shop.character_stats("founder_ranger").patk) == rng_atk0 + 6
+		and is_equal_approx(float(shop.character_stats("founder_ranger").attack_speed), 1.15))
+	check("M3-D Azure Focus Staff equips Soren (+10 MPOW, 5% MPEN)",
+		shop.buy_item("azure_focus_staff")
+		and int(shop.character_stats("founder_mage").mpow) == mag_mp0 + 10
+		and is_equal_approx(float(shop.character_stats("founder_mage").magic_pen), 0.05))
+
+	# Verify physical DEF vs magic MRES separation directly on EnemyUnit
+	var dummy_boss := Enemy.new()
+	dummy_boss.stats = Balance.ENEMY_TABLE["demon_boss"].duplicate(true) # def=7, mres=10
+	dummy_boss.hp = 500
+	dummy_boss.max_hp = 500
+	dummy_boss.alive = true
+	var phys_dealt := dummy_boss.take_damage(20, 1.0, "physical", 0.0) # 20 - 7 = 13
+	var magic_no_pen := dummy_boss.take_damage(20, 1.0, "magic", 0.0) # 20 - 10 = 10
+	var magic_with_pen := dummy_boss.take_damage(20, 1.0, "magic", 0.05) # 20 - floor(10*0.95)=20-9=11
+	var phys_with_pen := dummy_boss.take_damage(20, 1.0, "physical", 0.05) # physical ignores magic pen -> still 13!
+	dummy_boss.free()
+	check("M3-C/D Physical Armor (def) and Magic Resistance (mres) are strictly separate & Staff 5% pen affects mres only",
+		phys_dealt == 13 and magic_no_pen == 10 and magic_with_pen == 11 and phys_with_pen == 13)
+
+	# Abort dungeon returns to safe keeping dungeon_clears & unlocks
 	var r_abort := rpg.start_dungeon()
 	check("abort_dungeon returns to safe keeping clears", r_abort.ok and rpg.abort_dungeon() and rpg.is_safe_phase())
 

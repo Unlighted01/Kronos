@@ -1,8 +1,10 @@
 extends Node2D
-## 1280x144 side-scrolling auto-move RPG strip with Safe/Dungeon two-phase loop,
-## 4 bespoke 3/4 Camp buildings (Blacksmith, Town Hall, Barracks, Medical Camp) + Starter Cottage,
-## GPU parallax/ground platform, hand-registered forging mallet & escalating Goblin->Demon raids.
+## 1280x144 side-scrolling auto-move RPG strip (M3-D Phase D1):
+## Tightened 6-plot Camp layout (plot_0..plot_5), individual 3-hero active party with independent HP/targeting,
+## readable backline specials (Blood Bolt & Hellfire Shockwave), party-wipe defeat rule,
+## building-click management signals, dungeon-cycle nodes, and Hero Follow / Free / Combat Camera.
 const Balance = preload("res://rpg/RpgBalance.gd")
+const Format = preload("res://core/StateFormat.gd")
 const Prop = preload("res://rpg/WorldProp.gd")
 const Hero = preload("res://rpg/HeroUnit.gd")
 const Enemy = preload("res://rpg/EnemyUnit.gd")
@@ -14,21 +16,25 @@ const VIEW_WIDTH := 320.0
 const VIEW_HEIGHT := 144.0
 const REAR_Y := 116.0
 const FORE_Y := 120.0
-const MAX_POPUPS := 12
+const MAX_POPUPS := 14
 const MAX_SPARKS := 24
-const MAX_VFX := 16
-const HERO_ROSTER := ["paladin", "ranger", "mage"]
-const ENEMY_ACTORS := ["goblin", "orc", "blood_monster", "demon"]
+const MAX_VFX := 18
+const HERO_CLASSES := ["paladin", "ranger", "mage", "civilian"]
 const FORGE_ARC_DEG := [-56.0, -72.0, -86.0, -94.0, -96.0, -60.0, -32.0, -30.0, -36.0, -44.0, -50.0, -54.0, -55.0, -55.0, -54.0, -54.0, -55.0, -56.0]
 
 signal world_changed
+signal camera_pref_changed(cam_mode: String, cam_target: String)
+signal building_clicked(building_key: String)
 
 var catalog: RefCounted
 var state: RefCounted
 var manifest: Dictionary = {}
 var view_mode := "ground"
 var reduced_motion := false
-var hero_actor_id := "paladin"
+var camera_mode := "follow"
+var camera_target := "founder_paladin"
+var _saved_cam_mode := "follow"
+var _saved_cam_target := "founder_paladin"
 var camera_x := 0.0
 var ticks := 0
 
@@ -91,10 +97,10 @@ func _ready() -> void:
 		_vfx_tex = catalog.acquire("rpg_vfx") as Texture2D
 	_sync_layers_texture()
 	_build_props()
-	_build_hero()
+	_build_party()
+	_sync_party_stats()
 	brain.forge_impact.connect(_on_forge_impact)
-	# SAFE PHASE by default: zero monster spawns until player starts a Dungeon raid!
-	camera_x = clampf(hero.position.x - VIEW_WIDTH * 0.45, 0.0, WORLD_WIDTH - VIEW_WIDTH)
+	camera_x = _desired_camera_x()
 	_world_layer.position.x = -roundf(camera_x)
 	_backdrop_layer.queue_redraw()
 
@@ -114,7 +120,7 @@ func _register_assets() -> void:
 			registered_sheets[sheet_key] = true
 
 func _actor_sheet_key(actor_id: String) -> String:
-	if actor_id in HERO_ROSTER:
+	if actor_id in HERO_CLASSES:
 		return "rpg_heroes"
 	return "rpg_mobs"
 
@@ -127,7 +133,8 @@ func _sync_layers_texture() -> void:
 
 func _build_props() -> void:
 	var props_tex := catalog.acquire("rpg_props") as Texture2D
-	for fx: float in [6.0, 618.0, 646.0]:
+	# Tightened Camp boundary fences (x=688, 714) and signpost (x=740) inside 1280px
+	for fx: float in [6.0, 688.0, 714.0]:
 		var fence := Prop.new()
 		fence.position = Vector2(fx, REAR_Y - 1.0)
 		fence.z_index = 1
@@ -136,32 +143,29 @@ func _build_props() -> void:
 		decor_props.append(fence)
 
 	var sign_node := Prop.new()
-	sign_node.position = Vector2(674.0, REAR_Y - 1.0)
+	sign_node.position = Vector2(740.0, REAR_Y - 1.0)
 	sign_node.z_index = 1
 	sign_node.setup("signpost", props_tex, manifest.props, 0, reduced_motion)
 	_world_layer.add_child(sign_node)
 	decor_props.append(sign_node)
 
-	var smithy_built := int(state.data.smithy_stage) >= 1
-	var hall_built := int(state.data.town_hall_stage) >= 1
-	var barracks_built := int(state.data.barracks_stage) >= 1
-	var med_built := int(state.data.medical_camp_stage) >= 1
 	var spec_list := [
-		["cottage", "cottage", 56.0, REAR_Y, 1, int(state.data.cottage_stage), true],
-		["smithy", "smithy", 158.0, REAR_Y, 1, int(state.data.smithy_stage), true],
-		["weapon_rack", "weapon_rack", 220.0, REAR_Y, 1, 0, smithy_built],
-		["anvil", "anvil", 205.0, FORE_Y, 3, 0, smithy_built],
-		["barrel", "barrel", 228.0, FORE_Y, 3, 0, smithy_built],
-		["town_hall", "town_hall", 296.0, REAR_Y, 1, int(state.data.town_hall_stage), true],
-		["notice_board", "notice_board", 365.0, REAR_Y, 1, 0, hall_built],
-		["campfire", "campfire", 376.0, FORE_Y, 3, 0, true],
-		["barracks", "barracks", 438.0, REAR_Y, 1, int(state.data.barracks_stage), true],
-		["training_dummy", "training_dummy", 496.0, FORE_Y, 3, 0, barracks_built],
-		["medical_camp", "medical_camp", 556.0, REAR_Y, 1, int(state.data.medical_camp_stage), true],
-		["herb_cauldron", "herb_cauldron", 610.0, FORE_Y, 3, 0, med_built],
-		["oak_1", "oak", 735.0, REAR_Y, 1, 0, true],
-		["stone_deposit", "stone_deposit", 835.0, REAR_Y, 1, 0, true],
-		["oak_2", "oak", 925.0, REAR_Y, 1, 0, true],
+		["cottage", "cottage", 50.0, REAR_Y, 1, int(state.data.cottage_stage), true],
+		["smithy", "smithy", 158.0, REAR_Y, 1, int(state.data.smithy_stage), false],
+		["weapon_rack", "weapon_rack", 124.0, REAR_Y, 1, 0, false],
+		["anvil", "anvil", 186.0, FORE_Y, 3, 0, false],
+		["barrel", "barrel", 200.0, FORE_Y, 3, 0, false],
+		["town_hall", "town_hall", 274.0, REAR_Y, 1, int(state.data.town_hall_stage), false],
+		["notice_board", "notice_board", 312.0, REAR_Y, 1, 0, false],
+		["campfire", "campfire", 332.0, FORE_Y, 3, 0, true],
+		["barracks", "barracks", 390.0, REAR_Y, 1, int(state.data.barracks_stage), false],
+		["training_dummy", "training_dummy", 424.0, FORE_Y, 3, 0, false],
+		["medical_camp", "medical_camp", 506.0, REAR_Y, 1, int(state.data.medical_camp_stage), false],
+		["herb_cauldron", "herb_cauldron", 538.0, FORE_Y, 3, 0, false],
+		["oak_1", "oak", 785.0, REAR_Y, 1, 0, true],
+		["stone_deposit_1", "stone_deposit", 885.0, REAR_Y, 1, 0, true],
+		["oak_2", "oak", 980.0, REAR_Y, 1, 0, true],
+		["stone_deposit_2", "stone_deposit", 1070.0, REAR_Y, 1, 0, true],
 		["mine_entrance", "mine_entrance", 1190.0, REAR_Y, 1, 0, true]
 	]
 	for item: Array in spec_list:
@@ -172,59 +176,202 @@ func _build_props() -> void:
 		node.setup(str(item[1]), props_tex, manifest.props, int(item[5]), reduced_motion)
 		_world_layer.add_child(node)
 		props[str(item[0])] = node
+	_sync_building_props()
+	_sync_resource_nodes()
+
+func _sync_resource_nodes() -> void:
+	for nkey: String in Format.NODE_KEYS:
+		if props.has(nkey):
+			props[nkey].sync_node_state(state.node_data(nkey))
 
 func _sync_building_props() -> void:
-	var smithy_built := int(state.data.smithy_stage) >= 1
-	var hall_built := int(state.data.town_hall_stage) >= 1
-	var barracks_built := int(state.data.barracks_stage) >= 1
-	var med_built := int(state.data.medical_camp_stage) >= 1
-	if props.has("smithy"):
-		props["smithy"].set_stage(int(state.data.smithy_stage))
-	for key: String in ["anvil", "barrel", "weapon_rack"]:
-		if props.has(key):
-			props[key].visible = smithy_built
-	if props.has("town_hall"):
-		props["town_hall"].set_stage(int(state.data.town_hall_stage))
-	if props.has("notice_board"):
-		props["notice_board"].visible = hall_built
-	if props.has("barracks"):
-		props["barracks"].set_stage(int(state.data.barracks_stage))
-	if props.has("training_dummy"):
-		props["training_dummy"].visible = barracks_built
-	if props.has("medical_camp"):
-		props["medical_camp"].set_stage(int(state.data.medical_camp_stage))
-	if props.has("herb_cauldron"):
-		props["herb_cauldron"].visible = med_built
+	if props.has("cottage"):
+		props["cottage"].position.x = float(Balance.PLOT_SPECS.plot_0.x)
+		props["cottage"].set_stage(int(state.data.cottage_stage))
+		props["cottage"].visible = true
+
+	var guild_keys := ["smithy", "town_hall", "barracks", "medical_camp"]
+	for bkey: String in guild_keys:
+		if not props.has(bkey):
+			continue
+		var pid: String = state.building_plot(bkey)
+		var st: int = state.building_stage(bkey)
+		var has_proj: bool = state.building_has_project(bkey)
+		if pid.is_empty() and st <= 0 and not has_proj:
+			props[bkey].visible = false
+		else:
+			var px := float(Balance.PLOT_SPECS.get(pid, {}).get("x", 158.0))
+			props[bkey].position.x = px
+			props[bkey].set_stage(st)
+			props[bkey].visible = true
+			# Foreground-tucked auxiliary stations strictly inside each building's own [-48, +48] plot envelope
+			if bkey == "smithy":
+				var built := st >= 1
+				if props.has("anvil"):
+					props["anvil"].position.x = px + 28.0
+					props["anvil"].visible = built
+				if props.has("barrel"):
+					props["barrel"].position.x = px + 42.0
+					props["barrel"].visible = built
+				if props.has("weapon_rack"):
+					props["weapon_rack"].position.x = px - 34.0
+					props["weapon_rack"].visible = built
+			elif bkey == "town_hall":
+				if props.has("notice_board"):
+					props["notice_board"].position.x = px + 38.0
+					props["notice_board"].visible = st >= 1
+			elif bkey == "barracks":
+				if props.has("training_dummy"):
+					props["training_dummy"].position.x = px + 34.0
+					props["training_dummy"].visible = st >= 1
+			elif bkey == "medical_camp":
+				if props.has("herb_cauldron"):
+					props["herb_cauldron"].position.x = px + 32.0
+					props["herb_cauldron"].visible = st >= 1
+	if props.has("smithy") and not props["smithy"].visible:
+		for key: String in ["anvil", "barrel", "weapon_rack"]:
+			if props.has(key):
+				props[key].visible = false
+	if props.has("town_hall") and not props["town_hall"].visible and props.has("notice_board"):
+		props["notice_board"].visible = false
+	if props.has("barracks") and not props["barracks"].visible and props.has("training_dummy"):
+		props["training_dummy"].visible = false
+	if props.has("medical_camp") and not props["medical_camp"].visible and props.has("herb_cauldron"):
+		props["herb_cauldron"].visible = false
 	if _shadow_layer != null:
 		_shadow_layer.queue_redraw()
 
-func _build_hero() -> void:
-	var heroes_tex := catalog.acquire("rpg_heroes") as Texture2D
-	var lead_x := clampf(float(state.data.hero.x), 32.0, WORLD_WIDTH - 40.0)
-	hero = Hero.new()
-	hero.position = Vector2(lead_x, FORE_Y)
-	hero.z_index = 6
-	hero.setup(manifest.actors["paladin"], heroes_tex, int(state.data.hero.hp), int(state.data.hero.max_hp), "paladin", "melee", true)
-	hero.strike_triggered.connect(_on_unit_strike.bind(hero))
-	hero.death_finished.connect(_on_hero_death_finished)
-	_world_layer.add_child(hero)
-
+func _build_party() -> void:
+	if is_instance_valid(hero):
+		hero.queue_free()
+		hero = null
+	for comp: Hero in companions:
+		if is_instance_valid(comp):
+			comp.queue_free()
 	companions.clear()
-	var comp_specs := [
-		["ranger", "ranged_bow", -24.0, 5],
-		["mage", "ranged_magic", -46.0, 4]
-	]
-	for item: Array in comp_specs:
-		var cid := str(item[0])
-		if not manifest.actors.has(cid):
-			continue
-		var comp := Hero.new()
-		comp.position = Vector2(clampf(lead_x + float(item[2]), 24.0, WORLD_WIDTH - 40.0), FORE_Y)
-		comp.z_index = int(item[3])
-		comp.setup(manifest.actors[cid], heroes_tex, int(state.data.hero.hp), int(state.data.hero.max_hp), cid, str(item[1]), false)
-		comp.strike_triggered.connect(_on_unit_strike.bind(comp))
-		_world_layer.add_child(comp)
-		companions.append(comp)
+
+	var heroes_tex := catalog.acquire("rpg_heroes") as Texture2D
+	var lead_x := clampf(float(state.data.get("lead_x", 160.0)), 32.0, WORLD_WIDTH - 40.0)
+	var ids: Array[String] = state.active_party_ids()
+	var offsets := [0.0, -24.0, -46.0]
+	var z_order := [6, 5, 4]
+
+	for i: int in ids.size():
+		var cid := ids[i]
+		var c: Dictionary = state.character(cid)
+		var cls_id := str(c.get("class_id", "paladin"))
+		var actor_key := cls_id if manifest.actors.has(cls_id) else "paladin"
+		var cls_spec: Dictionary = Balance.CLASS_SPECS.get(cls_id, Balance.CLASS_SPECS["paladin"])
+		var unit := Hero.new()
+		var off := float(offsets[i]) if i < offsets.size() else -float(i) * 22.0
+		unit.position = Vector2(clampf(lead_x + off, 24.0, WORLD_WIDTH - 40.0), FORE_Y)
+		unit.z_index = int(z_order[i]) if i < z_order.size() else 4
+		unit.setup(manifest.actors[actor_key], heroes_tex, int(c.hp), int(c.max_hp), cls_id, str(cls_spec.combat_role), true, cid)
+		unit.strike_triggered.connect(_on_unit_strike.bind(unit))
+		unit.death_finished.connect(_on_hero_death_finished)
+		_world_layer.add_child(unit)
+		if i == 0:
+			hero = unit
+		else:
+			companions.append(unit)
+
+func _sync_party_stats() -> void:
+	for unit: Hero in party_members():
+		var c: Dictionary = state.character(unit.char_id)
+		var st: Dictionary = state.character_stats(unit.char_id)
+		unit.sync_from_character(c, st)
+
+func refresh_buildings() -> void:
+	_sync_building_props()
+	_sync_party_stats()
+	if _fx_layer != null:
+		_fx_layer.queue_redraw()
+	world_changed.emit()
+
+func refresh_equipment() -> void:
+	_sync_party_stats()
+	world_changed.emit()
+
+func _normalize_cam_target(target: String) -> String:
+	var legacy := {"paladin": "founder_paladin", "ranger": "founder_ranger", "mage": "founder_mage"}
+	if legacy.has(target) and state.data.characters.has(legacy[target]):
+		return str(legacy[target])
+	if state.data.characters.has(target):
+		return target
+	return state.lead_character_id()
+
+func apply_camera_preference(mode: String, target: String) -> void:
+	camera_mode = mode if mode in ["follow", "free"] else "follow"
+	camera_target = _normalize_cam_target(target)
+	_saved_cam_mode = camera_mode
+	_saved_cam_target = camera_target
+	if is_instance_valid(hero) and _world_layer != null:
+		camera_x = _desired_camera_x()
+		_world_layer.position.x = -roundf(camera_x)
+
+func set_camera_follow(target_id: String, emit_pref := true) -> void:
+	var norm := _normalize_cam_target(target_id)
+	camera_target = norm
+	_saved_cam_mode = "follow"
+	_saved_cam_target = norm
+	if not state.is_dungeon_phase():
+		camera_mode = "follow"
+	if emit_pref:
+		camera_pref_changed.emit(_saved_cam_mode, _saved_cam_target)
+	world_changed.emit()
+
+func set_camera_free(emit_pref := true) -> void:
+	_saved_cam_mode = "free"
+	if not state.is_dungeon_phase():
+		camera_mode = "free"
+	if emit_pref:
+		camera_pref_changed.emit(_saved_cam_mode, _saved_cam_target)
+	world_changed.emit()
+
+func pan_camera(delta_x: float) -> void:
+	if camera_mode == "combat" or state.is_dungeon_phase():
+		return
+	if camera_mode != "free":
+		camera_mode = "free"
+		_saved_cam_mode = "free"
+		camera_pref_changed.emit(_saved_cam_mode, _saved_cam_target)
+	camera_x = clampf(camera_x + delta_x, 0.0, WORLD_WIDTH - VIEW_WIDTH)
+	if _world_layer != null:
+		_world_layer.position.x = -roundf(camera_x)
+	if _backdrop_layer != null:
+		_backdrop_layer.queue_redraw()
+	world_changed.emit()
+
+func restore_camera_from_raid() -> void:
+	camera_mode = _saved_cam_mode if _saved_cam_mode in ["follow", "free"] else "follow"
+	camera_target = _normalize_cam_target(_saved_cam_target)
+	world_changed.emit()
+
+func _camera_target_unit() -> Hero:
+	for u: Hero in party_members():
+		if u.char_id == camera_target:
+			return u
+	return hero
+
+func _frontmost_living_x() -> float:
+	var found := false
+	var best_x := 160.0
+	for u: Hero in party_members():
+		if u.alive:
+			if not found or u.position.x > best_x:
+				best_x = u.position.x
+				found = true
+	return best_x if found else (hero.position.x if is_instance_valid(hero) else 160.0)
+
+func _desired_camera_x() -> float:
+	if not is_instance_valid(hero):
+		return clampf(camera_x, 0.0, WORLD_WIDTH - VIEW_WIDTH)
+	if camera_mode == "combat":
+		return clampf(_frontmost_living_x() - 124.0, 0.0, WORLD_WIDTH - VIEW_WIDTH)
+	if camera_mode == "free":
+		return clampf(camera_x, 0.0, WORLD_WIDTH - VIEW_WIDTH)
+	var unit := _camera_target_unit()
+	return clampf(unit.position.x - VIEW_WIDTH * 0.45, 0.0, WORLD_WIDTH - VIEW_WIDTH)
 
 func party_members() -> Array[Hero]:
 	var all: Array[Hero] = []
@@ -235,6 +382,18 @@ func party_members() -> Array[Hero]:
 			all.append(comp)
 	return all
 
+func _find_unit_by_id(cid: String) -> Hero:
+	for u: Hero in party_members():
+		if u.char_id == cid:
+			return u
+	return null
+
+func _any_unit_alive() -> bool:
+	for u: Hero in party_members():
+		if u.alive:
+			return true
+	return false
+
 func dungeon_remaining_count() -> int:
 	var living := 0
 	for e: Node2D in enemies:
@@ -243,12 +402,13 @@ func dungeon_remaining_count() -> int:
 	return living + _dungeon_queue.size()
 
 func start_dungeon_raid() -> bool:
-	if not state.is_safe_phase() or not hero.alive:
+	if not state.is_safe_phase() or not state.any_active_alive():
 		return false
 	var spec: Dictionary = state.start_dungeon()
 	if not spec.get("ok", false):
 		return false
 	_clear_enemies()
+	projectiles.clear()
 	_dungeon_queue.clear()
 	for kind_v: Variant in spec.roster:
 		_dungeon_queue.append(str(kind_v))
@@ -258,11 +418,30 @@ func start_dungeon_raid() -> bool:
 	_dungeon_gold_mult = float(spec.get("gold_mult", 1.0))
 	_dungeon_spawn_interval = float(spec.get("spawn_interval", 2.2))
 	_spawn_timer = 0.0
+	if camera_mode != "combat":
+		_saved_cam_mode = camera_mode
+		_saved_cam_target = camera_target
+	camera_mode = "combat"
 	brain.clear_priority()
 	brain.clear_task()
+	_sync_party_stats()
 	_add_popup(hero.position + Vector2(0, -34), "RAID %s: %s!" % [str(spec.tag), str(spec.label)], Color("ff9f68"))
 	_spawn_next_from_queue(1165.0)
 	_spawn_timer = _dungeon_spawn_interval
+	world_changed.emit()
+	return true
+
+func abort_dungeon_raid() -> bool:
+	if not state.abort_dungeon():
+		return false
+	_clear_enemies()
+	_dungeon_queue.clear()
+	projectiles.clear()
+	brain.clear_priority()
+	brain.clear_safe_tasks()
+	_sync_party_stats()
+	restore_camera_from_raid()
+	_add_popup(hero.position + Vector2(0, -34), "RAID ABORTED", Color("f0d8a8"))
 	world_changed.emit()
 	return true
 
@@ -278,6 +457,7 @@ func _spawn_next_from_queue(at_x := 1165.0) -> void:
 	unit.z_index = 4
 	unit.setup(kind, spec, manifest.actors[actor_id], tex)
 	unit.strike_hero.connect(_on_enemy_strike)
+	unit.special_triggered.connect(_on_enemy_special)
 	unit.died.connect(_on_enemy_died)
 	_world_layer.add_child(unit)
 	enemies.append(unit)
@@ -322,17 +502,13 @@ func reset_world() -> void:
 	brain.clear_priority()
 	brain.clear_task()
 	brain.forge_cycles_left = 0
-	props["cottage"].set_stage(0)
 	_sync_building_props()
-	for key: String in ["oak_1", "oak_2", "stone_deposit"]:
-		props[key].respawn_timer = 0.0
-		props[key].hits_left = props[key].max_hits
-		props[key].sprite.modulate = Color.WHITE
-	hero.revive(float(state.data.hero.x), int(state.data.hero.hp), int(state.data.hero.max_hp))
-	for i: int in companions.size():
-		if is_instance_valid(companions[i]):
-			var off := -24.0 if i == 0 else -46.0
-			companions[i].revive(clampf(hero.position.x + off, 24.0, WORLD_WIDTH - 40.0), int(state.data.hero.hp), int(state.data.hero.max_hp))
+	_sync_resource_nodes()
+	_build_party()
+	_sync_party_stats()
+	restore_camera_from_raid()
+	camera_x = _desired_camera_x()
+	_world_layer.position.x = -roundf(camera_x)
 	_fx_layer.queue_redraw()
 	world_changed.emit()
 
@@ -343,16 +519,16 @@ func step_simulation(delta: float) -> void:
 	ticks += 1
 	if not reduced_motion:
 		_cloud_drift = fposmod(_cloud_drift + delta * 3.5, WORLD_WIDTH)
-	hero.tick_timers(delta)
-	for comp: Hero in companions:
-		if is_instance_valid(comp):
-			comp.tick_timers(delta)
-	brain.step_party(delta, party_members(), state, props, enemies, reduced_motion)
-	state.set_hero_x(hero.position.x)
+	var party := party_members()
+	for unit: Hero in party:
+		unit.tick_timers(delta)
+	brain.step_party(delta, party, state, props, enemies, reduced_motion)
+	if is_instance_valid(hero):
+		state.set_lead_x(hero.position.x)
 
 	for enemy: Node2D in enemies:
 		if is_instance_valid(enemy):
-			enemy.step_ai(delta, hero.position.x, hero.alive)
+			enemy.step_ai(delta, party)
 
 	_step_spawner(delta)
 	_step_projectiles(delta)
@@ -360,8 +536,11 @@ func step_simulation(delta: float) -> void:
 	_step_vfx(delta)
 	_step_popups(delta)
 
-	var desired_cam := clampf(hero.position.x - VIEW_WIDTH * 0.45, 0.0, WORLD_WIDTH - VIEW_WIDTH)
-	camera_x = lerpf(camera_x, desired_cam, minf(1.0, delta * 6.0))
+	var desired_cam := _desired_camera_x()
+	if camera_mode == "free" or reduced_motion:
+		camera_x = desired_cam
+	else:
+		camera_x = lerpf(camera_x, desired_cam, minf(1.0, delta * 6.0))
 	_world_layer.position.x = -roundf(camera_x)
 	_backdrop_layer.queue_redraw()
 	_shadow_layer.queue_redraw()
@@ -369,10 +548,7 @@ func step_simulation(delta: float) -> void:
 	world_changed.emit()
 
 func _step_spawner(delta: float) -> void:
-	# SAFE PHASE rule: zero monsters ever spawn while phase == "safe"
-	if not state.is_dungeon_phase():
-		return
-	if _dungeon_queue.is_empty():
+	if not state.is_dungeon_phase() or _dungeon_queue.is_empty():
 		return
 	var living := 0
 	for e: Node2D in enemies:
@@ -385,23 +561,37 @@ func _step_spawner(delta: float) -> void:
 			_spawn_timer = _dungeon_spawn_interval
 
 func _step_projectiles(delta: float) -> void:
+	var party := party_members()
 	for i: int in range(projectiles.size() - 1, -1, -1):
 		var proj: Dictionary = projectiles[i]
-		proj.x = float(proj.x) + float(proj.dir) * 210.0 * delta
+		var spd := float(proj.get("speed", 210.0))
+		proj.x = float(proj.x) + float(proj.dir) * spd * delta
 		proj.life = float(proj.life) - delta
 		var hit := false
-		for enemy: Node2D in enemies:
-			if is_instance_valid(enemy) and enemy.alive and absf(enemy.position.x - float(proj.x)) <= 14.0:
-				var dealt: int = enemy.take_damage(int(proj.damage), float(proj.dir))
-				var is_crit := bool(proj.get("crit", false))
-				var pkind := str(proj.get("kind", "arrow"))
-				if pkind == "arcane":
-					_spawn_vfx("lightning_strike", enemy.position, false, Color("89e8ff"))
-				else:
-					_spawn_vfx("hit_slash", enemy.position + Vector2(0, -14), float(proj.dir) < 0.0, Color("b8f0a8"))
-				_add_popup(enemy.position + Vector2(0, -28), ("-%d!" if is_crit else "-%d") % dealt, Color("89e8ff") if pkind == "arcane" else (Color("ff9f43") if is_crit else Color("ffe28a")))
-				hit = true
-				break
+		if str(proj.get("team", "hero")) == "enemy":
+			var target_cid := str(proj.get("target_cid", ""))
+			for u: Hero in party:
+				if not u.alive:
+					continue
+				if not target_cid.is_empty() and u.char_id != target_cid:
+					continue
+				if absf(u.position.x - float(proj.x)) <= 12.0:
+					_apply_damage_to_hero(u, int(proj.damage), float(proj.dir), str(proj.get("damage_type", "physical")), false)
+					hit = true
+					break
+		else:
+			for enemy: Node2D in enemies:
+				if is_instance_valid(enemy) and enemy.alive and absf(enemy.position.x - float(proj.x)) <= 14.0:
+					var dealt: int = enemy.take_damage(int(proj.damage), float(proj.dir), str(proj.get("damage_type", "physical")), float(proj.get("penetration_pct", 0.0)))
+					var is_crit := bool(proj.get("crit", false))
+					var pkind := str(proj.get("kind", "arrow"))
+					if pkind == "arcane":
+						_spawn_vfx("lightning_strike", enemy.position, false, Color("89e8ff"))
+					else:
+						_spawn_vfx("hit_slash", enemy.position + Vector2(0, -14), float(proj.dir) < 0.0, Color("b8f0a8"))
+					_add_popup(enemy.position + Vector2(0, -28), ("-%d!" if is_crit else "-%d") % dealt, Color("89e8ff") if pkind == "arcane" else (Color("ff9f43") if is_crit else Color("ffe28a")))
+					hit = true
+					break
 		if hit or float(proj.life) <= 0.0 or float(proj.x) < 0.0 or float(proj.x) > WORLD_WIDTH:
 			projectiles.remove_at(i)
 
@@ -438,16 +628,7 @@ func _spawn_vfx(vfx_id: String, pos: Vector2, flip_h := false, tint := Color.WHI
 	if not items.has(vfx_id):
 		return
 	var spec: Dictionary = items[vfx_id]
-	vfx_fx.append({
-		"id": vfx_id,
-		"x": pos.x,
-		"y": pos.y,
-		"age": 0.0,
-		"fps": float(spec.fps),
-		"frames": int(spec.frames),
-		"flip_h": flip_h,
-		"tint": tint
-	})
+	vfx_fx.append({"id": vfx_id, "x": pos.x, "y": pos.y, "age": 0.0, "fps": float(spec.fps), "frames": int(spec.frames), "flip_h": flip_h, "tint": tint})
 	if vfx_fx.size() > MAX_VFX:
 		vfx_fx.pop_front()
 
@@ -474,20 +655,23 @@ func _on_unit_strike(clip_name: String, facing_dir: float, unit: Hero) -> void:
 	if not is_instance_valid(unit) or not unit.alive:
 		return
 	var ctx := unit.action_context()
-	var hid := str(unit.actor.actor_id)
+	var cid := unit.char_id
 
 	# 1. Ranged combat attacks (STRICT: only ranged roles; Paladin melee-only never shoots!)
 	if ctx.begins_with("ranged") or clip_name == "attack03":
 		if not unit.is_ranged_role():
 			return
-		var is_magic := str(unit.combat_role) == "ranged_magic"
-		var roll: Dictionary = state.roll_hero_damage(true)
-		var scaled_dmg := maxi(1, int(roundf(float(roll.damage) * (0.50 if is_magic else 0.40))))
+		var roll: Dictionary = state.roll_character_attack(cid)
+		var is_magic := str(roll.damage_type) == "magic"
 		projectiles.append({
+			"team": "hero",
 			"x": unit.position.x + facing_dir * 10.0,
 			"y": FORE_Y - 13.0,
 			"dir": facing_dir,
-			"damage": scaled_dmg,
+			"speed": 210.0,
+			"damage": int(roll.damage),
+			"damage_type": str(roll.damage_type),
+			"penetration_pct": float(roll.magic_pen),
 			"crit": bool(roll.crit),
 			"kind": "arcane" if is_magic else "arrow",
 			"life": 0.90
@@ -502,28 +686,32 @@ func _on_unit_strike(clip_name: String, facing_dir: float, unit: Hero) -> void:
 			_spawn_vfx("hit_slash", props["training_dummy"].position + Vector2(0, -14), facing_dir < 0.0, Color("ffe580"))
 		return
 
-	# 3. SAFE Building construction (coordinated ownership via PartyCoordinator)
+	# 3. SAFE Building groundbreaking (coordinated ownership via PartyCoordinator, keyed by char_id & plot_id)
 	if ctx.begins_with("build:"):
-		var bkey := ctx.trim_prefix("build:")
-		if props.has(bkey):
+		var plot_id := ctx.trim_prefix("build:")
+		var bkey := str(state.data.projects.get(plot_id, {}).get("building", ""))
+		if not bkey.is_empty() and props.has(bkey):
 			props[bkey].pulse_hit()
-		if brain.coordinator.on_build_swing(hid, bkey):
-			_finish_building_construction(bkey)
+		var req_swings := int(state.character_stats(cid).get("build_swings", 3))
+		if brain.coordinator.on_build_swing(cid, plot_id, req_swings):
+			_finish_groundbreak(plot_id)
 		return
 
-	# 4. SAFE Resource harvesting (any party hero owning the node reservation)
+	# 4. SAFE Resource harvesting
 	if ctx.begins_with("gather:"):
 		var prop_key := ctx.trim_prefix("gather:")
 		var prop: Node2D = props.get(prop_key)
-		if prop != null and prop.is_harvestable():
+		if prop != null and prop.is_harvestable() and state.is_node_harvestable(prop_key):
 			if prop.strike_harvest():
-				var res: String = prop.resource_type()
-				state.add_resource(res, 1)
-				_add_popup(prop.position + Vector2(0, -34), "+1 %s" % res.to_upper(), Color("c4e68a") if res == "wood" else Color("d5dce4"))
-				brain.coordinator.on_gather_completed(hid, prop_key)
+				var hres: Dictionary = state.harvest_node(prop_key)
+				_sync_resource_nodes()
+				if hres.get("ok", false):
+					var res := str(hres.resource)
+					_add_popup(prop.position + Vector2(0, -34), "+1 %s" % res.to_upper(), Color("c4e68a") if res == "wood" else Color("d5dce4"))
+				brain.coordinator.on_gather_completed(cid, prop_key)
 		return
 
-	# 5. Melee Dungeon combat (STRICT: only melee role — Paladin!)
+	# 5. Melee Dungeon combat (STRICT: only melee role!)
 	if not unit.is_melee_role():
 		return
 	var target: Node2D = null
@@ -535,9 +723,9 @@ func _on_unit_strike(clip_name: String, facing_dir: float, unit: Hero) -> void:
 				best_dist = d
 				target = enemy
 	if target != null:
-		var roll: Dictionary = state.roll_hero_damage(false)
+		var roll: Dictionary = state.roll_character_attack(cid)
 		var dmg := int(roll.damage) + (2 if clip_name == "attack02" else 0)
-		var dealt: int = target.take_damage(dmg, facing_dir)
+		var dealt: int = target.take_damage(dmg, facing_dir, "physical", 0.0)
 		var is_crit := bool(roll.crit)
 		if is_crit or clip_name == "attack02":
 			_spawn_vfx("crit_impact", target.position + Vector2(0, -14), false, Color("ffe89e"))
@@ -545,51 +733,65 @@ func _on_unit_strike(clip_name: String, facing_dir: float, unit: Hero) -> void:
 			_spawn_vfx("hit_slash", target.position + Vector2(0, -14), facing_dir < 0.0, Color("ffe89e"))
 		_add_popup(target.position + Vector2(0, -28), ("CRIT -%d" if is_crit else "-%d") % dealt, Color("ff9f43") if is_crit else Color("fff0bc"))
 
-func _finish_building_construction(bkey: String) -> void:
-	brain.coordinator.on_build_finished(bkey)
-	var built := false
-	match bkey:
-		"cottage":
-			if state.advance_cottage():
-				built = true
-				var st := int(state.data.cottage_stage)
-				props["cottage"].set_stage(st)
-				hero.sync_hp(int(state.data.hero.hp), int(state.data.hero.max_hp))
-				_add_popup(props["cottage"].position + Vector2(0, -48), "STAGE %d!" % st, Color("ffe28a"))
-		"smithy":
-			if state.advance_smithy():
-				built = true
-				_sync_building_props()
-				_add_popup(props["smithy"].position + Vector2(0, -48), "SMITHY BUILT!", Color("ffe28a"))
-				brain.queue_forge(2)
-		"town_hall":
-			if state.advance_town_hall():
-				built = true
-				_sync_building_props()
-				_add_popup(props["town_hall"].position + Vector2(0, -56), "TOWN HALL!", Color("ffe28a"))
-		"barracks":
-			if state.advance_barracks():
-				built = true
-				_sync_building_props()
-				_add_popup(props["barracks"].position + Vector2(0, -54), "BARRACKS! +ATK", Color("ff9f68"))
-		"medical_camp":
-			if state.advance_medical_camp():
-				built = true
-				_sync_building_props()
-				hero.sync_hp(int(state.data.hero.hp), int(state.data.hero.max_hp))
-				_add_popup(props["medical_camp"].position + Vector2(0, -48), "MED CAMP! +HP", Color("8cf0a4"))
-	if built and props.has(bkey):
-		_spawn_vfx("heal_aura" if bkey == "medical_camp" else "sparkle_burst", props[bkey].position + Vector2(0, -24), false, Color("8cf0a4") if bkey == "medical_camp" else Color("ffe28a"))
+func _finish_groundbreak(plot_id: String) -> void:
+	var proj: Dictionary = state.data.projects.get(plot_id, {})
+	var bkey := str(proj.get("building", ""))
+	var req := int(proj.get("clears_required", 1))
+	brain.coordinator.on_build_finished(plot_id)
+	if state.break_ground(plot_id):
+		_sync_building_props()
+		var title := str(Balance.BUILDING_META.get(bkey, {}).get("label", bkey.to_upper()))
+		var px := float(Balance.PLOT_SPECS.get(plot_id, {}).get("x", 158.0))
+		_add_popup(Vector2(px, REAR_Y - 42.0), "%s 0/%d RAID!" % [title, req], Color("ffe28a"))
+		_spawn_vfx("sparkle_burst", Vector2(px, REAR_Y - 22.0), false, Color("ffe28a"))
+		world_changed.emit()
 
-func _on_enemy_strike(enemy: Node2D, raw_damage: int, knock_dir: float) -> void:
-	if not hero.alive or not is_instance_valid(enemy):
+func _apply_damage_to_hero(unit: Hero, raw_damage: int, knock_dir: float, damage_type := "physical", heavy_vfx := false) -> void:
+	if not is_instance_valid(unit) or not unit.alive:
 		return
-	if absf(enemy.position.x - hero.position.x) > float(enemy.stats.reach) + 10.0:
+	var dealt: int = state.damage_character(unit.char_id, raw_damage, damage_type)
+	var new_hp := int(state.character(unit.char_id).get("hp", 0))
+	unit.take_hit(knock_dir, new_hp)
+	_spawn_vfx("crit_impact" if heavy_vfx else "hit_slash", unit.position + Vector2(0, -14), knock_dir < 0.0, Color("c896ff") if damage_type == "magic" else Color("ff8078"))
+	_add_popup(unit.position + Vector2(0, -30), "-%d" % dealt, Color("d4a4ff") if damage_type == "magic" else Color("ff786e"))
+	if new_hp <= 0:
+		_add_popup(unit.position + Vector2(0, -40), "%s DOWN!" % str(state.character(unit.char_id).get("name", "HERO")), Color("ff9f68"))
+
+func _on_enemy_strike(enemy: Node2D, target: Node2D, raw_damage: int, knock_dir: float) -> void:
+	if not is_instance_valid(enemy):
 		return
-	var dealt: int = state.damage_hero(raw_damage)
-	hero.take_hit(knock_dir, int(state.data.hero.hp))
-	_spawn_vfx("crit_impact" if enemy.kind == "demon_boss" else "hit_slash", hero.position + Vector2(0, -14), knock_dir < 0.0, Color("ff8078"))
-	_add_popup(hero.position + Vector2(0, -30), "-%d" % dealt, Color("ff786e"))
+	var hit_unit: Hero = target as Hero
+	if hit_unit == null or not is_instance_valid(hit_unit) or not hit_unit.alive:
+		return
+	if absf(enemy.position.x - hit_unit.position.x) > float(enemy.stats.reach) + 12.0:
+		return
+	_apply_damage_to_hero(hit_unit, raw_damage, knock_dir, "physical", enemy.kind == "demon_boss")
+
+func _on_enemy_special(enemy: Node2D, special_kind: String, target: Node2D, raw_damage: int) -> void:
+	if not is_instance_valid(enemy) or not enemy.alive:
+		return
+	if special_kind == "blood_bolt" and target is Hero and is_instance_valid(target) and target.alive:
+		var dir := -1.0 if target.position.x < enemy.position.x else 1.0
+		var bolt_dmg := maxi(1, int(roundf(float(raw_damage) * 0.65)))
+		projectiles.append({
+			"team": "enemy",
+			"target_cid": str(target.char_id),
+			"x": enemy.position.x + dir * 10.0,
+			"y": FORE_Y - 14.0,
+			"dir": dir,
+			"speed": 175.0,
+			"damage": bolt_dmg,
+			"damage_type": "physical",
+			"kind": "blood_bolt",
+			"life": 1.15
+		})
+	elif special_kind == "hellfire_wave":
+		var wave_dmg := maxi(1, int(roundf(float(raw_damage) * 0.55)))
+		_spawn_vfx("lightning_strike", enemy.position + Vector2(-28, 0), false, Color("ff8068"))
+		for u: Hero in party_members():
+			if u.alive and absf(u.position.x - enemy.position.x) <= 135.0:
+				var dir := -1.0 if u.position.x <= enemy.position.x else 1.0
+				_apply_damage_to_hero(u, wave_dmg, dir, "magic", true)
 
 func _on_enemy_died(enemy: Node2D) -> void:
 	if not is_instance_valid(enemy):
@@ -598,14 +800,15 @@ func _on_enemy_died(enemy: Node2D) -> void:
 	var result: Dictionary = state.award_kill(enemy.kind, _dungeon_gold_mult)
 	if result.get("ok", false):
 		_add_popup(enemy.position + Vector2(0, -24), "+%dG" % int(result.gold), Color("ffd866"))
-		if result.get("leveled", false):
-			hero.sync_hp(int(state.data.hero.hp), int(state.data.hero.max_hp))
-			_spawn_vfx("heal_aura", hero.position, false, Color("ffe580"))
-			_add_popup(hero.position + Vector2(0, -40), "LV %d!" % int(state.data.hero.level), Color("8cf0a4"))
+		for lid_v: Variant in result.get("leveled_ids", []):
+			var u := _find_unit_by_id(str(lid_v))
+			if u != null:
+				u.sync_from_character(state.character(u.char_id), state.character_stats(u.char_id))
+				_spawn_vfx("heal_aura", u.position, false, Color("ffe580"))
+				_add_popup(u.position + Vector2(0, -40), "LV %d!" % int(state.character(u.char_id).get("level", 1)), Color("8cf0a4"))
 	enemies.erase(enemy)
 	enemy.queue_free()
 
-	# Check Dungeon Wave Clear -> Idempotent reward + auto-return to SAFE PHASE
 	if state.is_dungeon_phase() and _dungeon_queue.is_empty():
 		var still_alive := false
 		for e: Node2D in enemies:
@@ -615,26 +818,50 @@ func _on_enemy_died(enemy: Node2D) -> void:
 		if not still_alive:
 			var clear_res: Dictionary = state.complete_dungeon(_dungeon_clear_id)
 			if clear_res.get("ok", false):
-				hero.sync_hp(int(state.data.hero.hp), int(state.data.hero.max_hp))
-				_add_popup(hero.position + Vector2(0, -42), "CLEAR! +%dG" % int(clear_res.gold), Color("8cf0a4"))
+				_sync_resource_nodes()
+				_sync_building_props()
+				_sync_party_stats()
+				restore_camera_from_raid()
+				_add_popup(Vector2(_frontmost_living_x(), FORE_Y - 42.0), "CLEAR! +%dG" % int(clear_res.gold), Color("8cf0a4"))
+				for lid_v: Variant in clear_res.get("leveled_ids", []):
+					var u := _find_unit_by_id(str(lid_v))
+					if u != null:
+						_spawn_vfx("heal_aura", u.position, false, Color("ffe580"))
+						_add_popup(u.position + Vector2(0, -40), "LV %d!" % int(state.character(u.char_id).get("level", 1)), Color("8cf0a4"))
+				var completed: Array = clear_res.get("completed_buildings", [])
+				for bkey_v: Variant in completed:
+					var bkey := str(bkey_v)
+					var title := str(Balance.BUILDING_META.get(bkey, {}).get("label", bkey.to_upper()))
+					if props.has(bkey):
+						_spawn_vfx("heal_aura" if bkey == "medical_camp" else "sparkle_burst", props[bkey].position + Vector2(0, -24), false, Color("8cf0a4") if bkey == "medical_camp" else Color("ffe28a"))
+						_add_popup(props[bkey].position + Vector2(0, -48), "%s BUILT!" % title, Color("ffe28a"))
+					if bkey == "smithy":
+						brain.queue_forge(2)
 				var unlocked_st := int(clear_res.get("unlocked_stage", 0))
 				if unlocked_st > 0:
-					_add_popup(hero.position + Vector2(0, -28), "UNLOCK %s!" % Balance.stage_tag(unlocked_st), Color("ffe28a"))
-				else:
-					_add_popup(hero.position + Vector2(0, -28), "SAFE PHASE", Color("a8d8ff"))
+					_add_popup(Vector2(_frontmost_living_x(), FORE_Y - 28.0), "UNLOCK %s!" % Balance.stage_tag(unlocked_st), Color("ffe28a"))
+				elif completed.is_empty():
+					_add_popup(Vector2(_frontmost_living_x(), FORE_Y - 28.0), "SAFE PHASE", Color("a8d8ff"))
 
-func _on_hero_death_finished() -> void:
+func _on_hero_death_finished(_unit: Node2D) -> void:
+	# M3-D Wipe Rule: raid ends in defeat ONLY when ALL active heroes are incapacitated!
+	if _any_unit_alive():
+		return
 	_clear_enemies()
+	projectiles.clear()
 	_dungeon_queue.clear()
-	state.respawn_hero()
-	hero.revive(float(state.data.hero.x), int(state.data.hero.hp), int(state.data.hero.max_hp))
-	for i: int in companions.size():
-		if is_instance_valid(companions[i]):
-			var off := -24.0 if i == 0 else -46.0
-			companions[i].revive(clampf(hero.position.x + off, 24.0, WORLD_WIDTH - 40.0), int(state.data.hero.hp), int(state.data.hero.max_hp))
+	state.respawn_party_after_wipe()
+	var base_x := float(state.data.get("lead_x", 136.0))
+	var party := party_members()
+	for i: int in party.size():
+		var u := party[i]
+		var c: Dictionary = state.character(u.char_id)
+		var off := 0.0 if i == 0 else (-24.0 if i == 1 else -46.0)
+		u.revive(clampf(base_x + off, 24.0, WORLD_WIDTH - 40.0), int(c.hp), int(c.max_hp), false)
 	brain.clear_priority()
 	brain.clear_safe_tasks()
-	_add_popup(hero.position + Vector2(0, -34), "SAFE RECOVERY", Color("a8d8ff"))
+	restore_camera_from_raid()
+	_add_popup(Vector2(base_x, FORE_Y - 34.0), "PARTY RECOVERY", Color("a8d8ff"))
 
 func click_world(screen_point: Vector2) -> bool:
 	var world_pt := screen_point + Vector2(camera_x, 0.0)
@@ -644,7 +871,7 @@ func click_world(screen_point: Vector2) -> bool:
 				brain.set_priority("enemy", enemy)
 				_add_popup(enemy.position + Vector2(0, -32), "TARGET!", Color("ff9f68"))
 				return true
-	var click_order := ["mine_entrance", "anvil", "smithy", "town_hall", "barracks", "medical_camp", "oak_1", "oak_2", "stone_deposit", "cottage"]
+	var click_order := ["mine_entrance", "anvil", "smithy", "town_hall", "barracks", "medical_camp", "oak_1", "oak_2", "stone_deposit_1", "stone_deposit_2", "cottage"]
 	for key: String in click_order:
 		var prop: Node2D = props.get(key)
 		if prop != null and prop.visible and prop.hit_rect().has_point(world_pt - prop.position):
@@ -654,22 +881,16 @@ func click_world(screen_point: Vector2) -> bool:
 				else:
 					_add_popup(prop.position + Vector2(0, -42), "RAID ACTIVE", Color("ff9f68"))
 				return true
-			if key in ["anvil", "smithy"] and int(state.data.smithy_stage) >= 1:
+			if key == "anvil" and int(state.data.smithy_stage) >= 1:
 				brain.queue_forge(2)
 				_add_popup(props["anvil"].position + Vector2(0, -28), "FORGE!", Color("ffd866"))
 				return true
-			if key in ["smithy", "town_hall", "barracks", "medical_camp"]:
+			if key in ["cottage", "smithy", "town_hall", "barracks", "medical_camp"]:
 				return _handle_building_click(key, prop)
-			if key == "cottage":
-				if state.can_build_cottage():
-					brain.request_safe_priority("cottage", props, state, party_members())
-					_add_popup(prop.position + Vector2(0, -42), "BUILD", Color("c4e68a"))
-				else:
-					var cost: Dictionary = state.next_cottage_cost()
-					var msg := "MAX STAGE" if cost.is_empty() else "NEED %dW %dS" % [int(cost.wood), int(cost.stone)]
-					_add_popup(prop.position + Vector2(0, -42), msg, Color("f0d8a8"))
-				return true
 			if not prop.is_harvestable():
+				var n: Dictionary = state.node_data(key)
+				var left_c := maxi(1, int(n.get("replenish_clears", 1)) - int(n.get("clears_since_depleted", 0)))
+				_add_popup(prop.position + Vector2(0, -36), "CLEAR %d RAID" % left_c, Color("f0d8a8"))
 				return true
 			brain.request_safe_priority(key, props, state, party_members())
 			_add_popup(prop.position + Vector2(0, -36), "GATHER", Color("c4e68a"))
@@ -677,40 +898,22 @@ func click_world(screen_point: Vector2) -> bool:
 	return false
 
 func _handle_building_click(key: String, prop: Node2D) -> bool:
-	var cost: Dictionary = Balance.BUILDING_COSTS[key]
-	if key == "smithy":
-		if state.can_build_smithy():
-			brain.request_safe_priority("smithy", props, state, party_members())
-			_add_popup(prop.position + Vector2(0, -36), "BUILD SMITHY", Color("c4e68a"))
-		else:
-			_add_popup(prop.position + Vector2(0, -36), "NEED COTTAGE 1" if not state.smithy_unlocked() else "NEED %dW %dS" % [int(cost.wood), int(cost.stone)], Color("f0d8a8"))
+	var pid: String = state.building_plot(key)
+	var stage: int = state.building_stage(key)
+	# Clicking a completed building (or Cottage at any stage) opens its real 320x288 Management Service UI!
+	if key == "cottage" or stage >= 1:
+		building_clicked.emit(key)
 		return true
-	if key == "town_hall":
-		if int(state.data.town_hall_stage) >= 1:
-			_add_popup(prop.position + Vector2(0, -50), "HALL +25%G", Color("ffe28a"))
-		elif state.can_build_town_hall():
-			brain.request_safe_priority("town_hall", props, state, party_members())
-			_add_popup(prop.position + Vector2(0, -46), "BUILD HALL", Color("c4e68a"))
+	if not pid.is_empty() and state.data.projects.has(pid):
+		var p: Dictionary = state.data.projects[pid]
+		if str(p.status) == "under_construction":
+			_add_popup(prop.position + Vector2(0, -44), "BUILD %d/%d" % [int(p.clears_done), int(p.clears_required)], Color("ffe28a"))
+		elif state.can_break_ground(pid):
+			brain.request_safe_priority(pid, props, state, party_members())
+			_add_popup(prop.position + Vector2(0, -44), "BREAK GROUND", Color("c4e68a"))
 		else:
-			_add_popup(prop.position + Vector2(0, -46), "NEED SMITHY" if not state.town_hall_unlocked() else "NEED %dW %dS %dG" % [int(cost.wood), int(cost.stone), int(cost.gold)], Color("f0d8a8"))
-		return true
-	if key == "barracks":
-		if int(state.data.barracks_stage) >= 1:
-			_add_popup(prop.position + Vector2(0, -50), "+4ATK 15%CRIT", Color("ff9f68"))
-		elif state.can_build_barracks():
-			brain.request_safe_priority("barracks", props, state, party_members())
-			_add_popup(prop.position + Vector2(0, -46), "BUILD BARRACKS", Color("c4e68a"))
-		else:
-			_add_popup(prop.position + Vector2(0, -46), "NEED HALL" if not state.barracks_unlocked() else "NEED %dW %dS %dG" % [int(cost.wood), int(cost.stone), int(cost.gold)], Color("f0d8a8"))
-		return true
-	if key == "medical_camp":
-		if int(state.data.medical_camp_stage) >= 1:
-			_add_popup(prop.position + Vector2(0, -46), "2.5X HEAL +30HP", Color("8cf0a4"))
-		elif state.can_build_medical_camp():
-			brain.request_safe_priority("medical_camp", props, state, party_members())
-			_add_popup(prop.position + Vector2(0, -44), "BUILD MED", Color("c4e68a"))
-		else:
-			_add_popup(prop.position + Vector2(0, -44), "NEED HALL" if not state.medical_camp_unlocked() else "NEED %dW %dS %dG" % [int(cost.wood), int(cost.stone), int(cost.gold)], Color("f0d8a8"))
+			var c: Dictionary = state.building_cost(key)
+			_add_popup(prop.position + Vector2(0, -44), "NEED %dW %dS" % [int(c.get("wood", 0)), int(c.get("stone", 0))], Color("f0d8a8"))
 		return true
 	return false
 
@@ -747,7 +950,6 @@ func _draw_backdrop() -> void:
 	_draw_layer_band("ground")
 
 func _draw_building_shadows() -> void:
-	# Grounded ambient contact shadows beneath every building & camp station so nothing ever floats
 	var shd := Color(0.11, 0.14, 0.16, 0.42)
 	var soft := Color(0.11, 0.14, 0.16, 0.22)
 	var building_spans := {
@@ -770,20 +972,26 @@ func _draw_building_shadows() -> void:
 		var st: Node2D = props.get(station_key)
 		if st != null and st.visible:
 			_shadow_layer.draw_rect(Rect2(st.position.x - 9.0, FORE_Y - 1.0, 18.0, 2.0), shd)
+	# Subtle plot stakes on unclaimed Camp guild plots (plot_1..plot_5)
+	for pid: String in state.guild_plot_keys():
+		if state.plot_building(pid).is_empty() and not state.data.projects.has(pid):
+			var px := float(Balance.PLOT_SPECS[pid].x)
+			_shadow_layer.draw_rect(Rect2(px - 22.0, REAR_Y - 2.0, 44.0, 3.0), Color(0.28, 0.24, 0.18, 0.42))
+			_shadow_layer.draw_rect(Rect2(px - 21.0, REAR_Y - 8.0, 2.0, 7.0), Color("8c6844"))
+			_shadow_layer.draw_rect(Rect2(px + 19.0, REAR_Y - 8.0, 2.0, 7.0), Color("8c6844"))
+			var tag := str(Balance.PLOT_SPECS[pid].label)
+			Type.text(_shadow_layer, tag, Vector2(px - float(Type.width(tag)) * 0.5, REAR_Y - 12.0), Color(0.86, 0.78, 0.62, 0.78), 1)
 
 func _draw_fx() -> void:
 	var shadow := Color(0.11, 0.14, 0.16, 0.45)
-	if is_instance_valid(hero):
-		_fx_layer.draw_rect(Rect2(hero.position.x - 6, FORE_Y - 1, 12, 2), shadow)
-	for comp: Hero in companions:
-		if is_instance_valid(comp) and comp.alive:
-			_fx_layer.draw_rect(Rect2(comp.position.x - 6, FORE_Y - 1, 12, 2), shadow)
+	for u: Hero in party_members():
+		_fx_layer.draw_rect(Rect2(u.position.x - 6, FORE_Y - 1, 12, 2), shadow)
 	for enemy: Node2D in enemies:
 		if is_instance_valid(enemy) and enemy.alive:
 			var shift := 3.0 if enemy.actor.facing_left else -3.0
 			_fx_layer.draw_rect(Rect2(enemy.position.x - 7 + shift, FORE_Y - 1, 14, 2), shadow)
 
-	if brain.is_forging_active() and is_instance_valid(hero) and absf(hero.position.x - brain.ANVIL_STAND_X) <= 3.5:
+	if brain.is_forging_active() and is_instance_valid(hero) and absf(hero.position.x - brain.anvil_stand_x(props)) <= 3.5:
 		var cyc := clampi(brain.forge_cycle_idx, 0, FORGE_ARC_DEG.size() - 1)
 		var lean := -1.0 if cyc in [2, 3, 4] else (1.0 if cyc in [6, 7] else 0.0)
 		var hand := Vector2(hero.position.x + 6.0 + lean, FORE_Y - 11.0)
@@ -802,14 +1010,19 @@ func _draw_fx() -> void:
 
 	for proj: Dictionary in projectiles:
 		var pkind := str(proj.get("kind", "arrow"))
+		var px := roundf(float(proj.x))
+		var py := roundf(float(proj.y))
+		var tail := -float(proj.dir) * 4.0
 		if pkind == "arcane":
-			var px := roundf(float(proj.x))
-			var py := roundf(float(proj.y))
-			var tail := -float(proj.dir) * 4.0
 			_fx_layer.draw_rect(Rect2(px + tail - 1.0, py - 1.0, 2, 2), Color("6878c4"))
 			_fx_layer.draw_rect(Rect2(px - 3.0, py - 3.0, 6, 6), Color(0.24, 0.89, 1.0, 0.45))
 			_fx_layer.draw_rect(Rect2(px - 2.0, py - 2.0, 4, 4), Color("3de3ff"))
 			_fx_layer.draw_rect(Rect2(px - 1.0, py - 1.0, 2, 2), Color("ffffff"))
+		elif pkind == "blood_bolt":
+			_fx_layer.draw_rect(Rect2(px + tail - 1.0, py - 1.0, 2, 2), Color("6e1824"))
+			_fx_layer.draw_rect(Rect2(px - 3.0, py - 2.0, 6, 4), Color(0.92, 0.22, 0.28, 0.6))
+			_fx_layer.draw_rect(Rect2(px - 2.0, py - 1.0, 4, 2), Color("ff4858"))
+			_fx_layer.draw_rect(Rect2(px - 1.0, py - 1.0, 2, 1), Color("ffd0c8"))
 		elif _arrow_tex != null:
 			var pos := Vector2(float(proj.x) - 16.0, float(proj.y) - 16.0)
 			if float(proj.dir) < 0.0:
@@ -839,6 +1052,17 @@ func _draw_fx() -> void:
 			else:
 				var dst := Rect2(roundf(float(fx.x) - float(anch[0])), roundf(float(fx.y) - float(anch[1])), cw, ch)
 				_fx_layer.draw_texture_rect_region(_vfx_tex, dst, src, tint)
+
+	for pid: String in state.data.projects:
+		var p: Dictionary = state.data.projects[pid]
+		var px := float(Balance.PLOT_SPECS.get(pid, {}).get("x", 158.0))
+		var badge := "%d/%d" % [int(p.clears_done), int(p.clears_required)] if str(p.status) == "under_construction" else "SITE"
+		var bw := float(Type.width(badge)) + 6.0
+		var bx := roundf(px - bw * 0.5)
+		var by := REAR_Y - 40.0
+		_fx_layer.draw_rect(Rect2(bx, by, bw, 10.0), Color(0.10, 0.13, 0.17, 0.86))
+		_fx_layer.draw_rect(Rect2(bx, by, bw, 10.0), Color("e6b05c") if str(p.status) == "under_construction" else Color("8eb07c"), false, 1.0)
+		Type.text(_fx_layer, badge, Vector2(bx + 3.0, by + 2.0), Color("ffe89e") if str(p.status) == "under_construction" else Color("c4e68a"), 1)
 
 	for pop: Dictionary in popups:
 		var text := str(pop.text)

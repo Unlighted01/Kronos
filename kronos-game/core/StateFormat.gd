@@ -1,17 +1,31 @@
 extends RefCounted
-## Validated RPG save schema v4 with seamless v1->v2->v3->v4 migration; strict finite bounds.
-const VERSION := 4
+## Validated RPG save schema v6 with seamless v1->v2->v3->v4->v5->v6 migration; strict finite bounds.
+## Phase D1 introduces individual character records, active_party roster, 6 Camp plots, and founder migration.
+const Balance = preload("res://rpg/RpgBalance.gd")
+const Stats = preload("res://rpg/CharacterStats.gd")
+
+const VERSION := 6
 const MAX_CATCHUP_SECONDS := 28800.0
 const MAX_WORLD_X := 1280.0
 const VIEW_MODES := ["ground", "scene", "clear"]
 const PHASES := ["safe", "dungeon"]
+const CAMERA_MODES := ["follow", "free"]
+const CLASS_IDS := ["civilian", "paladin", "ranger", "mage"]
+const RARITY_IDS := ["normal", "rare", "epic", "legendary", "unique"]
+const ASSIGNMENTS := ["active_party", "reserve", "training", "recovery", "town_duty"]
 const ENEMY_KEYS := ["goblin", "orc", "blood_monster", "demon"]
 const RESOURCE_KEYS := ["wood", "stone", "gold"]
+const NODE_KEYS := ["oak_1", "oak_2", "stone_deposit_1", "stone_deposit_2"]
+const PLOT_KEYS := ["plot_0", "plot_1", "plot_2", "plot_3", "plot_4", "plot_5"]
+const BUILDING_KEYS := ["cottage", "smithy", "town_hall", "barracks", "medical_camp"]
+const PROJECT_STATUSES := ["approved", "under_construction"]
+const VALID_SCALES := [1.0, 2.0, 3.0]
 const MAX_COTTAGE_STAGE := 4
 const MAX_SMITHY_STAGE := 1
 const MAX_TOWN_HALL_STAGE := 1
 const MAX_BARRACKS_STAGE := 1
 const MAX_MEDICAL_CAMP_STAGE := 1
+const MAX_TAVERN_STAGE := 4
 const MAX_GEAR_LEVEL := 20
 const MAX_STAGE_ID := 99
 
@@ -24,13 +38,108 @@ static func fresh(now: int) -> Dictionary:
 			"pinned": true,
 			"last_visible_mode": 0,
 			"view_mode": "ground",
-			"reduced_motion": false
+			"reduced_motion": false,
+			"camera_mode": "follow",
+			"camera_target": "founder_paladin"
 		},
 		"rpg": fresh_rpg()
 	}
 
-static func fresh_rpg() -> Dictionary:
+static func fresh_nodes() -> Dictionary:
 	return {
+		"oak_1": {"remaining": 4, "max_yield": 4, "clears_since_depleted": 0, "replenish_clears": 1},
+		"oak_2": {"remaining": 4, "max_yield": 4, "clears_since_depleted": 0, "replenish_clears": 1},
+		"stone_deposit_1": {"remaining": 3, "max_yield": 3, "clears_since_depleted": 0, "replenish_clears": 2},
+		"stone_deposit_2": {"remaining": 3, "max_yield": 3, "clears_since_depleted": 0, "replenish_clears": 2}
+	}
+
+static func fresh_plots() -> Dictionary:
+	return {
+		"plot_0": "cottage",
+		"plot_1": "",
+		"plot_2": "",
+		"plot_3": "",
+		"plot_4": "",
+		"plot_5": ""
+	}
+
+static func neutral_potential() -> Dictionary:
+	return {
+		"start_hp": 0.0, "start_patk": 0.0, "start_mpow": 0.0, "start_armor": 0.0, "start_mres": 0.0,
+		"growth_hp": 0.0, "growth_patk": 0.0, "growth_mpow": 0.0, "growth_armor": 0.0, "growth_mres": 0.0
+	}
+
+static func make_character(
+	char_id: String,
+	char_name: String,
+	cls_id: String,
+	rarity := "normal",
+	traits: Array = [],
+	origin := "founder",
+	assignment := "active_party",
+	party_slot := 0,
+	level := 1,
+	xp := 0,
+	forge_tier := 0,
+	weapon_id := "",
+	rpg_context: Dictionary = {}
+) -> Dictionary:
+	var c := {
+		"id": char_id,
+		"name": char_name,
+		"origin": origin,
+		"class_id": cls_id,
+		"evolution_id": "",
+		"rarity": rarity,
+		"level": clampi(level, 1, 999),
+		"xp": maxi(0, xp),
+		"hp": 100,
+		"max_hp": 100,
+		"potential": neutral_potential(),
+		"traits": traits.duplicate(),
+		"assignment": assignment,
+		"party_slot": party_slot,
+		"equipment": {"weapon": weapon_id, "armor": "", "accessory": ""},
+		"forge_tier": clampi(forge_tier, 0, MAX_GEAR_LEVEL),
+		"skills": [],
+		"visual_tint": "#ffffff",
+		"status": {
+			"incapacitated": false,
+			"training_target_class": "",
+			"training_clears_done": 0,
+			"training_clears_required": 0,
+			"training_raid_eligible": false,
+			"in_med_bed": false
+		}
+	}
+	var computed: Dictionary = Stats.compute(c, rpg_context)
+	c.max_hp = int(computed.max_hp)
+	c.hp = c.max_hp
+	return c
+
+static func fresh_characters(rpg_context: Dictionary = {}) -> Dictionary:
+	var chars: Dictionary = {}
+	for f: Dictionary in Balance.FOUNDER_SPECS:
+		var cid := str(f.id)
+		chars[cid] = make_character(
+			cid,
+			str(f.name),
+			str(f.class_id),
+			"normal",
+			f.traits,
+			"founder",
+			"active_party",
+			int(f.party_slot),
+			1,
+			0,
+			0,
+			"",
+			rpg_context
+		)
+	return chars
+
+static func fresh_rpg() -> Dictionary:
+	var base := {
 		"version": VERSION,
 		"phase": "safe",
 		"dungeon_clears": 0,
@@ -39,26 +148,29 @@ static func fresh_rpg() -> Dictionary:
 		"selected_dungeon": 1,
 		"highest_dungeon_cleared": 0,
 		"stage_clears": {"1": 0, "2": 0, "3": 0, "4": 0},
-		"current_progression_objective": "build:cottage_1",
-		"hero": {
-			"x": 160.0,
-			"hp": 100,
-			"max_hp": 100,
-			"level": 1,
-			"xp": 0,
-			"atk": 14,
-			"def": 2
-		},
+		"current_progression_objective": "ready_dungeon",
+		"lead_x": 160.0,
+		"active_party": ["founder_paladin", "founder_ranger", "founder_mage"],
+		"characters": {},
+		"next_char_seq": 1,
 		"resources": {"wood": 0, "stone": 0, "gold": 0},
+		"nodes": fresh_nodes(),
+		"plots": fresh_plots(),
+		"projects": {},
+		"owned_items": [],
 		"cottage_stage": 0,
 		"smithy_stage": 0,
 		"town_hall_stage": 0,
 		"barracks_stage": 0,
 		"medical_camp_stage": 0,
-		"gear_level": 0,
+		"tavern_stage": 0,
+		"tavern_clear_counter": 0,
+		"tavern_visitors": [],
 		"kills": {"goblin": 0, "orc": 0, "blood_monster": 0, "demon": 0},
 		"wave": 1
 	}
+	base.characters = fresh_characters(base)
+	return base
 
 static func migrate_v1(state: Dictionary) -> Dictionary:
 	if not state is Dictionary or not state.get("preferences") is Dictionary or not state.get("rpg") is Dictionary:
@@ -99,7 +211,7 @@ static func migrate_v3(state: Dictionary) -> Dictionary:
 	if not state is Dictionary or not state.get("preferences") is Dictionary or not state.get("rpg") is Dictionary:
 		return {}
 	var next := state.duplicate(true)
-	next.rpg.version = VERSION
+	next.rpg.version = 4
 	next.rpg.phase = "safe"
 	var clears := maxi(0, int(next.rpg.get("dungeon_clears", 0)))
 	var unlocked := 1
@@ -125,7 +237,136 @@ static func migrate_v3(state: Dictionary) -> Dictionary:
 	if not next.rpg.has("stage_clears"):
 		next.rpg.stage_clears = {"1": clears, "2": 0, "3": 0, "4": 0}
 	if not next.rpg.has("current_progression_objective"):
-		next.rpg.current_progression_objective = "build:cottage_1" if int(next.rpg.get("cottage_stage", 0)) == 0 else "ready_dungeon"
+		next.rpg.current_progression_objective = "ready_dungeon"
+	return migrate_v4(next)
+
+static func migrate_v4(state: Dictionary) -> Dictionary:
+	if not state is Dictionary or not state.get("preferences") is Dictionary or not state.get("rpg") is Dictionary:
+		return {}
+	var next := state.duplicate(true)
+	var sc := float(next.preferences.get("ui_scale", 1.0))
+	if sc not in VALID_SCALES:
+		next.preferences.ui_scale = 2.0 if sc > 1.0 and sc < 2.5 else (3.0 if sc >= 2.5 else 1.0)
+	if not next.preferences.has("camera_mode") or str(next.preferences.camera_mode) not in CAMERA_MODES:
+		next.preferences.camera_mode = "follow"
+	if not next.preferences.has("camera_target"):
+		next.preferences.camera_target = "paladin"
+
+	next.rpg.version = 5
+	next.rpg.phase = "safe"
+	if not next.rpg.has("nodes") or not next.rpg.nodes is Dictionary:
+		next.rpg.nodes = fresh_nodes()
+	if not next.rpg.has("plots") or not next.rpg.plots is Dictionary:
+		var plots := fresh_plots()
+		if int(next.rpg.get("smithy_stage", 0)) >= 1:
+			plots.plot_1 = "smithy"
+		if int(next.rpg.get("town_hall_stage", 0)) >= 1:
+			plots.plot_2 = "town_hall"
+		if int(next.rpg.get("barracks_stage", 0)) >= 1:
+			plots.plot_3 = "barracks"
+		if int(next.rpg.get("medical_camp_stage", 0)) >= 1:
+			plots.plot_4 = "medical_camp"
+		next.rpg.plots = plots
+	if not next.rpg.has("projects") or not next.rpg.projects is Dictionary:
+		next.rpg.projects = {}
+	else:
+		for pid: Variant in next.rpg.projects:
+			if next.rpg.projects[pid] is Dictionary:
+				next.rpg.projects[pid].raid_eligible = false
+	if not next.rpg.has("owned_items") or not next.rpg.owned_items is Array:
+		next.rpg.owned_items = []
+	if not next.rpg.has("equipped_items") or not next.rpg.equipped_items is Dictionary:
+		next.rpg.equipped_items = {"paladin": "", "ranger": "", "mage": ""}
+	return migrate_v5(next)
+
+static func migrate_v5(state: Dictionary) -> Dictionary:
+	if not state is Dictionary or not state.get("preferences") is Dictionary or not state.get("rpg") is Dictionary:
+		return {}
+	var next := state.duplicate(true)
+	# Map legacy camera_target class keys to founder character IDs
+	var legacy_cam_map := {
+		"paladin": "founder_paladin",
+		"ranger": "founder_ranger",
+		"mage": "founder_mage"
+	}
+	var ct := str(next.preferences.get("camera_target", "founder_paladin"))
+	if legacy_cam_map.has(ct):
+		next.preferences.camera_target = legacy_cam_map[ct]
+	elif ct.is_empty():
+		next.preferences.camera_target = "founder_paladin"
+
+	var rpg: Dictionary = next.rpg
+	rpg.version = VERSION
+	rpg.phase = "safe"
+
+	# Ensure 6 Camp plots (plot_0..plot_5)
+	if not rpg.has("plots") or not rpg.plots is Dictionary:
+		rpg.plots = fresh_plots()
+	else:
+		for pk: String in PLOT_KEYS:
+			if not rpg.plots.has(pk):
+				rpg.plots[pk] = "cottage" if pk == "plot_0" else ""
+
+	# Reset any stale raid_eligible flags
+	if rpg.get("projects") is Dictionary:
+		for pid: Variant in rpg.projects:
+			if rpg.projects[pid] is Dictionary:
+				rpg.projects[pid].raid_eligible = false
+
+	# Migrate shared hero + gear_level + equipped_items into all 3 founding heroes (100% inheritance!)
+	var old_hero: Dictionary = rpg.get("hero", {}) if rpg.get("hero") is Dictionary else {}
+	var old_lv := maxi(1, int(old_hero.get("level", 1)))
+	var old_xp := maxi(0, int(old_hero.get("xp", 0)))
+	var old_hp := maxi(1, int(old_hero.get("hp", 100)))
+	var old_max_hp := maxi(1, int(old_hero.get("max_hp", 100)))
+	var hp_ratio := clampf(float(old_hp) / float(old_max_hp), 0.1, 1.0)
+	var old_x := clampf(float(old_hero.get("x", 160.0)), 0.0, MAX_WORLD_X)
+	var old_gear := clampi(int(rpg.get("gear_level", 0)), 0, MAX_GEAR_LEVEL)
+	var old_eq: Dictionary = rpg.get("equipped_items", {}) if rpg.get("equipped_items") is Dictionary else {}
+	var owned: Array = rpg.get("owned_items", []) if rpg.get("owned_items") is Array else []
+
+	rpg.lead_x = old_x
+	if not rpg.has("characters") or not rpg.characters is Dictionary or rpg.characters.is_empty():
+		var chars: Dictionary = {}
+		for f: Dictionary in Balance.FOUNDER_SPECS:
+			var cid := str(f.id)
+			var cls_id := str(f.class_id)
+			var eq_w := str(old_eq.get(cls_id, ""))
+			if not eq_w.is_empty() and not (eq_w in owned):
+				eq_w = ""
+			var ch := make_character(
+				cid,
+				str(f.name),
+				cls_id,
+				"normal",
+				f.traits,
+				"founder",
+				"active_party",
+				int(f.party_slot),
+				old_lv,
+				old_xp,
+				old_gear,
+				eq_w,
+				rpg
+			)
+			ch.hp = clampi(int(roundf(float(ch.max_hp) * hp_ratio)), 1, int(ch.max_hp))
+			chars[cid] = ch
+		rpg.characters = chars
+	if not rpg.has("active_party") or not rpg.active_party is Array or rpg.active_party.is_empty():
+		rpg.active_party = ["founder_paladin", "founder_ranger", "founder_mage"]
+	if not rpg.has("next_char_seq"):
+		rpg.next_char_seq = 1
+	if not rpg.has("tavern_stage"):
+		rpg.tavern_stage = 0
+	if not rpg.has("tavern_clear_counter"):
+		rpg.tavern_clear_counter = 0
+	if not rpg.has("tavern_visitors") or not rpg.tavern_visitors is Array:
+		rpg.tavern_visitors = []
+
+	rpg.erase("hero")
+	rpg.erase("gear_level")
+	rpg.erase("equipped_items")
+
 	return next if valid(next) else {}
 
 static func _is_int(value: Variant, low: int, high: int) -> bool:
@@ -146,7 +387,7 @@ static func valid(state: Dictionary) -> bool:
 	return valid_rpg(state.rpg)
 
 static func valid_preferences(prefs: Dictionary) -> bool:
-	if not _is_num(prefs.get("ui_scale"), 1.0, 2.0) or float(prefs.ui_scale) not in [1.0, 1.25, 1.5, 2.0]:
+	if not _is_num(prefs.get("ui_scale"), 1.0, 3.0) or float(prefs.ui_scale) not in VALID_SCALES:
 		return false
 	if not prefs.get("pinned") is bool:
 		return false
@@ -156,6 +397,11 @@ static func valid_preferences(prefs: Dictionary) -> bool:
 		return false
 	if not prefs.get("reduced_motion") is bool:
 		return false
+	if not prefs.get("camera_mode") is String or prefs.camera_mode not in CAMERA_MODES:
+		return false
+	var ct: Variant = prefs.get("camera_target")
+	if not ct is String or str(ct).is_empty() or str(ct).length() > 40:
+		return false
 	if prefs.has("window_position"):
 		var pos: Variant = prefs.window_position
 		if not pos is Array or pos.size() != 2:
@@ -163,6 +409,140 @@ static func valid_preferences(prefs: Dictionary) -> bool:
 		for value: Variant in pos:
 			if not _is_num(value, -100000.0, 100000.0):
 				return false
+	return true
+
+static func _valid_nodes(nodes: Variant) -> bool:
+	if not nodes is Dictionary or nodes.size() != NODE_KEYS.size():
+		return false
+	for k: String in NODE_KEYS:
+		var entry: Variant = nodes.get(k)
+		if not entry is Dictionary:
+			return false
+		if not _is_int(entry.get("max_yield"), 1, 20):
+			return false
+		var my := int(entry.max_yield)
+		if not _is_int(entry.get("remaining"), 0, my):
+			return false
+		if not _is_int(entry.get("replenish_clears"), 1, 10):
+			return false
+		if not _is_int(entry.get("clears_since_depleted"), 0, 100):
+			return false
+	return true
+
+static func _valid_plots(plots: Variant) -> bool:
+	if not plots is Dictionary or plots.size() != PLOT_KEYS.size():
+		return false
+	var seen_unique: Dictionary = {}
+	for k: String in PLOT_KEYS:
+		var val: Variant = plots.get(k)
+		if not val is String:
+			return false
+		var bkey := str(val)
+		if k == "plot_0":
+			if bkey != "cottage":
+				return false
+		else:
+			if not bkey.is_empty():
+				if bkey not in BUILDING_KEYS or bkey == "cottage" or seen_unique.has(bkey):
+					return false
+				seen_unique[bkey] = true
+	return true
+
+static func _valid_projects(projects: Variant) -> bool:
+	if not projects is Dictionary or projects.size() > PLOT_KEYS.size():
+		return false
+	var seen_buildings: Dictionary = {}
+	for pid: Variant in projects.keys():
+		if not pid is String or str(pid) not in PLOT_KEYS:
+			return false
+		var proj: Variant = projects[pid]
+		if not proj is Dictionary:
+			return false
+		var bkey: Variant = proj.get("building")
+		if not bkey is String or str(bkey) not in BUILDING_KEYS:
+			return false
+		if str(pid) == "plot_0" and str(bkey) != "cottage":
+			return false
+		if str(pid) != "plot_0" and str(bkey) == "cottage":
+			return false
+		if seen_buildings.has(str(bkey)):
+			return false
+		seen_buildings[str(bkey)] = true
+		if not _is_int(proj.get("stage_target"), 1, 10):
+			return false
+		if not proj.get("status") is String or str(proj.status) not in PROJECT_STATUSES:
+			return false
+		if not proj.get("cost_paid") is bool:
+			return false
+		if not _is_int(proj.get("clears_required"), 1, 20):
+			return false
+		if not _is_int(proj.get("clears_done"), 0, 20):
+			return false
+		if not proj.get("raid_eligible") is bool:
+			return false
+	return true
+
+static func _valid_characters(chars: Variant, active_party: Variant, owned_items: Variant) -> bool:
+	if not chars is Dictionary or chars.is_empty() or chars.size() > Balance.MAX_ROSTER_HARD_CAP:
+		return false
+	if not active_party is Array or active_party.is_empty() or active_party.size() > Balance.MAX_ACTIVE_PARTY:
+		return false
+	if not owned_items is Array or owned_items.size() > 64:
+		return false
+	var owned_set: Dictionary = {}
+	for it: Variant in owned_items:
+		if not it is String or str(it).is_empty() or str(it).length() > 48 or owned_set.has(str(it)):
+			return false
+		owned_set[str(it)] = true
+
+	var active_set: Dictionary = {}
+	for aid: Variant in active_party:
+		if not aid is String or not chars.has(str(aid)) or active_set.has(str(aid)):
+			return false
+		active_set[str(aid)] = true
+
+	for cid: Variant in chars.keys():
+		if not cid is String or str(cid).is_empty() or str(cid).length() > 40:
+			return false
+		var c: Variant = chars[cid]
+		if not c is Dictionary:
+			return false
+		if str(c.get("id", "")) != str(cid):
+			return false
+		if not c.get("name") is String or str(c.name).is_empty() or str(c.name).length() > 24:
+			return false
+		if not c.get("class_id") is String or str(c.class_id) not in CLASS_IDS:
+			return false
+		if not c.get("rarity") is String or str(c.rarity) not in RARITY_IDS:
+			return false
+		if not c.get("assignment") is String or str(c.assignment) not in ASSIGNMENTS:
+			return false
+		if not _is_int(c.get("level"), 1, 999):
+			return false
+		if not _is_int(c.get("xp"), 0, 100000000):
+			return false
+		if not _is_int(c.get("max_hp"), 1, 100000):
+			return false
+		if not _is_int(c.get("hp"), 0, int(c.max_hp)):
+			return false
+		if not _is_int(c.get("forge_tier"), 0, MAX_GEAR_LEVEL):
+			return false
+		if not c.get("potential") is Dictionary or not c.get("traits") is Array or not c.get("equipment") is Dictionary or not c.get("status") is Dictionary:
+			return false
+		var seen_t: Dictionary = {}
+		for tv: Variant in c.traits:
+			if not tv is String or not Balance.TRAIT_CATALOG.has(str(tv)) or seen_t.has(str(tv)):
+				return false
+			seen_t[str(tv)] = true
+		var eq: Dictionary = c.equipment
+		for sk: String in ["weapon", "armor", "accessory"]:
+			var item_v: Variant = eq.get(sk, "")
+			if not item_v is String or str(item_v).length() > 48:
+				return false
+			if not str(item_v).is_empty() and not owned_set.has(str(item_v)):
+				return false
+		if active_set.has(str(cid)) and str(c.assignment) != "active_party":
+			return false
 	return true
 
 static func valid_rpg(rpg: Dictionary) -> bool:
@@ -190,34 +570,27 @@ static func valid_rpg(rpg: Dictionary) -> bool:
 		if not k is String or not str(k).is_valid_int():
 			return false
 		var sid := int(str(k))
-		if sid < 1 or sid > MAX_STAGE_ID:
-			return false
-		if not _is_int(sc[k], 0, 100000):
+		if sid < 1 or sid > MAX_STAGE_ID or not _is_int(sc[k], 0, 100000):
 			return false
 	var obj: Variant = rpg.get("current_progression_objective")
 	if not obj is String or str(obj).is_empty() or str(obj).length() > 48:
 		return false
-	if not rpg.get("hero") is Dictionary or not rpg.get("resources") is Dictionary or not rpg.get("kills") is Dictionary:
+	if not _is_num(rpg.get("lead_x"), 0.0, MAX_WORLD_X):
 		return false
-	var hero: Dictionary = rpg.hero
-	if not _is_num(hero.get("x"), 0.0, MAX_WORLD_X):
-		return false
-	if not _is_int(hero.get("max_hp"), 1, 100000):
-		return false
-	if not _is_int(hero.get("hp"), 0, int(hero.max_hp)):
-		return false
-	if not _is_int(hero.get("level"), 1, 999):
-		return false
-	if not _is_int(hero.get("xp"), 0, 100000000):
-		return false
-	if not _is_int(hero.get("atk"), 1, 10000):
-		return false
-	if not _is_int(hero.get("def"), 0, 10000):
+	if not rpg.get("resources") is Dictionary or not rpg.get("kills") is Dictionary:
 		return false
 	for key: String in RESOURCE_KEYS:
 		if not _is_int(rpg.resources.get(key), 0, 100000000):
 			return false
 	if rpg.resources.size() != RESOURCE_KEYS.size():
+		return false
+	if not _valid_nodes(rpg.get("nodes")):
+		return false
+	if not _valid_plots(rpg.get("plots")):
+		return false
+	if not _valid_projects(rpg.get("projects")):
+		return false
+	if not _valid_characters(rpg.get("characters"), rpg.get("active_party"), rpg.get("owned_items")):
 		return false
 	for key: String in ENEMY_KEYS:
 		if not _is_int(rpg.kills.get(key), 0, 100000000):
@@ -234,7 +607,13 @@ static func valid_rpg(rpg: Dictionary) -> bool:
 		return false
 	if not _is_int(rpg.get("medical_camp_stage"), 0, MAX_MEDICAL_CAMP_STAGE):
 		return false
-	if not _is_int(rpg.get("gear_level"), 0, MAX_GEAR_LEVEL):
+	if not _is_int(rpg.get("tavern_stage"), 0, MAX_TAVERN_STAGE):
+		return false
+	if not _is_int(rpg.get("tavern_clear_counter"), 0, 20):
+		return false
+	if not rpg.get("tavern_visitors") is Array or rpg.tavern_visitors.size() > 4:
+		return false
+	if not _is_int(rpg.get("next_char_seq"), 1, 1000000):
 		return false
 	if not _is_int(rpg.get("wave"), 1, 100000):
 		return false

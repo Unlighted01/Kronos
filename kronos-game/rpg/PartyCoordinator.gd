@@ -1,36 +1,36 @@
 extends RefCounted
-## Lightweight M3-B SAFE-mode Party Task Coordinator.
-## Manages per-hero task ownership, resource-node reservations, construction ownership,
-## shared resource budgeting (preserving M3-A reserved_resources), soft role preferences,
-## committed task locking, and ambient Camp fallbacks with zero save-schema changes.
+## Lightweight M3-B + M3-C + M3-D SAFE-mode Party Task Coordinator.
+## Decoupled from hardcoded hero IDs: keys reservations by unique unit.char_id and scores
+## role preferences & ambient fallbacks by unit.class_id (supporting interchangeable heroes).
 const Balance = preload("res://rpg/RpgBalance.gd")
+const Format = preload("res://core/StateFormat.gd")
 
 const BUILD_SWINGS_REQUIRED := 3
 const AMBIENT_RECHECK_INTERVAL := 1.0
 
-const COTTAGE_X := 88.0
-const ANVIL_STAND_X := 186.0
-const TOWN_HALL_X := 296.0
-const BARRACKS_X := 432.0
-const DUMMY_STAND_X := 478.0
-const MEDICAL_CAMP_X := 556.0
-const SAFE_WATCH_X := 632.0
+const COTTAGE_X := 86.0
+const ANVIL_STAND_X := 167.0
+const TOWN_HALL_X := 274.0
+const BARRACKS_X := 390.0
+const DUMMY_STAND_X := 406.0
+const MEDICAL_CAMP_X := 506.0
+const SAFE_WATCH_X := 700.0
 
-const ROLE_AFFINITY := {
+const CLASS_ROLE_AFFINITY := {
 	"paladin": {"build": 45.0, "train": 35.0, "gather_stone": 20.0, "gather_wood": 10.0, "guard": 25.0},
 	"ranger": {"gather_wood": 45.0, "scout": 30.0, "gather_stone": 15.0, "build": 10.0},
-	"mage": {"gather_stone": 45.0, "support": 35.0, "gather_wood": 15.0, "build": 10.0}
+	"mage": {"gather_stone": 45.0, "support": 35.0, "gather_wood": 15.0, "build": 10.0},
+	"civilian": {"gather_wood": 20.0, "gather_stone": 20.0, "build": 20.0}
 }
 
-# Ephemeral runtime coordination state (never persisted; cleanly rebuilt on reload / SAFE return)
-var hero_tasks: Dictionary = {}        # hero_id -> task Dictionary
-var node_reservations: Dictionary = {} # prop_key -> hero_id
-var build_reservations: Dictionary = {} # building_key -> {"owner_id": String, "swings": int, "cost": Dictionary}
+var hero_tasks: Dictionary = {}        # char_id -> task Dictionary
+var node_reservations: Dictionary = {} # prop_key -> char_id
+var build_reservations: Dictionary = {} # plot_id -> {"owner_id": String, "building": String, "swings": int, "cost": Dictionary}
 
 var _ambient_timer := 0.0
-var _train_cds: Dictionary = {}        # hero_id -> float
-var _scout_dirs: Dictionary = {}       # hero_id -> float (+1 / -1)
-var _task_switch_counts: Dictionary = {} # hero_id -> int (diagnostic / test telemetry)
+var _train_cds: Dictionary = {}
+var _scout_dirs: Dictionary = {}
+var _task_switch_counts: Dictionary = {}
 
 func clear_all() -> void:
 	hero_tasks.clear()
@@ -41,57 +41,57 @@ func clear_all() -> void:
 func reset_telemetry() -> void:
 	_task_switch_counts.clear()
 
-func switch_count(hero_id: String) -> int:
-	return int(_task_switch_counts.get(hero_id, 0))
+func switch_count(char_id: String) -> int:
+	return int(_task_switch_counts.get(char_id, 0))
 
-func get_task(hero_id: String) -> Dictionary:
-	return hero_tasks.get(hero_id, {})
+func get_task(char_id: String) -> Dictionary:
+	return hero_tasks.get(char_id, {})
 
-func release_hero_task(hero_id: String) -> void:
-	if not hero_tasks.has(hero_id):
+func release_hero_task(char_id: String) -> void:
+	if not hero_tasks.has(char_id):
 		return
-	var task: Dictionary = hero_tasks[hero_id]
+	var task: Dictionary = hero_tasks[char_id]
 	var kind := str(task.get("kind", ""))
 	var target_key := str(task.get("target_key", ""))
-	if kind == "gather" and node_reservations.get(target_key, "") == hero_id:
+	if kind == "gather" and node_reservations.get(target_key, "") == char_id:
 		node_reservations.erase(target_key)
 	elif kind == "build":
 		var bres: Dictionary = build_reservations.get(target_key, {})
-		if str(bres.get("owner_id", "")) == hero_id:
+		if str(bres.get("owner_id", "")) == char_id:
 			build_reservations.erase(target_key)
-	hero_tasks.erase(hero_id)
+	hero_tasks.erase(char_id)
 
-func on_gather_completed(hero_id: String, prop_key: String) -> void:
-	if node_reservations.get(prop_key, "") == hero_id:
+func on_gather_completed(char_id: String, prop_key: String) -> void:
+	if node_reservations.get(prop_key, "") == char_id:
 		node_reservations.erase(prop_key)
-	var task: Dictionary = hero_tasks.get(hero_id, {})
+	var task: Dictionary = hero_tasks.get(char_id, {})
 	if str(task.get("kind", "")) == "gather" and str(task.get("target_key", "")) == prop_key:
-		hero_tasks.erase(hero_id)
+		hero_tasks.erase(char_id)
 	_ambient_timer = AMBIENT_RECHECK_INTERVAL
 
-func on_build_swing(hero_id: String, building_key: String) -> bool:
-	if not build_reservations.has(building_key):
+func on_build_swing(char_id: String, plot_id: String, required_swings := BUILD_SWINGS_REQUIRED) -> bool:
+	if not build_reservations.has(plot_id):
 		return false
-	var bres: Dictionary = build_reservations[building_key]
-	if str(bres.get("owner_id", "")) != hero_id:
+	var bres: Dictionary = build_reservations[plot_id]
+	if str(bres.get("owner_id", "")) != char_id:
 		return false
 	bres.swings = int(bres.swings) + 1
-	return int(bres.swings) >= BUILD_SWINGS_REQUIRED
+	return int(bres.swings) >= maxi(1, required_swings)
 
-func on_build_finished(building_key: String) -> void:
-	if build_reservations.has(building_key):
-		var owner_id := str(build_reservations[building_key].get("owner_id", ""))
-		build_reservations.erase(building_key)
+func on_build_finished(plot_id: String) -> void:
+	if build_reservations.has(plot_id):
+		var owner_id := str(build_reservations[plot_id].get("owner_id", ""))
+		build_reservations.erase(plot_id)
 		var task: Dictionary = hero_tasks.get(owner_id, {})
-		if str(task.get("kind", "")) == "build" and str(task.get("target_key", "")) == building_key:
+		if str(task.get("kind", "")) == "build" and str(task.get("target_key", "")) == plot_id:
 			hero_tasks.erase(owner_id)
 	_ambient_timer = AMBIENT_RECHECK_INTERVAL
 
 func pending_yield() -> Dictionary:
 	var wood := 0
 	var stone := 0
-	for hid: String in hero_tasks:
-		var t: Dictionary = hero_tasks[hid]
+	for cid: String in hero_tasks:
+		var t: Dictionary = hero_tasks[cid]
 		if str(t.get("kind", "")) == "gather":
 			var rtype := str(t.get("res_type", ""))
 			if rtype == "wood":
@@ -100,64 +100,56 @@ func pending_yield() -> Dictionary:
 				stone += 1
 	return {"wood": wood, "stone": stone}
 
-func _committed_build_cost(exclude_building := "") -> Dictionary:
+func _committed_build_cost(exclude_plot := "") -> Dictionary:
 	var wood := 0
 	var stone := 0
 	var gold := 0
-	for bkey: String in build_reservations:
-		if bkey == exclude_building:
+	for pid: String in build_reservations:
+		if pid == exclude_plot:
 			continue
-		var c: Dictionary = build_reservations[bkey].get("cost", {})
+		var c: Dictionary = build_reservations[pid].get("cost", {})
 		wood += int(c.get("wood", 0))
 		stone += int(c.get("stone", 0))
 		gold += int(c.get("gold", 0))
 	return {"wood": wood, "stone": stone, "gold": gold}
 
-func _can_commit_build(building_key: String, state: RefCounted, allow_player_override := false) -> bool:
-	if build_reservations.has(building_key):
+func _can_commit_project(plot_id: String, state: RefCounted) -> bool:
+	if build_reservations.has(plot_id):
 		return false
-	if not state.can_build(building_key):
+	if not state.can_break_ground(plot_id):
 		return false
-	var cost: Dictionary = state.building_cost(building_key)
+	var proj: Dictionary = state.data.projects[plot_id]
+	var bkey := str(proj.building)
+	var cost: Dictionary = state.building_cost(bkey)
 	if cost.is_empty():
 		return false
-	var committed := _committed_build_cost(building_key)
-	var avail_w := int(state.data.resources.wood) - int(committed.wood)
-	var avail_s := int(state.data.resources.stone) - int(committed.stone)
-	var avail_g := int(state.data.resources.gold) - int(committed.gold)
-	var need_w := int(cost.get("wood", 0))
-	var need_s := int(cost.get("stone", 0))
-	var need_g := int(cost.get("gold", 0))
-	if avail_w < need_w or avail_s < need_s or avail_g < need_g:
-		return false
-	if allow_player_override:
-		return true
-	var obj: Dictionary = state.compute_objective(state.data)
-	if str(obj.get("building", "")) == building_key:
-		return true
-	# Preserve M3-A reserved_resources() protection for higher-priority progression objectives
-	var reserve: Dictionary = state.reserved_resources()
+	var committed := _committed_build_cost(plot_id)
 	return (
-		avail_w - need_w >= int(reserve.wood)
-		and avail_s - need_s >= int(reserve.stone)
-		and avail_g - need_g >= int(reserve.gold)
+		int(state.data.resources.wood) - int(committed.wood) >= int(cost.get("wood", 0))
+		and int(state.data.resources.stone) - int(committed.stone) >= int(cost.get("stone", 0))
+		and int(state.data.resources.gold) - int(committed.gold) >= int(cost.get("gold", 0))
 	)
 
 func request_player_priority(target_key: String, props: Dictionary, state: RefCounted, party: Array, locked_ids: Dictionary = {}) -> bool:
-	# 1. Building click priority
-	if target_key in ["cottage", "smithy", "town_hall", "barracks", "medical_camp"]:
-		if build_reservations.has(target_key):
-			var owner_id := str(build_reservations[target_key].get("owner_id", ""))
+	var target_pid := target_key if target_key in Format.PLOT_KEYS else ""
+	if target_pid.is_empty():
+		for pid: String in state.data.projects:
+			if str(state.data.projects[pid].get("building", "")) == target_key:
+				target_pid = pid
+				break
+	if not target_pid.is_empty():
+		if build_reservations.has(target_pid):
+			var owner_id := str(build_reservations[target_pid].get("owner_id", ""))
 			if hero_tasks.has(owner_id):
 				hero_tasks[owner_id].priority = 1000.0
 			return true
-		if not _can_commit_build(target_key, state, true):
+		if not _can_commit_project(target_pid, state):
 			return false
-		var candidate := _make_build_candidate(target_key, 1000.0, state)
+		var bkey := str(state.data.projects[target_pid].building)
+		var candidate := _make_build_candidate(target_pid, bkey, 1000.0, state)
 		return _assign_priority_candidate(candidate, party, locked_ids)
 
-	# 2. Resource node click priority
-	if target_key in ["oak_1", "oak_2", "stone_deposit"]:
+	if target_key in Format.NODE_KEYS:
 		var prop: Node2D = props.get(target_key)
 		if prop == null or not prop.is_harvestable():
 			return false
@@ -177,11 +169,10 @@ func _assign_priority_candidate(candidate: Dictionary, party: Array, locked_ids:
 	for unit: Variant in party:
 		if not is_instance_valid(unit) or not unit.alive:
 			continue
-		var hid := _hero_id(unit)
-		if locked_ids.has(hid):
+		var cid := _hero_id(unit)
+		if locked_ids.has(cid):
 			continue
-		var cur: Dictionary = hero_tasks.get(hid, {})
-		# Prefer idle/ambient heroes over heroes already executing player-priority work
+		var cur: Dictionary = hero_tasks.get(cid, {})
 		if not cur.is_empty() and float(cur.get("priority", 0.0)) >= 1000.0:
 			continue
 		var busy_penalty := 0.0 if (cur.is_empty() or bool(cur.get("is_ambient", false))) else 80.0
@@ -191,62 +182,58 @@ func _assign_priority_candidate(candidate: Dictionary, party: Array, locked_ids:
 			best_hero = unit
 	if best_hero == null:
 		return false
-	var hid := _hero_id(best_hero)
-	release_hero_task(hid)
+	var cid := _hero_id(best_hero)
+	release_hero_task(cid)
 	_commit_candidate(best_hero, candidate)
 	return true
 
 func step_safe(delta: float, party: Array, state: RefCounted, props: Dictionary, locked_ids: Dictionary = {}, reduced_motion := false) -> void:
-	for hid: String in _train_cds.keys():
-		_train_cds[hid] = maxf(0.0, float(_train_cds[hid]) - delta)
+	for cid: String in _train_cds.keys():
+		_train_cds[cid] = maxf(0.0, float(_train_cds[cid]) - delta)
 
-	# 1. Release tasks for any hero currently locked by a higher-priority interrupt (e.g. Paladin FORGE)
 	for locked_id: String in locked_ids:
 		release_hero_task(locked_id)
 
-	# 2. Validate existing committed tasks (keep valid locks intact; clear only finished/invalid tasks)
 	var needs_recheck := false
 	for unit: Variant in party:
 		if not is_instance_valid(unit) or not unit.alive:
 			continue
-		var hid := _hero_id(unit)
-		if locked_ids.has(hid):
+		var cid := _hero_id(unit)
+		if locked_ids.has(cid):
 			continue
-		if hero_tasks.has(hid):
-			if not _is_task_valid(hid, hero_tasks[hid], state, props):
-				release_hero_task(hid)
+		if hero_tasks.has(cid):
+			if not _is_task_valid(cid, hero_tasks[cid], state, props):
+				release_hero_task(cid)
 				needs_recheck = true
 		else:
 			needs_recheck = true
 
-	# 3. Throttle ambient -> work re-evaluation to prevent jitter, while assigning unassigned heroes immediately
 	_ambient_timer += delta
 	var allow_ambient_upgrade := needs_recheck or _ambient_timer >= AMBIENT_RECHECK_INTERVAL
 	if allow_ambient_upgrade:
 		_ambient_timer = 0.0
 		_assign_open_work(party, state, props, locked_ids)
 
-	# 4. Ensure every free hero with no work task has a clean role-flavored ambient task
+	for idx: int in party.size():
+		var unit: Variant = party[idx]
+		if not is_instance_valid(unit) or not unit.alive:
+			continue
+		var cid := _hero_id(unit)
+		if locked_ids.has(cid):
+			continue
+		if not hero_tasks.has(cid):
+			_assign_ambient(unit, state, props, idx)
+
 	for unit: Variant in party:
 		if not is_instance_valid(unit) or not unit.alive:
 			continue
-		var hid := _hero_id(unit)
-		if locked_ids.has(hid):
+		var cid := _hero_id(unit)
+		if locked_ids.has(cid):
 			continue
-		if not hero_tasks.has(hid):
-			_assign_ambient(unit, state, props)
+		if hero_tasks.has(cid):
+			_execute_task(delta, unit, hero_tasks[cid], props, reduced_motion)
 
-	# 5. Execute each free hero's active task
-	for unit: Variant in party:
-		if not is_instance_valid(unit) or not unit.alive:
-			continue
-		var hid := _hero_id(unit)
-		if locked_ids.has(hid):
-			continue
-		if hero_tasks.has(hid):
-			_execute_task(delta, unit, hero_tasks[hid], props, reduced_motion)
-
-func _is_task_valid(hero_id: String, task: Dictionary, state: RefCounted, props: Dictionary) -> bool:
+func _is_task_valid(char_id: String, task: Dictionary, state: RefCounted, props: Dictionary) -> bool:
 	var kind := str(task.get("kind", ""))
 	if bool(task.get("is_ambient", false)):
 		if kind == "train":
@@ -254,24 +241,24 @@ func _is_task_valid(hero_id: String, task: Dictionary, state: RefCounted, props:
 		return true
 	var tkey := str(task.get("target_key", ""))
 	if kind == "build":
-		if not build_reservations.has(tkey) or str(build_reservations[tkey].get("owner_id", "")) != hero_id:
+		if not build_reservations.has(tkey) or str(build_reservations[tkey].get("owner_id", "")) != char_id:
 			return false
-		if not state.can_build(tkey):
+		if not state.can_break_ground(tkey):
 			return false
+		var bkey := str(state.data.projects[tkey].building)
 		var committed := _committed_build_cost(tkey)
-		var cost: Dictionary = state.building_cost(tkey)
+		var cost: Dictionary = state.building_cost(bkey)
 		return (
 			int(state.data.resources.wood) - int(committed.wood) >= int(cost.get("wood", 0))
 			and int(state.data.resources.stone) - int(committed.stone) >= int(cost.get("stone", 0))
 			and int(state.data.resources.gold) - int(committed.gold) >= int(cost.get("gold", 0))
 		)
 	if kind == "gather":
-		if node_reservations.get(tkey, "") != hero_id:
+		if node_reservations.get(tkey, "") != char_id:
 			return false
 		var prop: Node2D = props.get(tkey)
 		if prop == null or not prop.is_harvestable():
 			return false
-		# Keep player-clicked gathers or already-struck trees locked until harvested
 		if float(task.get("priority", 0.0)) >= 1000.0 or prop.hits_left < prop.max_hits:
 			return true
 		var obj: Dictionary = state.compute_objective(state.data)
@@ -281,7 +268,6 @@ func _is_task_valid(hero_id: String, task: Dictionary, state: RefCounted, props:
 	return false
 
 func _assign_open_work(party: Array, state: RefCounted, props: Dictionary, locked_ids: Dictionary) -> void:
-	# Greedy highest-score pairing over available (unassigned or ambient) heroes so each takes distinct work
 	for _round: int in party.size():
 		var candidates := _build_work_candidates(state, props)
 		if candidates.is_empty():
@@ -292,10 +278,10 @@ func _assign_open_work(party: Array, state: RefCounted, props: Dictionary, locke
 		for unit: Variant in party:
 			if not is_instance_valid(unit) or not unit.alive:
 				continue
-			var hid := _hero_id(unit)
-			if locked_ids.has(hid):
+			var cid := _hero_id(unit)
+			if locked_ids.has(cid):
 				continue
-			var cur: Dictionary = hero_tasks.get(hid, {})
+			var cur: Dictionary = hero_tasks.get(cid, {})
 			if not cur.is_empty() and not bool(cur.get("is_ambient", false)):
 				continue
 			for cand: Dictionary in candidates:
@@ -312,13 +298,15 @@ func _assign_open_work(party: Array, state: RefCounted, props: Dictionary, locke
 func _build_work_candidates(state: RefCounted, props: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var obj: Dictionary = state.compute_objective(state.data)
-	var obj_building := str(obj.get("building", ""))
 
-	# 1. Primary objective build
-	if not obj_building.is_empty() and _can_commit_build(obj_building, state, false):
-		out.append(_make_build_candidate(obj_building, 300.0, state))
+	for pid: String in Format.PLOT_KEYS:
+		if not state.data.projects.has(pid):
+			continue
+		if _can_commit_project(pid, state):
+			var bkey := str(state.data.projects[pid].building)
+			var prio := 300.0 if pid == str(obj.get("plot_id", "")) else 260.0
+			out.append(_make_build_candidate(pid, bkey, prio, state))
 
-	# 2. Missing Wood & Stone for current objective (subtracting pending yields to prevent over-gathering!)
 	var pending := pending_yield()
 	var eff_wood := maxi(0, int(obj.get("missing_wood", 0)) - int(pending.wood))
 	var eff_stone := maxi(0, int(obj.get("missing_stone", 0)) - int(pending.stone))
@@ -329,29 +317,26 @@ func _build_work_candidates(state: RefCounted, props: Dictionary) -> Array[Dicti
 				if prop != null and prop.is_harvestable():
 					out.append(_make_gather_candidate(pkey, prop, 220.0))
 	if eff_stone > 0:
-		if not node_reservations.has("stone_deposit"):
-			var sprop: Node2D = props.get("stone_deposit")
-			if sprop != null and sprop.is_harvestable():
-				out.append(_make_gather_candidate("stone_deposit", sprop, 220.0))
-
-	# 3. Secondary approved builds ONLY if surplus remains above reserved_resources() + active build costs
-	for bkey: String in ["smithy", "town_hall", "barracks", "medical_camp", "cottage"]:
-		if bkey == obj_building:
-			continue
-		if _can_commit_build(bkey, state, false):
-			out.append(_make_build_candidate(bkey, 120.0, state))
+		for skey: String in ["stone_deposit_1", "stone_deposit_2"]:
+			if not node_reservations.has(skey):
+				var sprop: Node2D = props.get(skey)
+				if sprop != null and sprop.is_harvestable():
+					out.append(_make_gather_candidate(skey, sprop, 220.0))
 
 	return out
 
-func _make_build_candidate(bkey: String, priority: float, state: RefCounted) -> Dictionary:
-	var coords := _building_coords(bkey)
+func _make_build_candidate(plot_id: String, bkey: String, priority: float, state: RefCounted) -> Dictionary:
+	var pspec: Dictionary = Balance.PLOT_SPECS.get(plot_id, Balance.PLOT_SPECS.plot_0)
+	var px := float(pspec.x)
+	var stand_x := float(pspec.stand_x)
 	return {
 		"kind": "build",
-		"target_key": bkey,
+		"target_key": plot_id,
+		"building": bkey,
 		"res_type": "",
 		"affinity_key": "build",
-		"stand_x": float(coords[0]),
-		"face_x": float(coords[1]),
+		"stand_x": stand_x,
+		"face_x": px,
 		"priority": priority,
 		"cost": state.building_cost(bkey).duplicate(true),
 		"is_ambient": false
@@ -371,29 +356,34 @@ func _make_gather_candidate(prop_key: String, prop: Node2D, priority: float) -> 
 	}
 
 func _score_candidate(unit: Node2D, cand: Dictionary) -> float:
-	var hid := _hero_id(unit)
-	var aff_map: Dictionary = ROLE_AFFINITY.get(hid, {})
+	var cls_id := _hero_class(unit)
+	var aff_map: Dictionary = CLASS_ROLE_AFFINITY.get(cls_id, {})
 	var aff := float(aff_map.get(str(cand.get("affinity_key", "")), 0.0))
 	var dist := absf(unit.position.x - float(cand.get("stand_x", unit.position.x)))
 	var dist_penalty := minf(32.0, dist / 25.0)
 	return float(cand.get("priority", 0.0)) + aff - dist_penalty
 
 func _commit_candidate(unit: Node2D, cand: Dictionary) -> void:
-	var hid := _hero_id(unit)
+	var cid := _hero_id(unit)
 	var kind := str(cand.kind)
 	var tkey := str(cand.target_key)
 	var stand_x := float(cand.stand_x)
 	if kind == "gather":
-		# Approach from whichever side of the resource node is closer to this hero
 		var face_x := float(cand.face_x)
 		stand_x = face_x - 18.0 if unit.position.x <= face_x else face_x + 18.0
-		node_reservations[tkey] = hid
+		node_reservations[tkey] = cid
 	elif kind == "build":
-		build_reservations[tkey] = {"owner_id": hid, "swings": 0, "cost": cand.get("cost", {}).duplicate(true)}
+		build_reservations[tkey] = {
+			"owner_id": cid,
+			"building": str(cand.get("building", "")),
+			"swings": 0,
+			"cost": cand.get("cost", {}).duplicate(true)
+		}
 
-	_record_task(hid, {
+	_record_task(cid, {
 		"kind": kind,
 		"target_key": tkey,
+		"building": str(cand.get("building", "")),
 		"res_type": str(cand.get("res_type", "")),
 		"stand_x": stand_x,
 		"face_x": float(cand.face_x),
@@ -401,41 +391,45 @@ func _commit_candidate(unit: Node2D, cand: Dictionary) -> void:
 		"is_ambient": false
 	})
 
-func _assign_ambient(unit: Node2D, state: RefCounted, props: Dictionary) -> void:
-	var hid := _hero_id(unit)
-	if hid == "paladin":
+func _assign_ambient(unit: Node2D, state: RefCounted, props: Dictionary, slot_idx: int) -> void:
+	var cid := _hero_id(unit)
+	var cls_id := _hero_class(unit)
+	var spread := float(slot_idx - 1) * 10.0
+	if cls_id == "paladin":
 		if int(state.data.barracks_stage) >= 1 and props.has("training_dummy") and props["training_dummy"].visible:
-			_record_task(hid, {"kind": "train", "target_key": "training_dummy", "stand_x": DUMMY_STAND_X, "face_x": props["training_dummy"].position.x, "priority": 0.0, "is_ambient": true})
+			var dx: float = props["training_dummy"].position.x
+			_record_task(cid, {"kind": "train", "target_key": "training_dummy", "stand_x": dx - 18.0, "face_x": dx, "priority": 0.0, "is_ambient": true})
 		else:
-			_record_task(hid, {"kind": "guard", "target_key": "camp_gate", "stand_x": SAFE_WATCH_X, "face_x": SAFE_WATCH_X + 30.0, "priority": 0.0, "is_ambient": true})
-	elif hid == "ranger":
-		_scout_dirs[hid] = 1.0
-		_record_task(hid, {"kind": "scout", "target_key": "woodland_edge", "stand_x": 672.0, "face_x": 720.0, "priority": 0.0, "is_ambient": true})
+			_record_task(cid, {"kind": "guard", "target_key": "camp_gate", "stand_x": SAFE_WATCH_X + spread, "face_x": SAFE_WATCH_X + 30.0, "priority": 0.0, "is_ambient": true})
+	elif cls_id == "ranger":
+		_scout_dirs[cid] = 1.0
+		_record_task(cid, {"kind": "scout", "target_key": "woodland_edge", "stand_x": 744.0 + spread, "face_x": 778.0, "priority": 0.0, "is_ambient": true})
 	else:
-		# Mage prefers Herb Cauldron / Medical Camp -> Town Hall -> Campfire study/support post
-		var stand_x := 398.0
-		var face_x := 376.0
+		var stand_x := 354.0 + spread
+		var face_x := 332.0
 		var tkey := "campfire"
 		if int(state.data.medical_camp_stage) >= 1 and props.has("herb_cauldron") and props["herb_cauldron"].visible:
-			stand_x = 592.0
-			face_x = props["herb_cauldron"].position.x
+			var cx: float = props["herb_cauldron"].position.x
+			stand_x = cx - 18.0
+			face_x = cx
 			tkey = "herb_cauldron"
-		elif int(state.data.town_hall_stage) >= 1:
-			stand_x = 330.0
-			face_x = TOWN_HALL_X
+		elif int(state.data.town_hall_stage) >= 1 and props.has("town_hall") and props["town_hall"].visible:
+			var hx: float = props["town_hall"].position.x
+			stand_x = hx + 28.0
+			face_x = hx
 			tkey = "town_hall"
-		_record_task(hid, {"kind": "support", "target_key": tkey, "stand_x": stand_x, "face_x": face_x, "priority": 0.0, "is_ambient": true})
+		_record_task(cid, {"kind": "support", "target_key": tkey, "stand_x": stand_x, "face_x": face_x, "priority": 0.0, "is_ambient": true})
 
-func _record_task(hid: String, task: Dictionary) -> void:
-	var prev: Dictionary = hero_tasks.get(hid, {})
+func _record_task(cid: String, task: Dictionary) -> void:
+	var prev: Dictionary = hero_tasks.get(cid, {})
 	var prev_sig := "%s:%s" % [str(prev.get("kind", "")), str(prev.get("target_key", ""))]
 	var next_sig := "%s:%s" % [str(task.get("kind", "")), str(task.get("target_key", ""))]
 	if not prev.is_empty() and prev_sig != next_sig:
-		_task_switch_counts[hid] = int(_task_switch_counts.get(hid, 0)) + 1
-	hero_tasks[hid] = task
+		_task_switch_counts[cid] = int(_task_switch_counts.get(cid, 0)) + 1
+	hero_tasks[cid] = task
 
 func _execute_task(delta: float, unit: Node2D, task: Dictionary, props: Dictionary, reduced_motion: bool) -> void:
-	var hid := _hero_id(unit)
+	var cid := _hero_id(unit)
 	var kind := str(task.get("kind", ""))
 	var tkey := str(task.get("target_key", ""))
 	if kind == "build":
@@ -452,32 +446,36 @@ func _execute_task(delta: float, unit: Node2D, task: Dictionary, props: Dictiona
 	elif kind == "train":
 		if unit.move_toward_x(float(task.stand_x), delta, 5.0):
 			unit.face_x(float(task.face_x))
-			if float(_train_cds.get(hid, 0.0)) <= 0.0:
+			if float(_train_cds.get(cid, 0.0)) <= 0.0:
 				unit.trigger_melee("train:dummy")
-				_train_cds[hid] = 1.9
+				_train_cds[cid] = 1.9
 	elif kind == "scout":
 		if reduced_motion:
-			if unit.move_toward_x(672.0, delta, 5.0):
-				unit.face_x(720.0)
+			if unit.move_toward_x(744.0, delta, 5.0):
+				unit.face_x(780.0)
 			return
-		var dir := float(_scout_dirs.get(hid, 1.0))
-		var goal_x := 712.0 if dir > 0.0 else 662.0
+		var dir := float(_scout_dirs.get(cid, 1.0))
+		var goal_x := 774.0 if dir > 0.0 else 730.0
 		if unit.move_toward_x(goal_x, delta, 5.0):
-			_scout_dirs[hid] = -dir
+			_scout_dirs[cid] = -dir
 	else:
 		if unit.move_toward_x(float(task.stand_x), delta, 5.0):
 			unit.face_x(float(task.face_x))
 
-func _building_coords(bkey: String) -> Array:
-	match bkey:
-		"cottage": return [COTTAGE_X, COTTAGE_X - 24.0]
-		"smithy": return [ANVIL_STAND_X, ANVIL_STAND_X - 18.0]
-		"town_hall": return [TOWN_HALL_X, TOWN_HALL_X - 8.0]
-		"barracks": return [BARRACKS_X, BARRACKS_X + 8.0]
-		"medical_camp": return [MEDICAL_CAMP_X, MEDICAL_CAMP_X + 8.0]
-		_: return [COTTAGE_X, COTTAGE_X]
-
 func _hero_id(unit: Node2D) -> String:
-	if unit != null and unit.get("actor") != null:
-		return str(unit.actor.actor_id)
+	if unit != null:
+		var cid: Variant = unit.get("char_id")
+		if cid is String and not str(cid).is_empty():
+			return str(cid)
+		if unit.get("actor") != null:
+			return str(unit.actor.actor_id)
+	return "founder_paladin"
+
+func _hero_class(unit: Node2D) -> String:
+	if unit != null:
+		var cls: Variant = unit.get("class_id")
+		if cls is String and not str(cls).is_empty():
+			return str(cls)
+		if unit.get("actor") != null:
+			return str(unit.actor.actor_id)
 	return "paladin"

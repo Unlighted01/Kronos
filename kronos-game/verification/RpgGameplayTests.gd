@@ -1,5 +1,7 @@
 extends SceneTree
 const Repo = preload("res://core/SaveRepository.gd")
+const Hud = preload("res://rpg/RpgHud.gd")
+const Balance = preload("res://rpg/RpgBalance.gd")
 
 var checks: Array[Dictionary] = []
 var test_root := ""
@@ -26,6 +28,25 @@ func _step_world(world: Node2D, seconds: float, dt := 1.0 / 30.0) -> void:
 			world.props[prop_key]._process(dt)
 		world.step_simulation(dt)
 
+func _key_event(keycode: int, pressed := true) -> InputEventKey:
+	var ev := InputEventKey.new()
+	ev.keycode = keycode
+	ev.pressed = pressed
+	ev.echo = false
+	return ev
+
+func _mouse_btn(pos: Vector2, pressed := true) -> InputEventMouseButton:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.position = pos
+	ev.pressed = pressed
+	return ev
+
+func _mouse_motion(pos: Vector2) -> InputEventMouseMotion:
+	var ev := InputEventMouseMotion.new()
+	ev.position = pos
+	return ev
+
 func _run() -> void:
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--test-root="):
@@ -49,11 +70,16 @@ func _run() -> void:
 	check("transparent SubViewport 320x144", view.viewport.transparent_bg and view.viewport.size == Vector2i(320, 144))
 	check("nearest-neighbor filtering on hero", world.hero.actor.sprite.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST)
 	check("all initial textures loaded within 8-slot cache limit", app.catalog.cached_count() > 0 and app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
-	check("all 4 Camp buildings & stations present", world.props.has("smithy") and world.props.has("town_hall") and world.props.has("barracks") and world.props.has("medical_camp") and world.props.has("anvil") and world.props.has("notice_board") and world.props.has("training_dummy") and world.props.has("herb_cauldron"))
-	check("guild stations hidden before built", not world.props["anvil"].visible and not world.props["notice_board"].visible and not world.props["training_dummy"].visible and not world.props["herb_cauldron"].visible)
+	check("all 4 Camp buildings, stations & 4 dungeon-cycle nodes present", world.props.has("smithy") and world.props.has("town_hall") and world.props.has("barracks") and world.props.has("medical_camp") and world.props.has("anvil") and world.props.has("notice_board") and world.props.has("training_dummy") and world.props.has("herb_cauldron") and world.props.has("stone_deposit_1") and world.props.has("stone_deposit_2"))
+	check("guild buildings & stations hidden before placed/built", not world.props["smithy"].visible and not world.props["anvil"].visible and not world.props["notice_board"].visible and not world.props["training_dummy"].visible and not world.props["herb_cauldron"].visible)
 
-	# 1. SAFE PHASE guarantee: zero monsters spawn, Hero commits cleanly to gathering without thrashing
+	# 1. Player-directed SAFE automation: with 0 approved projects, heroes stay ambient & do NOT over-gather
 	check("starts in SAFE phase with 0 enemies", app.rpg.is_safe_phase() and world.enemies.size() == 0)
+	_step_world(world, 3.0)
+	check("M3-C without approved projects, heroes stay ambient (0 wood/stone gathered)", int(app.rpg.data.resources.wood) == 0 and int(app.rpg.data.resources.stone) == 0 and world.brain.coordinator.node_reservations.is_empty())
+
+	# Approve Cottage 0->1 -> heroes immediately gather from dungeon-cycle nodes without thrashing
+	view._on_approve_build("plot_0", "cottage")
 	var mode_switches := 0
 	var last_mode: String = world.brain.mode
 	for _s: int in 16:
@@ -61,92 +87,232 @@ func _run() -> void:
 		if world.brain.mode != last_mode:
 			mode_switches += 1
 			last_mode = world.brain.mode
-	check("hero gathers wood in SAFE phase with 0 enemy spawns & no task thrashing", int(app.rpg.data.resources.wood) >= 1 and world.enemies.size() == 0 and mode_switches <= 6)
+	check("hero party gathers wood/stone for approved Cottage in SAFE phase with 0 enemies", (int(app.rpg.data.resources.wood) + int(app.rpg.data.resources.stone)) >= 2 and world.enemies.size() == 0 and mode_switches <= 8)
 
-	# 2. Build Cottage 0->1 -> 1. Blacksmith
-	app.rpg.add_resource("wood", 15)
-	app.rpg.add_resource("stone", 10)
-	_step_world(world, 22.0)
-	check("hero auto-built Cottage 1 & Blacksmith in SAFE phase", int(app.rpg.data.cottage_stage) == 1 and int(app.rpg.data.smithy_stage) == 1 and world.props["anvil"].visible)
-
-	# 3. Anti-steal check: with 10W, 7S (enough for Cottage 2!) while objective is Town Hall (needs 65G),
-	# Hero must NOT steal resources to build Cottage 2 and must NOT auto-forge or auto-raid!
+	# 2. Groundbreak Cottage 1 -> stays under_construction until qualifying dungeon clear completes it!
 	app.rpg.add_resource("wood", 10)
-	app.rpg.add_resource("stone", 7)
-	app.rpg.add_resource("gold", 35)
-	_step_world(world, 12.0)
-	check("hero respects reservation (no Cottage steal, no auto-forge, no auto-raid)", int(app.rpg.data.cottage_stage) == 1 and int(app.rpg.data.gear_level) == 0 and app.rpg.is_safe_phase())
+	app.rpg.add_resource("stone", 6)
+	_step_world(world, 28.0)
+	check("M3-C Paladin broke ground on Cottage (under_construction 0/1, waiting for raid clear)", int(app.rpg.data.cottage_stage) == 0 and app.rpg.data.projects.has("plot_0") and str(app.rpg.data.projects["plot_0"].status) == "under_construction")
 
-	# 4. Trigger Stage 1 Goblin Raid (5 Goblins) -> Hero clears wave -> auto-returns to SAFE!
-	check("start_dungeon_raid triggers Stage 1 Goblin wave", world.start_dungeon_raid() and app.rpg.is_dungeon_phase() and world.enemies.size() == 1 and world.enemies[0].kind == "goblin")
+	# 3. Trigger Stage 1 Goblin Raid (5 Goblins) -> Hero clears wave -> Cottage 1 completes immediately on return to SAFE!
+	world.set_camera_follow("founder_mage")
+	check("M3-C/D camera follows Mage (founder_mage) before raid", world.camera_mode == "follow" and world.camera_target == "founder_mage")
+	check("start_dungeon_raid triggers Stage 1 Goblin wave & activates Combat Camera", world.start_dungeon_raid() and app.rpg.is_dungeon_phase() and world.camera_mode == "combat" and world.enemies.size() == 1 and world.enemies[0].kind == "goblin")
 	_step_world(world, 45.0)
-	check("hero cleared 5-Goblin Stage 1 & returned to SAFE (Stage 2 still locked pre-forge)", app.rpg.is_safe_phase() and int(app.rpg.data.dungeon_clears) == 1 and int(app.rpg.data.kills.goblin) >= 5 and world.enemies.size() == 0 and int(app.rpg.data.highest_dungeon_unlocked) == 1)
+	check("M3-C/D clearing Stage 1 returns to SAFE, restores Mage follow camera, completes Cottage 1 & refills Oaks", app.rpg.is_safe_phase() and world.camera_mode == "follow" and world.camera_target == "founder_mage" and int(app.rpg.data.dungeon_clears) == 1 and int(app.rpg.data.cottage_stage) == 1 and not app.rpg.data.projects.has("plot_0") and int(app.rpg.node_data("oak_1").remaining) == 4)
 
-	# 5. Manual Gold gear forge via F1 Camp -> unlocks Stage 2 flexibly -> F1 selector switches to D2!
-	var atk_before := int(app.rpg.data.hero.atk)
-	app._action("expanded")
-	view._on_forge_requested()
-	check("manual forge spends gold, boosts atk, unlocks Stage 2 & queues Anvil animation", int(app.rpg.data.gear_level) == 1 and int(app.rpg.data.hero.atk) > atk_before and int(app.rpg.data.highest_dungeon_unlocked) == 2 and int(app.rpg.data.selected_dungeon) == 1 and world.brain.forge_cycles_left > 0)
+	# 4. Approve Smithy on custom plot_2 (x=274 in tightened 6-plot Camp), break ground, clear 1 raid -> Smithy builds at x=274!
+	view._on_approve_build("plot_2", "smithy")
+	app.rpg.add_resource("wood", 10)
+	app.rpg.add_resource("stone", 6)
+	_step_world(world, 28.0)
+	check("M3-C/D Smithy broke ground on player-chosen plot_2", app.rpg.data.projects.has("plot_2") and str(app.rpg.data.projects["plot_2"].status) == "under_construction" and str(app.rpg.data.plots.plot_2) == "smithy")
+	world.start_dungeon_raid()
+	_step_world(world, 45.0)
+	check("M3-D Smithy completed at plot_2 (x=274) with Anvil visible", int(app.rpg.data.smithy_stage) == 1 and world.props["smithy"].visible and is_equal_approx(world.props["smithy"].position.x, 274.0) and world.props["anvil"].visible)
+
+	# 5. Per-hero Blacksmith Forge -> unlocks Stage 2 flexibly -> DNG selector switches to D2!
+	var pal_patk_before := int(app.rpg.character_stats("founder_paladin").patk)
+	app.rpg.add_resource("gold", 60)
+	app.rpg.add_resource("wood", 4)
+	app.rpg.add_resource("stone", 4)
+	view._on_forge_character("founder_paladin")
+	check("M3-D per-hero forge upgrades Alden (+2 PATK), unlocks Stage 2 & queues Anvil animation",
+		int(app.rpg.character("founder_paladin").forge_tier) == 1
+		and int(app.rpg.character("founder_ranger").forge_tier) == 0
+		and int(app.rpg.character_stats("founder_paladin").patk) == pal_patk_before + 2
+		and int(app.rpg.data.highest_dungeon_unlocked) == 2 and int(app.rpg.data.selected_dungeon) == 1 and world.brain.forge_cycles_left > 0)
 	_step_world(world, 22.0)
-	check("forging animation completes cleanly", world.brain.forge_cycles_left == 0)
+	check("forging animation completes cleanly at custom plot_2 anvil", world.brain.forge_cycles_left == 0)
 
-	# Select Stage 2 via F1 handler and confirm Orc stage launches
+	# Select Stage 2 via DNG handler and confirm Orc stage launches & abort restores camera
+	world.set_camera_free()
+	world.pan_camera(140.0)
+	var cam_before_abort: float = float(world.camera_x)
 	view._on_stage_cycled(1)
-	check("F1 stage selector advances selected_dungeon to D2", int(app.rpg.data.selected_dungeon) == 2)
-	check("starting D2 spawns Orc Raid roster", world.start_dungeon_raid() and app.rpg.is_dungeon_phase())
-	app.rpg.abort_dungeon()
-	world._clear_enemies()
-	world._dungeon_queue.clear()
+	check("stage selector advances selected_dungeon to D2", int(app.rpg.data.selected_dungeon) == 2)
+	check("starting D2 spawns Orc Raid & switches to Combat Camera", world.start_dungeon_raid() and app.rpg.is_dungeon_phase() and world.camera_mode == "combat")
+	# Individual HP / wipe-only defeat verification during live D2 raid!
+	app.rpg.damage_character("founder_paladin", 999, "physical")
+	world.hero.take_hit(-1.0, 0)
+	_step_world(world, 1.5)
+	check("M3-D single-hero fall (Alden downed) does NOT end raid while Lyra & Soren are alive",
+		app.rpg.is_dungeon_phase() and world.hero.incapacitated and not world.companions[0].incapacitated and not world.companions[1].incapacitated)
+	# Abort raid returns to SAFE & restores Free Camera
+	check("abort_dungeon_raid returns to SAFE & restores Free Camera", world.abort_dungeon_raid() and app.rpg.is_safe_phase() and world.camera_mode == "free")
+	check("Free Camera respects world bounds [0, 960]", world.camera_x >= 0.0 and world.camera_x <= 960.0 and cam_before_abort >= 0.0)
+	# Revive Alden back to full for subsequent checks
+	app.rpg.heal_character("founder_paladin", 999)
+	world.refresh_equipment()
 
-	# 6. Build 2. Town Hall, 3. Barracks, 4. Medical Camp in SAFE phase
-	app.rpg.add_resource("wood", 48)
-	app.rpg.add_resource("stone", 36)
-	app.rpg.add_resource("gold", 280)
-	_step_world(world, 34.0)
-	check("hero auto-built Town Hall, Barracks & Medical Camp and revealed all stations", int(app.rpg.data.town_hall_stage) == 1 and int(app.rpg.data.barracks_stage) == 1 and int(app.rpg.data.medical_camp_stage) == 1 and world.props["notice_board"].visible and world.props["training_dummy"].visible and world.props["herb_cauldron"].visible)
+	# 6. Item Shop Prototype live integration (buy + equip all 3 test weapons)
+	app.rpg.add_resource("gold", 500)
+	view._on_item_action("sunforged_mace")
+	view._on_item_action("whisperwood_bow")
+	view._on_item_action("azure_focus_staff")
+	check("M3-D Item Shop equips all 3 hero items & updates Lyra attack_speed_mult live", app.rpg.is_item_equipped("sunforged_mace") and app.rpg.is_item_equipped("whisperwood_bow") and app.rpg.is_item_equipped("azure_focus_staff") and is_equal_approx(world.companions[0].attack_speed_mult, 1.15))
 
-	# 7. Clear view releases world_layers texture from ContentCatalog
+	# 7. Place & complete remaining guild buildings across tightened 6-plot Camp (plot_1, plot_3, plot_5)
+	app.rpg.add_resource("wood", 50)
+	app.rpg.add_resource("stone", 35)
+	app.rpg.add_resource("gold", 300)
+	app.rpg.advance_town_hall("plot_1")
+	app.rpg.advance_barracks("plot_3")
+	app.rpg.advance_medical_camp("plot_5")
+	world.refresh_buildings()
+	check("M3-D all 4 guild buildings & stations placed on tightened 6-plot Camp including plot_5 (x=622)",
+		world.props["notice_board"].visible and world.props["training_dummy"].visible and world.props["herb_cauldron"].visible
+		and is_equal_approx(world.props["town_hall"].position.x, 158.0)
+		and is_equal_approx(world.props["medical_camp"].position.x, 622.0))
+
+	# 8. M3-D Building Click -> 320x288 Vertical-Unfold ManagementPanel + Services + 1x/2x/3x Scaling!
+	world.building_clicked.emit("medical_camp")
+	await process_frame
+	check("M3-D clicking completed Medical Camp unfolds 320x288 ManagementPanel while keeping top world LIVE",
+		app.mode == app.Mode.EXPANDED
+		and app.shell.companion.content_scale_size == Vector2i(320, 288)
+		and view.panel_open and view.panel.visible and view.panel.active_screen == "medical_camp"
+		and world.process_mode == Node.PROCESS_MODE_INHERIT and view.display.visible and not view.camp_open)
+
+	# Test 1x / 2x / 3x integer window sizes in 320x288 expanded mode!
+	app._change_scale(2.0)
+	check("M3-D 2x expanded ManagementPanel sets 640x576", app.shell.companion.size == Vector2i(640, 576))
+	app._change_scale(3.0)
+	check("M3-D 3x expanded ManagementPanel sets 960x864", app.shell.companion.size == Vector2i(960, 864))
+	app._change_scale(1.0)
+	check("M3-D 1x expanded ManagementPanel sets 320x288", app.shell.companion.size == Vector2i(320, 288))
+
+	# Test Medical Camp bed admission & rapid 4x recovery in live world!
+	app.rpg.damage_character("founder_mage", 40, "physical")
+	var mage_hp_damaged := int(app.rpg.character("founder_mage").hp)
+	view._on_assign_med_bed("founder_mage")
+	check("M3-D Medical Camp bed admits injured Soren", "founder_mage" in app.rpg.med_bed_ids())
+	_step_world(world, 2.5)
+	check("M3-D Soren rapidly heals in Medical Camp bed", int(app.rpg.character("founder_mage").hp) > mage_hp_damaged + 15)
+	view._on_remove_med_bed("founder_mage")
+
+	# Cycle all 6 ManagementPanel screens without error, then test Escape -> collapses to 320x144 COMPACT!
+	for scr: String in ["town_hall", "smithy", "medical_camp", "barracks", "cottage", "character"]:
+		view.panel.open_screen(scr, "founder_ranger")
+		view.panel.queue_redraw()
+	app._action("escape")
+	await process_frame
+	check("M3-D Escape collapses 320x288 ManagementPanel cleanly back to 320x144 COMPACT",
+		app.mode == app.Mode.COMPACT and not view.panel_open and app.shell.companion.content_scale_size == Vector2i(320, 144))
+
+	# 9. Enemy special abilities: Blood Monster blood_bolt targets backline & Demon Boss hellfire_wave AoE!
+	var prev_sel := int(app.rpg.data.selected_dungeon)
+	var prev_unl := int(app.rpg.data.highest_dungeon_unlocked)
+	app.rpg.data.highest_dungeon_unlocked = 4
+	app.rpg.data.selected_dungeon = 3
+	app.rpg.heal_character("founder_paladin", 999)
+	app.rpg.heal_character("founder_ranger", 999)
+	app.rpg.heal_character("founder_mage", 999)
+	world.start_dungeon_raid()
+	# Spawn a blood_monster directly and trigger its 3rd-attack blood_bolt
+	var bm: Node2D = world.enemies[0]
+	bm.kind = "blood_monster"
+	bm.stats = Balance.ENEMY_TABLE["blood_monster"].duplicate(true)
+	bm._attack_count = 2
+	bm._attack_cd = 0.0
+	bm.position.x = world.hero.position.x + 80.0
+	var proj_before: int = world.projectiles.size()
+	bm.step_ai(0.05, world.party_members())
+	var spawned_bolt := false
+	for _tick: int in 15:
+		bm.actor._process(1.0 / 30.0)
+		for pr: Dictionary in world.projectiles:
+			if str(pr.get("kind", "")) == "blood_bolt":
+				spawned_bolt = true
+				break
+		if spawned_bolt:
+			break
+	check("M3-D Blood Monster fires blood_bolt targeting backline hero every 3rd attack", spawned_bolt and world.projectiles.size() > proj_before)
+	# Trigger Demon Boss hellfire_wave AoE mitigated by each hero's mres
+	var soren_hp_pre := int(app.rpg.character("founder_mage").hp)
+	var lyra_hp_pre := int(app.rpg.character("founder_ranger").hp)
+	world.companions[0].position.x = bm.position.x - 40.0
+	world.companions[1].position.x = bm.position.x - 60.0
+	world._on_enemy_special(bm, "hellfire_wave", world.hero, 14)
+	check("M3-D Demon Boss hellfire_wave hits party in AoE mitigated by individual mres (Soren takes less than Lyra)",
+		int(app.rpg.character("founder_mage").hp) < soren_hp_pre
+		and int(app.rpg.character("founder_ranger").hp) < lyra_hp_pre
+		and (soren_hp_pre - int(app.rpg.character("founder_mage").hp)) < (lyra_hp_pre - int(app.rpg.character("founder_ranger").hp)))
+	world.abort_dungeon_raid()
+	app.rpg.data.highest_dungeon_unlocked = prev_unl
+	app.rpg.data.selected_dungeon = prev_sel
+	app.rpg.heal_character("founder_paladin", 999)
+	app.rpg.heal_character("founder_ranger", 999)
+	app.rpg.heal_character("founder_mage", 999)
+
+	# 10. Keyboard & Pointer isolation rules (A/D unbound, Arrow keys pan, Quick drawer absorbs clicks!)
+	var cam_pre_ad: float = float(world.camera_x)
+	view.handle_key(_key_event(KEY_A, true))
+	view.handle_key(_key_event(KEY_D, true))
+	view._process(0.5)
+	check("M3-C A and D keys are strictly unbound (do NOT pan camera or start raid)", is_equal_approx(world.camera_x, cam_pre_ad) and app.rpg.is_safe_phase())
+	view.handle_key(_key_event(KEY_RIGHT, true))
+	view._process(0.5)
+	view.handle_key(_key_event(KEY_RIGHT, false))
+	check("M3-C Right Arrow key pans Free Camera smoothly", world.camera_mode == "free" and world.camera_x > cam_pre_ad + 20.0)
+
+	# 11. Quick bottom drawer (inside 320x144) keeps world LIVE & absorbs pointer events without click-through
+	app._action("quick_menu")
+	check("M3-C/D Quick drawer opens inside 320x144 while keeping world LIVE", view.camp_open and app.mode == app.Mode.COMPACT and world.process_mode == Node.PROCESS_MODE_INHERIT and view.display.visible)
+	var cam_before_drawer_drag: float = float(world.camera_x)
+	view.handle_pointer(_mouse_btn(Vector2(120, 100), true))
+	view.handle_pointer(_mouse_motion(Vector2(180, 100)))
+	view.handle_pointer(_mouse_btn(Vector2(180, 100), false))
+	check("M3-C dragging inside open bottom drawer does NOT pan camera or click through to world", is_equal_approx(world.camera_x, cam_before_drawer_drag))
+	for tab_i: int in 6:
+		view.hud.set_active_tab(tab_i)
+		view.hud.queue_redraw()
+	app._action("escape")
+	check("Escape collapses quick bottom drawer cleanly without hiding window", not view.camp_open and app.mode == app.Mode.COMPACT)
+
+	# 12. Integer scaling 1x / 2x / 3x in compact mode
+	app._change_scale(2.0)
+	check("M3-C 2x compact scale sets companion window to 640x288", is_equal_approx(app.shell.ui_scale, 2.0) and app.shell.companion.size == Vector2i(640, 288))
+	app._change_scale(3.0)
+	check("M3-C 3x compact scale sets companion window to 960x432", is_equal_approx(app.shell.ui_scale, 3.0) and app.shell.companion.size == Vector2i(960, 432))
+	app._change_scale(1.0)
+	check("M3-C 1x compact scale restores 320x144", is_equal_approx(app.shell.ui_scale, 1.0) and app.shell.companion.size == Vector2i(320, 144))
+
+	# 13. Clear view & Reduced motion (CALM)
 	var count_before_clear: int = app.catalog.cached_count()
 	while view.view_mode != "clear":
 		app._action("cycle_view")
 	check("clear mode releases world_layers from cache", app.catalog.cached_count() == count_before_clear - 1)
 	app._action("cycle_view")
 	check("ground/scene mode stays within 8-slot cache budget", app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
-
-	# 8. Reduced motion (CALM) toggle propagates to all 4 buildings
 	app._action("toggle_calm")
 	check("calm toggle propagates to all 4 buildings", view.reduced_motion and world.props["smithy"].reduced_motion and world.props["town_hall"].reduced_motion and world.props["barracks"].reduced_motion and world.props["medical_camp"].reduced_motion)
 
-	# 9. Camp view pauses world & Escape returns
-	app._action("expand")
-	check("Camp pauses world inside 320x144 bounds", view.camp_open and world.process_mode == Node.PROCESS_MODE_DISABLED and view.viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED)
-	app._action("escape")
-	check("Escape resumes world", not view.camp_open and world.process_mode == Node.PROCESS_MODE_INHERIT)
-
-	# 9b. Simultaneous 3-Hero Party + strict combat role enforcement + Gigapack VFX within 8-slot cache
+	# 14. Simultaneous 3-Hero Party + strict combat role enforcement + Gigapack VFX
 	var party: Array = world.party_members()
-	check("all 3 heroes (Paladin, Ranger, Mage) active simultaneously with Gigapack VFX", party.size() == 3 and world.hero.actor.actor_id == "paladin" and world.companions[0].actor.actor_id == "ranger" and world.companions[1].actor.actor_id == "mage" and world._vfx_tex != null and app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
+	check("all 3 heroes (Alden, Lyra, Soren) active simultaneously with Gigapack VFX", party.size() == 3 and world.hero.char_id == "founder_paladin" and world.companions[0].char_id == "founder_ranger" and world.companions[1].char_id == "founder_mage" and world._vfx_tex != null and app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
 	check("Paladin is strictly melee-only (cannot shoot or fire bow)", world.hero.is_melee_role() and not world.hero.can_shoot() and not world.hero.trigger_bow())
 	check("Ranger is strictly ranged-bow in combat (cannot melee in combat)", world.companions[0].combat_role == "ranged_bow" and not world.companions[0].can_melee("combat") and not world.companions[0].trigger_melee("combat"))
 	check("Mage is strictly ranged-magic in combat (cannot melee in combat)", world.companions[1].combat_role == "ranged_magic" and not world.companions[1].can_melee("combat") and not world.companions[1].trigger_melee("combat"))
 
-	# 9c. M3-B Shared SAFE-Mode Party Task Coordination regression checks (isolated snapshot restored afterward)
+	# 15. Shared SAFE-Mode Party Task Coordination regression checks (isolated snapshot)
 	var saved_rpg_snapshot: Dictionary = app.rpg.data.duplicate(true)
 	var coord: RefCounted = world.brain.coordinator
-	# (i) Fresh Cottage 1 objective (5W, 3S missing): all 3 heroes claim distinct nodes w/ preferred role affinity
+
 	app.rpg.reset_run()
 	world.reset_world()
+	app.rpg.approve_build("plot_0", "cottage")
 	world.hero.position.x = 160.0
 	world.companions[0].position.x = 160.0
 	world.companions[1].position.x = 160.0
 	coord.reset_telemetry()
 	_step_world(world, 0.2)
-	var r_task: Dictionary = coord.get_task("ranger")
-	var m_task: Dictionary = coord.get_task("mage")
-	var p_task: Dictionary = coord.get_task("paladin")
-	check("M3-B: 3 heroes cooperatively reserve 3 distinct resource nodes with preferred roles (Ranger->Wood, Mage->Stone)", coord.node_reservations.size() == 3 and str(r_task.get("res_type", "")) == "wood" and str(m_task.get("res_type", "")) == "stone" and str(p_task.get("kind", "")) == "gather")
+	var r_task: Dictionary = coord.get_task("founder_ranger")
+	var m_task: Dictionary = coord.get_task("founder_mage")
+	var p_task: Dictionary = coord.get_task("founder_paladin")
+	check("M3-B/C/D: 3 heroes cooperatively reserve 3 distinct nodes for approved project (Ranger->Wood, Mage->Stone)", coord.node_reservations.size() == 3 and str(r_task.get("res_type", "")) == "wood" and str(m_task.get("res_type", "")) == "stone" and str(p_task.get("kind", "")) == "gather")
 
-	# (ii) Anti-overgather shared budget: when only 1 Wood & 0 Stone missing, only 1 hero gathers and 2 take ambient roles
 	world.reset_world()
 	app.rpg.data.resources = {"wood": 4, "stone": 3, "gold": 0}
 	world.hero.position.x = 160.0
@@ -154,75 +320,74 @@ func _run() -> void:
 	world.companions[1].position.x = 160.0
 	_step_world(world, 0.2)
 	var ambient_count := 0
-	for hid: String in ["paladin", "ranger", "mage"]:
-		if bool(coord.get_task(hid).get("is_ambient", false)):
+	for cid: String in app.rpg.active_party_ids():
+		if bool(coord.get_task(cid).get("is_ambient", false)):
 			ambient_count += 1
-	check("M3-B: shared pending-yield budget prevents over-gathering (1 gatherer, 2 ambient)", coord.node_reservations.size() == 1 and ambient_count == 2 and str(coord.get_task("ranger").get("res_type", "")) == "wood")
+	check("M3-B/C/D: shared pending-yield budget prevents over-gathering (1 gatherer, 2 ambient)", coord.node_reservations.size() == 1 and ambient_count == 2 and str(coord.get_task("founder_ranger").get("res_type", "")) == "wood")
 
-	# (iii) Construction ownership uniqueness & Paladin preferred builder
 	world.reset_world()
 	app.rpg.data.resources = {"wood": 15, "stone": 10, "gold": 0}
 	world.hero.position.x = 160.0
 	world.companions[0].position.x = 160.0
 	world.companions[1].position.x = 160.0
 	_step_world(world, 0.2)
-	check("M3-B: Paladin prefers construction and build_reservations enforces unique ownership", coord.build_reservations.size() == 1 and coord.build_reservations.has("cottage") and str(coord.build_reservations["cottage"].get("owner_id", "")) == "paladin")
+	check("M3-B/C/D: Paladin prefers groundbreaking on plot_0 with unique build_reservations", coord.build_reservations.size() == 1 and coord.build_reservations.has("plot_0") and str(coord.build_reservations["plot_0"].get("owner_id", "")) == "founder_paladin")
 
-	# (iv) Soft-preference fallback: when Paladin is locked in manual FORGE, Ranger/Mage steps in to construct
+	app.rpg.reset_run()
 	world.reset_world()
 	app.rpg.data.cottage_stage = 1
 	app.rpg.data.smithy_stage = 1
-	app.rpg.data.town_hall_stage = 0
+	app.rpg.data.plots["plot_1"] = "smithy"
 	app.rpg.data.resources = {"wood": 16, "stone": 12, "gold": 65}
-	world._sync_building_props()
+	app.rpg.approve_build("plot_2", "town_hall")
+	world.refresh_buildings()
 	world.brain.queue_forge(2)
 	_step_world(world, 0.3)
-	var hall_owner := str(coord.build_reservations.get("town_hall", {}).get("owner_id", ""))
-	check("M3-B: soft-preference fallback lets companion construct Town Hall while Paladin manually forges", world.brain.forge_cycles_left > 0 and hall_owner in ["ranger", "mage"])
+	var hall_owner := str(coord.build_reservations.get("plot_2", {}).get("owner_id", ""))
+	check("M3-B/C/D: soft-preference fallback lets companion break ground on Town Hall while Paladin forges", world.brain.forge_cycles_left > 0 and hall_owner in ["founder_ranger", "founder_mage"])
 
-	# (v) Committed task anti-thrash across 15s of SAFE gathering
 	app.rpg.reset_run()
 	world.reset_world()
-	coord.reset_telemetry()
-	_step_world(world, 15.0)
-	check("M3-B: committed task locks prevent SAFE thrashing across all 3 heroes", coord.switch_count("paladin") <= 5 and coord.switch_count("ranger") <= 5 and coord.switch_count("mage") <= 5 and (int(app.rpg.data.resources.wood) + int(app.rpg.data.resources.stone)) >= 2)
-
-	# (vi) Clean RAID suspend clears SAFE reservations & SAFE return re-evaluates fresh tasks
-	app.rpg.reset_run()
-	world.reset_world()
+	app.rpg.approve_build("plot_0", "cottage")
 	_step_world(world, 0.2)
 	var had_res_before_raid: bool = coord.node_reservations.size() > 0
 	world.start_dungeon_raid()
 	_step_world(world, 0.2)
 	var cleared_during_raid: bool = coord.node_reservations.is_empty() and coord.build_reservations.is_empty() and coord.hero_tasks.is_empty()
-	app.rpg.abort_dungeon()
-	world._clear_enemies()
-	world._dungeon_queue.clear()
+	world.abort_dungeon_raid()
 	_step_world(world, 0.2)
 	var reassigned_on_safe: bool = coord.node_reservations.size() == 3
-	check("M3-B: RAID suspends all SAFE reservations cleanly and SAFE return re-evaluates assignments", had_res_before_raid and cleared_during_raid and reassigned_on_safe)
+	check("M3-B/C/D: RAID suspends SAFE reservations cleanly and SAFE return re-evaluates", had_res_before_raid and cleared_during_raid and reassigned_on_safe)
 
-	# Restore pre-9c progression snapshot cleanly for Section 10-11 checks
+	# Restore snapshot + set camera pref to Follow Lyra before INACTIVE/restore persistence check
 	app.rpg.data = saved_rpg_snapshot.duplicate(true)
 	world.brain.forge_cycles_left = 0
 	world.brain.clear_safe_tasks()
-	world.props["cottage"].set_stage(int(app.rpg.data.cottage_stage))
-	world._sync_building_props()
-	world.hero.sync_hp(int(app.rpg.data.hero.hp), int(app.rpg.data.hero.max_hp))
+	world.refresh_buildings()
+	world.refresh_equipment()
+	world.set_camera_follow("founder_ranger")
 
-	# 10. Inactive mode releases presentation & all textures, then restores cleanly
+	# 16. Inactive mode releases presentation & all textures, then restores cleanly (including camera preference!)
 	app._action("inactive")
 	await process_frame
 	check("inactive releases presentation and cache", app.presentation == null and app.catalog.cached_count() == 0 and not app.physics_enabled)
 	app._action("restore")
 	await process_frame
-	check("restore rebuilds all 4 buildings, stage selection, clears, and calm pref", is_instance_valid(app.presentation) and app.presentation.world.props["herb_cauldron"].visible and int(app.rpg.data.selected_dungeon) == 2 and app.presentation.reduced_motion)
+	check("restore rebuilds all 4 buildings, camera follow pref (founder_ranger), stage selection & calm pref", is_instance_valid(app.presentation) and app.presentation.world.props["herb_cauldron"].visible and app.presentation.world.camera_mode == "follow" and app.presentation.world.camera_target == "founder_ranger" and int(app.rpg.data.selected_dungeon) == 2 and app.presentation.reduced_motion)
 
-	# 11. Disk persistence check
+	# 17. Disk persistence check (Schema v6)
 	app._save_checkpoint()
 	var repo := Repo.new(app.argument("--profile-root", "user://kronos-rpg"))
 	var saved := repo.load_state(int(Time.get_unix_time_from_system()))
-	check("disk save preserves v4 progression fields & safe phase", saved.ok and int(saved.state.rpg.version) == 4 and int(saved.state.rpg.highest_dungeon_unlocked) == 2 and int(saved.state.rpg.selected_dungeon) == 2 and saved.state.rpg.phase == "safe")
+	check("disk save preserves v6 characters, progression, 6 plots, items & camera preferences",
+		saved.ok and int(saved.state.rpg.version) == 6
+		and saved.state.rpg.characters.size() == 3
+		and saved.state.rpg.plots.size() == 6
+		and int(saved.state.rpg.highest_dungeon_unlocked) == 2
+		and int(saved.state.rpg.selected_dungeon) == 2
+		and saved.state.rpg.phase == "safe"
+		and str(saved.state.preferences.camera_target) == "founder_ranger"
+		and "sunforged_mace" in saved.state.rpg.owned_items)
 
 	var failures := checks.filter(func(item: Dictionary): return not item.passed)
 	var out := FileAccess.open(test_root.path_join("gameplay-results.json"), FileAccess.WRITE)

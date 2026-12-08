@@ -47,7 +47,7 @@ func _ready() -> void:
 
 	shell = Shell.new()
 	shell.compact_size = Vector2i(320, 144)
-	shell.expanded_size = Vector2i(320, 144)
+	shell.expanded_size = Vector2i(320, 288)
 	shell.hide_chrome = true
 	add_child(shell)
 	shell.build()
@@ -128,12 +128,19 @@ func set_mode(value: int) -> void:
 			presentation.state = rpg
 			presentation.view_mode = str(world.state.preferences.get("view_mode", "ground"))
 			presentation.reduced_motion = bool(world.state.preferences.get("reduced_motion", false))
+			presentation.ui_scale = float(world.state.preferences.get("ui_scale", 1.0))
+			presentation.pinned = bool(world.state.preferences.get("pinned", true))
+			presentation.initial_camera_mode = str(world.state.preferences.get("camera_mode", "follow"))
+			presentation.initial_camera_target = str(world.state.preferences.get("camera_target", "founder_paladin"))
 			shell.stage.add_child(presentation)
-			presentation.camp_requested.connect(func(): _action("expand"))
+			presentation.camp_requested.connect(func(): _action("quick_menu"))
+			presentation.panel_mode_requested.connect(func(open: bool): set_mode(Mode.EXPANDED if open else Mode.COMPACT))
 			presentation.move_requested.connect(shell._drag_input)
 			presentation.action_requested.connect(_action)
+			presentation.scale_requested.connect(_change_scale)
+			presentation.camera_pref_changed.connect(_on_camera_pref_changed)
 		_position_presentation()
-		presentation.set_camp_open(mode == Mode.EXPANDED)
+		presentation.set_panel_open(mode == Mode.EXPANDED)
 		shell.show_companion()
 	mode_changed.emit(mode)
 
@@ -144,7 +151,20 @@ func _position_presentation() -> void:
 
 func _action(action: String) -> void:
 	match action:
-		"escape": set_mode(Mode.COMPACT if mode == Mode.EXPANDED else Mode.INACTIVE)
+		"escape":
+			if mode == Mode.EXPANDED:
+				set_mode(Mode.COMPACT)
+			elif is_instance_valid(presentation) and presentation.camp_open:
+				presentation.set_camp_open(false)
+			else:
+				set_mode(Mode.INACTIVE)
+		"quick_menu":
+			if mode != Mode.COMPACT:
+				set_mode(Mode.COMPACT)
+				if is_instance_valid(presentation):
+					presentation.set_camp_open(true)
+			elif is_instance_valid(presentation):
+				presentation.set_camp_open(not presentation.camp_open)
 		"compact": set_mode(Mode.COMPACT)
 		"expanded": set_mode(Mode.EXPANDED)
 		"expand": set_mode(Mode.COMPACT if mode == Mode.EXPANDED else Mode.EXPANDED)
@@ -153,6 +173,8 @@ func _action(action: String) -> void:
 		"pin":
 			shell.set_pinned(not shell.pinned)
 			world.state.preferences.pinned = shell.pinned
+			if is_instance_valid(presentation):
+				presentation.set_pinned(shell.pinned)
 			_save_checkpoint()
 		"cycle_view":
 			if is_instance_valid(presentation):
@@ -170,10 +192,19 @@ func _action(action: String) -> void:
 		"quit": request_quit()
 
 func _change_scale(value: float) -> void:
-	if value not in [1.0, 1.25, 1.5, 2.0]:
+	if value not in Format.VALID_SCALES:
 		return
 	world.state.preferences.ui_scale = value
 	shell.set_layout(mode == Mode.EXPANDED, value)
+	if is_instance_valid(presentation):
+		presentation.set_ui_scale(shell.ui_scale)
+	_save_checkpoint()
+
+func _on_camera_pref_changed(cam_mode: String, cam_target: String) -> void:
+	if cam_mode in Format.CAMERA_MODES:
+		world.state.preferences.camera_mode = cam_mode
+	if not cam_target.is_empty():
+		world.state.preferences.camera_target = cam_target
 	_save_checkpoint()
 
 func _persist_rpg(candidate: Dictionary) -> bool:

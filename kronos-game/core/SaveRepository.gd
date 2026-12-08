@@ -45,12 +45,35 @@ func _read(path: String) -> Dictionary:
 		if migrated_v3.is_empty():
 			return {"ok": false, "error": "invalid_state"}
 		return {"ok": true, "state": migrated_v3, "migrated": true}
+	if int(data.schema_version) == 4:
+		if not data.get("state") is Dictionary:
+			return {"ok": false, "error": "invalid_state"}
+		var migrated_v4: Dictionary = Format.migrate_v4(data.state)
+		if migrated_v4.is_empty():
+			return {"ok": false, "error": "invalid_state"}
+		return {"ok": true, "state": migrated_v4, "migrated": true}
+	if int(data.schema_version) == 5:
+		if not data.get("state") is Dictionary:
+			return {"ok": false, "error": "invalid_state"}
+		var migrated_v5: Dictionary = Format.migrate_v5(data.state)
+		if migrated_v5.is_empty():
+			return {"ok": false, "error": "invalid_state"}
+		return {"ok": true, "state": migrated_v5, "migrated": true}
 	if int(data.schema_version) != Format.VERSION:
 		return {"ok": false, "error": "newer_schema" if float(data.schema_version) > Format.VERSION else "schema"}
 	if not data.get("state") is Dictionary or not Format.valid(data.state):
 		return {"ok": false, "error": "invalid_state"}
 	var loaded: Dictionary = data.state.duplicate(true)
 	loaded.rpg.phase = "safe"
+	if loaded.rpg.get("projects") is Dictionary:
+		for pid: Variant in loaded.rpg.projects:
+			if loaded.rpg.projects[pid] is Dictionary:
+				loaded.rpg.projects[pid].raid_eligible = false
+	if loaded.rpg.get("characters") is Dictionary:
+		for cid: Variant in loaded.rpg.characters:
+			var ch: Variant = loaded.rpg.characters[cid]
+			if ch is Dictionary and ch.get("status") is Dictionary:
+				ch.status.training_raid_eligible = false
 	return {"ok": true, "state": loaded}
 
 func load_state(now: int) -> Dictionary:

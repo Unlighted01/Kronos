@@ -1,11 +1,21 @@
 extends Node2D
-## Hosts the 320x144 RPG SubViewport, crisp nearest-neighbor display, HUD, and non-overlay Camp/Forge view.
+## Hosts the 320x144 RPG SubViewport, crisp nearest-neighbor display, live Top Bar,
+## 6-tab quick bottom drawer (inside 320x144), 320x144 vertical-unfold Building & Character
+## Management Panel (expanding window to 320x288), Free Camera panning, and Hero Follow controls.
 const Strip = preload("res://rpg/WorldStrip.gd")
 const Hud = preload("res://rpg/RpgHud.gd")
+const PanelUI = preload("res://rpg/ManagementPanel.gd")
+const Balance = preload("res://rpg/RpgBalance.gd")
 
 signal camp_requested
+signal panel_mode_requested(open: bool)
 signal move_requested(event: InputEvent)
 signal action_requested(action: String)
+signal scale_requested(value: float)
+signal camera_pref_changed(cam_mode: String, cam_target: String)
+
+const DRAG_THRESHOLD := 5.0
+const PAN_KEY_SPEED := 190.0
 
 var catalog: RefCounted
 var state: RefCounted
@@ -13,16 +23,28 @@ var viewport: SubViewport
 var world: Strip
 var display: TextureRect
 var hud: Hud
+var panel: PanelUI
 var camp_open := false
+var panel_open := false
 var view_mode := "ground"
 var reduced_motion := false
+var ui_scale := 1.0
+var pinned := true
+var initial_camera_mode := "follow"
+var initial_camera_target := "founder_paladin"
 
 var _origin := Vector2.ZERO
 var _size := Vector2(320, 144)
-var _dragging := false
-var _drag_started := false
-var _drag_event: InputEventMouseButton
-var _drag_point := Vector2.ZERO
+var _win_dragging := false
+var _win_drag_started := false
+var _win_drag_event: InputEventMouseButton
+var _win_drag_point := Vector2.ZERO
+var _world_pressing := false
+var _world_panning := false
+var _world_press_local := Vector2.ZERO
+var _world_last_local := Vector2.ZERO
+var _pan_left_held := false
+var _pan_right_held := false
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -39,7 +61,10 @@ func _ready() -> void:
 	world.view_mode = view_mode
 	world.reduced_motion = reduced_motion
 	viewport.add_child(world)
+	world.apply_camera_preference(initial_camera_mode, initial_camera_target)
 	world.world_changed.connect(_sync_hud)
+	world.camera_pref_changed.connect(func(cm: String, ct: String): camera_pref_changed.emit(cm, ct))
+	world.building_clicked.connect(_on_building_clicked)
 
 	display = TextureRect.new()
 	display.texture = viewport.get_texture()
@@ -47,23 +72,55 @@ func _ready() -> void:
 	display.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(display)
 
-	hud = Hud.new()
 	var icons_tex := catalog.acquire("rpg_icons") as Texture2D
+
+	hud = Hud.new()
 	hud.setup(state, icons_tex, world.manifest.icons.items)
 	hud.view_mode = view_mode
 	hud.reduced_motion = reduced_motion
+	hud.ui_scale = ui_scale
+	hud.pinned = pinned
 	hud.camp_toggled.connect(func(): camp_requested.emit())
-	hud.view_cycled.connect(func(): action_requested.emit("cycle_view"))
-	hud.reduced_motion_toggled.connect(func(): action_requested.emit("toggle_calm"))
+	hud.camera_follow_requested.connect(_on_camera_follow)
+	hud.camera_free_requested.connect(_on_camera_free)
+	hud.character_info_requested.connect(func(cid: String): open_management_screen("character", cid))
+	hud.approve_build_requested.connect(_on_approve_build)
+	hud.cancel_project_requested.connect(_on_cancel_project)
+	hud.item_action_requested.connect(_on_item_action)
 	hud.forge_requested.connect(_on_forge_requested)
 	hud.raid_requested.connect(_on_raid_requested)
+	hud.abort_raid_requested.connect(_on_abort_raid_requested)
 	hud.stage_cycled.connect(_on_stage_cycled)
+	hud.scale_requested.connect(func(v: float): scale_requested.emit(v))
+	hud.view_cycled.connect(func(): action_requested.emit("cycle_view"))
+	hud.reduced_motion_toggled.connect(func(): action_requested.emit("toggle_calm"))
+	hud.pin_toggled.connect(func(): action_requested.emit("pin"))
 	hud.reset_confirmed.connect(_on_reset_confirmed)
 	hud.quit_requested.connect(func(): action_requested.emit("quit"))
 	add_child(hud)
 
+	panel = PanelUI.new()
+	panel.setup(state, icons_tex, world.manifest.icons.items)
+	panel.close_requested.connect(func(): panel_mode_requested.emit(false))
+	panel.open_build_tab_requested.connect(_on_open_build_tab_from_panel)
+	panel.approve_build_requested.connect(_on_approve_build)
+	panel.cancel_project_requested.connect(_on_cancel_project)
+	panel.forge_character_requested.connect(_on_forge_character)
+	panel.item_action_for_char_requested.connect(_on_item_action_for_char)
+	panel.assign_med_bed_requested.connect(_on_assign_med_bed)
+	panel.remove_med_bed_requested.connect(_on_remove_med_bed)
+	panel.camera_follow_requested.connect(_on_camera_follow)
+	add_child(panel)
+
 	resize(_size)
 	_sync_hud()
+
+func _process(delta: float) -> void:
+	if world == null:
+		return
+	var dir := (1.0 if _pan_right_held else 0.0) - (1.0 if _pan_left_held else 0.0)
+	if dir != 0.0:
+		world.pan_camera(dir * PAN_KEY_SPEED * delta)
 
 func _sync_hud() -> void:
 	if hud == null or world == null:
@@ -71,8 +128,33 @@ func _sync_hud() -> void:
 	hud.hero_mode = world.brain.mode
 	hud.view_mode = view_mode
 	hud.reduced_motion = reduced_motion
+	hud.ui_scale = ui_scale
+	hud.pinned = pinned
+	hud.camera_mode = world.camera_mode
+	hud.camera_target = world.camera_target
 	hud.dungeon_remaining = world.dungeon_remaining_count()
+	var tasks: Dictionary = {}
+	if state != null:
+		for cid: String in state.active_party_ids():
+			if state.is_dungeon_phase():
+				tasks[cid] = "COMBAT"
+			else:
+				var c: Dictionary = state.character(cid)
+				if bool(c.get("status", {}).get("in_med_bed", false)):
+					tasks[cid] = "MED BED"
+				elif bool(c.get("status", {}).get("incapacitated", false)):
+					tasks[cid] = "DOWNED"
+				else:
+					var t: Dictionary = world.brain.coordinator.get_task(cid)
+					tasks[cid] = str(t.get("kind", "IDLE")).to_upper() if not t.is_empty() else "IDLE"
+	hud.party_tasks = tasks
 	hud.queue_redraw()
+	if panel != null:
+		panel.party_tasks = tasks
+		panel.camera_mode = world.camera_mode
+		panel.camera_target = world.camera_target
+		if panel_open:
+			panel.queue_redraw()
 
 func set_view_mode(value: String) -> void:
 	view_mode = value
@@ -90,81 +172,238 @@ func set_reduced_motion(value: bool) -> void:
 		hud.reduced_motion = value
 		hud.queue_redraw()
 
+func set_ui_scale(value: float) -> void:
+	ui_scale = value
+	if hud != null:
+		hud.ui_scale = value
+		hud.queue_redraw()
+
+func set_pinned(value: bool) -> void:
+	pinned = value
+	if hud != null:
+		hud.pinned = value
+		hud.queue_redraw()
+
 func set_camp_open(open: bool) -> void:
-	if world == null or open == camp_open:
+	if world == null:
 		return
 	camp_open = open
-	world.process_mode = Node.PROCESS_MODE_DISABLED if open else Node.PROCESS_MODE_INHERIT
-	PhysicsServer2D.space_set_active(viewport.world_2d.space, not open)
-	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED if open else SubViewport.UPDATE_ALWAYS
-	display.visible = not open
+	world.process_mode = Node.PROCESS_MODE_INHERIT
+	PhysicsServer2D.space_set_active(viewport.world_2d.space, true)
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	display.visible = true
 	hud.set_camp_open(open)
+
+func set_panel_open(open: bool, default_screen := "") -> void:
+	panel_open = open
+	if open:
+		set_camp_open(false)
+		if panel != null:
+			var target_screen := default_screen
+			if target_screen.is_empty():
+				if panel.panel_open and not panel.active_screen.is_empty():
+					target_screen = panel.active_screen
+				elif state != null and int(state.data.town_hall_stage) >= 1:
+					target_screen = "town_hall"
+				else:
+					target_screen = "cottage"
+			panel.open_screen(target_screen)
+	elif panel != null:
+		panel.close_panel()
+	resize(_size)
+	_sync_hud()
+
+func open_management_screen(screen_id: String, char_id := "") -> void:
+	if panel != null:
+		panel.open_screen(screen_id, char_id)
+	panel_open = true
+	set_camp_open(false)
+	panel_mode_requested.emit(true)
+	_sync_hud()
 
 func resize(value: Vector2) -> void:
 	_size = value
-	_origin = Vector2(floorf((value.x - 320.0) * 0.5), floorf((value.y - 144.0) * 0.5))
+	var oy := 0.0 if (panel_open or value.y >= 280.0) else floorf((value.y - 144.0) * 0.5)
+	_origin = Vector2(floorf((value.x - 320.0) * 0.5), oy)
 	if display != null:
 		display.position = _origin
 		display.size = Vector2(320, 144)
 	if hud != null:
 		hud.position = _origin
+	if panel != null:
+		panel.position = _origin + Vector2(0.0, 144.0)
 
 func handle_pointer(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if not event.pressed:
-			if _drag_started:
-				move_requested.emit(event)
-			_dragging = false
-			_drag_started = false
-			return
 		var local: Vector2 = event.position - _origin
+		if not event.pressed:
+			if _win_drag_started:
+				move_requested.emit(event)
+			elif _world_pressing and not _world_panning and world != null and local.y < 144.0:
+				if not (hud != null and hud.captures_point(local)):
+					world.click_world(local)
+			_win_dragging = false
+			_win_drag_started = false
+			_world_pressing = false
+			_world_panning = false
+			return
+		# Management Panel occupies y = 144..287 when expanded (strictly absorbs its region)
+		if panel_open and panel != null and local.y >= 144.0:
+			panel.handle_click(local - Vector2(0.0, 144.0))
+			return
+		# Top 320x144 HUD controls
 		if hud != null and hud.handle_click(local):
 			return
-		if camp_open:
+		if hud != null and hud.is_in_drawer(local):
 			return
-		if world != null and world.click_world(local):
+		if local.y <= Hud.TOP_BAR_Y:
+			_win_dragging = true
+			_win_drag_point = event.position
+			_win_drag_event = event.duplicate()
 			return
-		_dragging = true
-		_drag_point = event.position
-		_drag_event = event.duplicate()
+		if not camp_open and local.y >= Hud.BOTTOM_BAR_Y:
+			return
+		_world_pressing = true
+		_world_panning = false
+		_world_press_local = local
+		_world_last_local = local
 	elif event is InputEventMouseMotion:
+		var local: Vector2 = event.position - _origin
 		if hud != null:
-			hud.set_hover(event.position - _origin)
-		if _dragging:
-			if not _drag_started and event.position.distance_to(_drag_point) >= 4.0:
-				move_requested.emit(_drag_event)
-				_drag_started = true
-			if _drag_started:
+			hud.set_hover(local if local.y < 144.0 else Vector2(-100, -100))
+		if panel != null and panel_open:
+			panel.set_hover(local - Vector2(0.0, 144.0) if local.y >= 144.0 else Vector2(-100, -100))
+		if _win_dragging:
+			if not _win_drag_started and event.position.distance_to(_win_drag_point) >= 4.0:
+				move_requested.emit(_win_drag_event)
+				_win_drag_started = true
+			if _win_drag_started:
 				move_requested.emit(event)
+		elif _world_pressing and world != null:
+			if not _world_panning and local.distance_to(_world_press_local) >= DRAG_THRESHOLD:
+				_world_panning = true
+			if _world_panning:
+				var dx := local.x - _world_last_local.x
+				world.pan_camera(-dx)
+			_world_last_local = local
 
 func handle_key(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_B:
-			action_requested.emit("cycle_view")
+	if event is InputEventKey:
+		# Arrow keys pan Free Camera (A/D strictly reserved for potential manual hero controls!)
+		if event.keycode == KEY_LEFT:
+			_pan_left_held = event.pressed
 			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_D and not camp_open:
-			_on_raid_requested()
+			return
+		if event.keycode == KEY_RIGHT:
+			_pan_right_held = event.pressed
 			get_viewport().set_input_as_handled()
+			return
+		if event.pressed and not event.echo:
+			if event.keycode == KEY_B:
+				action_requested.emit("cycle_view")
+				get_viewport().set_input_as_handled()
+			elif event.keycode == KEY_R:
+				_on_raid_requested()
+				get_viewport().set_input_as_handled()
 
 func release_controls() -> void:
-	_dragging = false
-	_drag_started = false
+	_win_dragging = false
+	_win_drag_started = false
+	_world_pressing = false
+	_world_panning = false
+	_pan_left_held = false
+	_pan_right_held = false
+
+func _on_building_clicked(building_key: String) -> void:
+	open_management_screen(building_key)
+
+func _on_open_build_tab_from_panel() -> void:
+	panel_mode_requested.emit(false)
+	set_camp_open(true)
+	if hud != null:
+		hud.set_active_tab(1)
+
+func _on_camera_follow(hero_id: String) -> void:
+	if world != null:
+		world.set_camera_follow(hero_id)
+		_sync_hud()
+
+func _on_camera_free() -> void:
+	if world != null:
+		world.set_camera_free()
+		_sync_hud()
+
+func _on_approve_build(plot_id: String, bkey: String) -> void:
+	if state != null and state.approve_build(plot_id, bkey):
+		if world != null:
+			world.refresh_buildings()
+			var px := float(Balance.PLOT_SPECS.get(plot_id, {}).get("x", 158.0))
+			var title := str(Balance.BUILDING_META.get(bkey, {}).get("label", bkey.to_upper()))
+			world._add_popup(Vector2(px, world.REAR_Y - 40.0), "APPROVED %s" % title, Color("c4e68a"))
+		_sync_hud()
+
+func _on_cancel_project(plot_id: String) -> void:
+	if state != null and state.cancel_project(plot_id):
+		if world != null:
+			world.brain.coordinator.on_build_finished(plot_id)
+			world.refresh_buildings()
+		_sync_hud()
+
+func _on_item_action(item_id: String) -> void:
+	_on_item_action_for_char(item_id, "")
+
+func _on_item_action_for_char(item_id: String, char_id: String) -> void:
+	if state == null:
+		return
+	var changed := false
+	if state.is_item_owned(item_id):
+		changed = state.toggle_equip(item_id, char_id)
+	elif state.can_buy_item(item_id):
+		changed = state.buy_item(item_id, char_id)
+	if changed and world != null:
+		world.refresh_equipment()
+		var spec: Dictionary = Balance.ITEM_CATALOG.get(item_id, {})
+		var verb := "EQUIPPED" if state.is_item_equipped(item_id) else "UNEQUIPPED"
+		var anchor: Vector2 = world.hero.position if world.hero != null else Vector2(120, 114)
+		world._add_popup(anchor + Vector2(0, -36), "%s %s" % [verb, str(spec.get("short", item_id))], Color("ffd866"))
+		_sync_hud()
 
 func _on_forge_requested() -> void:
-	if state.forge_upgrade():
+	if state != null:
+		_on_forge_character(state.lead_character_id())
+
+func _on_forge_character(char_id: String) -> void:
+	if state != null and state.forge_character(char_id):
 		world.trigger_forge_sequence(2)
-		world._add_popup(world.props["anvil"].position + Vector2(0, -32), "GEAR +%d!" % int(state.data.gear_level), Color("ffe28a"))
-		camp_requested.emit()
+		var c: Dictionary = state.character(char_id)
+		var anchor: Vector2 = world.props["anvil"].position if world.props.has("anvil") else world.hero.position
+		world._add_popup(anchor + Vector2(0, -32), "%s T%d!" % [str(c.get("name", "HERO")).left(5), int(c.get("forge_tier", 0))], Color("ffe28a"))
+		_sync_hud()
+
+func _on_assign_med_bed(char_id: String) -> void:
+	if state != null and state.assign_med_bed(char_id):
+		var c: Dictionary = state.character(char_id)
+		if world != null and world.props.has("medical_camp"):
+			world._add_popup(world.props["medical_camp"].position + Vector2(0, -36), "ADMIT %s" % str(c.get("name", "HERO")).left(6), Color("9ee69a"))
+		_sync_hud()
+
+func _on_remove_med_bed(char_id: String) -> void:
+	if state != null and state.remove_med_bed(char_id):
+		_sync_hud()
 
 func _on_raid_requested() -> void:
 	if world != null and state != null and state.is_safe_phase():
 		world.start_dungeon_raid()
+
+func _on_abort_raid_requested() -> void:
+	if world != null and state != null and state.is_dungeon_phase():
+		world.abort_dungeon_raid()
 
 func _on_stage_cycled(delta_step: int) -> void:
 	if state != null and state.cycle_selected_dungeon(delta_step):
 		_sync_hud()
 
 func _on_reset_confirmed() -> void:
-	if state.reset_run():
+	if state != null and state.reset_run():
 		world.reset_world()
-		camp_requested.emit()
+		_sync_hud()

@@ -1,133 +1,256 @@
 extends RefCounted
-## Centralized M3-A RPG balance authority (extensible early-chapter tables).
-## Covers building classifications/costs, gathering/recovery pacing, leveling/forging curves,
-## and 4 explicit dungeon stages + optional Stage 4+ endgame scaling tiers.
+## Centralized M3-D (Phase D1) RPG balance authority.
+## Covers 6 non-overlapping Camp plots inside 1280px, dungeon-cycle nodes, individual class baselines/growth,
+## curated traits, rarity targets, rebalanced per-hero forging, Barracks catch-up XP, Medical Camp beds,
+## distinct Physical Armor (def) vs Magic Resistance (mres), and dungeon stages.
 
 const WORLD_WIDTH := 1280.0
 const NODE_MAX_HITS := 3
-const NODE_RESPAWN_SECONDS := 11.0
+const NODE_RESPAWN_SECONDS := 11.0 # Legacy constant; M3-C/D use dungeon-clear replenishment
 
 const REGEN_BASE := 3.2
 const REGEN_PER_COTTAGE := 0.8
 const MEDICAL_REGEN_MULT := 2.0
+const MEDICAL_BED_REGEN_MULT := 4.0
+const MEDICAL_BED_CAPACITY := 2
+const INCAP_REVIVE_HP_RATIO := 0.50
 
 const LEVEL_XP_BASE := 55
 const LEVEL_XP_STEP := 45
-const LEVEL_HP_GAIN := 12
-const LEVEL_ATK_GAIN := 2
 const LEVEL_HEAL_FRACTION := 0.30
+const BARRACKS_CATCHUP_XP_BONUS := 0.15
+
+const MAX_ACTIVE_PARTY := 3
+const MAX_ROSTER_HARD_CAP := 16
+const COTTAGE_ROSTER_CAPS := [3, 5, 7, 9, 12]
 
 const COTTAGE_STAGE_NAMES := ["STAKES", "FOOTING", "TIMBER", "PLASTER", "COTTAGE"]
 const COTTAGE_COSTS := [
 	{"wood": 5, "stone": 3, "gold": 0},
-	{"wood": 8, "stone": 5, "gold": 0},
-	{"wood": 12, "stone": 8, "gold": 0},
-	{"wood": 16, "stone": 12, "gold": 0}
+	{"wood": 8, "stone": 3, "gold": 0},
+	{"wood": 10, "stone": 4, "gold": 0},
+	{"wood": 12, "stone": 6, "gold": 0}
 ]
+const COTTAGE_CLEARS := [1, 1, 1, 2]
 
 const BUILDING_META := {
-	"cottage": {"kind": "upgradeable", "max_stage": 4, "max_instances": 1},
-	"smithy": {"kind": "unique", "max_stage": 1, "max_instances": 1},
-	"town_hall": {"kind": "unique", "max_stage": 1, "max_instances": 1},
-	"barracks": {"kind": "unique", "max_stage": 1, "max_instances": 1},
-	"medical_camp": {"kind": "unique", "max_stage": 1, "max_instances": 1}
+	"cottage": {"kind": "upgradeable", "max_stage": 4, "max_instances": 1, "label": "COTTAGE", "bonus": "+15HP +CAP"},
+	"smithy": {"kind": "unique", "max_stage": 1, "max_instances": 1, "label": "SMITHY", "bonus": "FORGE +EQUIP"},
+	"town_hall": {"kind": "unique", "max_stage": 1, "max_instances": 1, "label": "TOWN HALL", "bonus": "+25%G CAP20"},
+	"barracks": {"kind": "unique", "max_stage": 1, "max_instances": 1, "label": "BARRACKS", "bonus": "TRAIN +15%XP"},
+	"medical_camp": {"kind": "unique", "max_stage": 1, "max_instances": 1, "label": "MED CAMP", "bonus": "+30HP 2 BEDS"}
 }
 
 const BUILDING_COSTS := {
-	"smithy": {"wood": 10, "stone": 7, "gold": 0},
-	"town_hall": {"wood": 16, "stone": 12, "gold": 65},
-	"barracks": {"wood": 16, "stone": 12, "gold": 115},
-	"medical_camp": {"wood": 16, "stone": 10, "gold": 100}
+	"smithy": {"wood": 8, "stone": 4, "gold": 0},
+	"town_hall": {"wood": 12, "stone": 6, "gold": 60},
+	"barracks": {"wood": 12, "stone": 6, "gold": 100},
+	"medical_camp": {"wood": 10, "stone": 5, "gold": 90}
+}
+
+const BUILDING_CLEARS := {
+	"smithy": 1,
+	"town_hall": 2,
+	"barracks": 2,
+	"medical_camp": 2
+}
+
+const MAX_ACTIVE_PROJECTS := 2
+
+# 6 Non-overlapping Camp plots inside 1280px (guild spacing = 116px > TownHall 58 + Barracks 52 = 110px!)
+# Woodland nodes shifted +50..55px east into the open frontier before Mine Entrance (x=1190).
+const NODE_SPECS := {
+	"oak_1": {"kind": "oak", "res_type": "wood", "x": 785.0, "max_yield": 4, "replenish_clears": 1},
+	"oak_2": {"kind": "oak", "res_type": "wood", "x": 980.0, "max_yield": 4, "replenish_clears": 1},
+	"stone_deposit_1": {"kind": "stone_deposit", "res_type": "stone", "x": 885.0, "max_yield": 3, "replenish_clears": 2},
+	"stone_deposit_2": {"kind": "stone_deposit", "res_type": "stone", "x": 1070.0, "max_yield": 3, "replenish_clears": 2}
+}
+
+const PLOT_SPECS := {
+	"plot_0": {"label": "P0", "x": 50.0, "stand_x": 86.0, "cottage_only": true, "span": [-47.0, 94.0]},
+	"plot_1": {"label": "P1", "x": 158.0, "stand_x": 182.0, "cottage_only": false, "span": [-48.0, 96.0]},
+	"plot_2": {"label": "P2", "x": 274.0, "stand_x": 296.0, "cottage_only": false, "span": [-48.0, 96.0]},
+	"plot_3": {"label": "P3", "x": 390.0, "stand_x": 412.0, "cottage_only": false, "span": [-48.0, 96.0]},
+	"plot_4": {"label": "P4", "x": 506.0, "stand_x": 528.0, "cottage_only": false, "span": [-48.0, 96.0]},
+	"plot_5": {"label": "P5", "x": 622.0, "stand_x": 644.0, "cottage_only": false, "span": [-48.0, 96.0]}
+}
+
+# Individual Class Baselines & Per-Level Growth (rebalanced for M3-C parity without generic Barracks ATK/Crit!)
+const CLASS_SPECS := {
+	"civilian": {
+		"label": "CIVILIAN", "short": "CIV", "combat_role": "melee", "accent": Color("c4ccd4"),
+		"base_hp": 50.0, "base_patk": 4.0, "base_mpow": 0.0, "base_armor": 0.0, "base_mres": 0.0,
+		"grow_hp": 5.0, "grow_patk": 0.5, "grow_mpow": 0.0, "grow_armor": 0.10, "grow_mres": 0.10,
+		"base_crit": 0.0, "base_cdmg": 1.50, "base_aspd": 1.0, "base_cd": 1.50, "walk_speed": 54.0,
+		"sig_stats": []
+	},
+	"paladin": {
+		"label": "PALADIN", "short": "PAL", "combat_role": "melee", "accent": Color("ffe082"),
+		"base_hp": 100.0, "base_patk": 12.0, "base_mpow": 0.0, "base_armor": 3.0, "base_mres": 2.0,
+		"grow_hp": 13.5, "grow_patk": 2.2, "grow_mpow": 0.0, "grow_armor": 0.60, "grow_mres": 0.35,
+		"base_crit": 0.08, "base_cdmg": 1.50, "base_aspd": 1.0, "base_cd": 0.72, "walk_speed": 56.0,
+		"sig_stats": ["hp", "armor"]
+	},
+	"ranger": {
+		"label": "RANGER", "short": "RNG", "combat_role": "ranged_bow", "accent": Color("9ee69a"),
+		"base_hp": 72.0, "base_patk": 8.0, "base_mpow": 0.0, "base_armor": 1.0, "base_mres": 2.0,
+		"grow_hp": 8.5, "grow_patk": 1.6, "grow_mpow": 0.0, "grow_armor": 0.25, "grow_mres": 0.30,
+		"base_crit": 0.14, "base_cdmg": 1.55, "base_aspd": 1.0, "base_cd": 1.55, "walk_speed": 58.0,
+		"sig_stats": ["patk"]
+	},
+	"mage": {
+		"label": "MAGE", "short": "MAG", "combat_role": "ranged_magic", "accent": Color("8ce8ff"),
+		"base_hp": 62.0, "base_patk": 3.0, "base_mpow": 10.0, "base_armor": 1.0, "base_mres": 4.0,
+		"grow_hp": 7.5, "grow_patk": 0.3, "grow_mpow": 1.9, "grow_armor": 0.20, "grow_mres": 0.55,
+		"base_crit": 0.08, "base_cdmg": 1.55, "base_aspd": 1.0, "base_cd": 2.05, "walk_speed": 55.0,
+		"sig_stats": ["mpow", "mres"]
+	}
+}
+
+# Approved v2 Rarity Targets (signature stat growth bonus only; permanent natural rarity)
+const RARITY_SPECS := {
+	"normal": {"label": "NORMAL", "short": "NRM", "sig_growth": 0.00, "color": Color("c8d0d8")},
+	"rare": {"label": "RARE", "short": "RAR", "sig_growth": 0.03, "color": Color("7cc6ff")},
+	"epic": {"label": "EPIC", "short": "EPC", "sig_growth": 0.05, "color": Color("c896ff")},
+	"legendary": {"label": "LEGENDARY", "short": "LEG", "sig_growth": 0.08, "color": Color("ffd866")},
+	"unique": {"label": "UNIQUE", "short": "UNQ", "sig_growth": 0.10, "color": Color("ff9468")}
+}
+
+# Curated Trait Catalog (contradiction-free conflict groups; founding traits active in D1)
+const TRAIT_CATALOG := {
+	"strong": {"label": "STRONG", "summary": "+8% PATK -5% SPD", "conflict": "attack_tempo", "mods": {"patk_pct": 0.08, "aspd_pct": -0.05}},
+	"agile": {"label": "AGILE", "summary": "+10% SPD -8% HP", "conflict": "attack_tempo", "mods": {"aspd_pct": 0.10, "hp_pct": -0.08}},
+	"hardy": {"label": "HARDY", "summary": "+10% HP -8% MOVE", "conflict": "mobility", "mods": {"hp_pct": 0.10, "move_pct": -0.08}},
+	"resilient": {"label": "RESILIENT", "summary": "+8% DEF -5% OFF", "conflict": "armor_trade", "mods": {"armor_pct": 0.08, "mres_pct": 0.08, "patk_pct": -0.05, "mpow_pct": -0.05}},
+	"arcane_gifted": {"label": "ARCANE GIFTED", "summary": "+10% MAG -10% ARM", "conflict": "armor_trade", "mods": {"mpow_pct": 0.10, "armor_pct": -0.10}},
+	"precise": {"label": "PRECISE", "summary": "+6% CRIT -6% HP", "conflict": "crit_focus", "mods": {"crit_add": 0.06, "hp_pct": -0.06}},
+	"quick_learner": {"label": "QUICK LEARNER", "summary": "+15% COMBAT XP", "conflict": "utility_xp", "mods": {"xp_pct": 0.15}},
+	"industrious": {"label": "INDUSTRIOUS", "summary": "FAST GATHER/BUILD", "conflict": "utility_labor", "mods": {"gather_hits_delta": -1, "build_swings_delta": -1, "safe_move_pct": 0.15}}
+}
+
+# Fixed Founding Hero Definitions (Alden, Lyra, Soren)
+const FOUNDER_SPECS := [
+	{"id": "founder_paladin", "name": "ALDEN", "class_id": "paladin", "traits": ["hardy"], "party_slot": 0},
+	{"id": "founder_ranger", "name": "LYRA", "class_id": "ranger", "traits": ["precise"], "party_slot": 1},
+	{"id": "founder_mage", "name": "SOREN", "class_id": "mage", "traits": ["arcane_gifted"], "party_slot": 2}
+]
+
+# Prototype Item Shop (placeholder_price = true; temporary 150G economy values)
+const ITEM_ORDER := ["sunforged_mace", "whisperwood_bow", "azure_focus_staff"]
+const ITEM_CATALOG := {
+	"sunforged_mace": {
+		"id": "sunforged_mace",
+		"name": "SUNFORGED MACE",
+		"short": "SUN MACE",
+		"hero": "paladin",
+		"class_id": "paladin",
+		"slot": "weapon",
+		"price": 150,
+		"placeholder_price": true,
+		"phys_atk": 8,
+		"armor": 5,
+		"attack_speed_pct": 0.0,
+		"magic_power": 0,
+		"magic_pen_pct": 0.0,
+		"summary": "+8 ATK +5 ARM",
+		"icon": "sword",
+		"tint": Color("ffe27a")
+	},
+	"whisperwood_bow": {
+		"id": "whisperwood_bow",
+		"name": "WHISPERWOOD BOW",
+		"short": "WHISP BOW",
+		"hero": "ranger",
+		"class_id": "ranger",
+		"slot": "weapon",
+		"price": 150,
+		"placeholder_price": true,
+		"phys_atk": 6,
+		"armor": 0,
+		"attack_speed_pct": 0.15,
+		"magic_power": 0,
+		"magic_pen_pct": 0.0,
+		"summary": "+6 ATK +15%SPD",
+		"icon": "sword",
+		"tint": Color("9ef098")
+	},
+	"azure_focus_staff": {
+		"id": "azure_focus_staff",
+		"name": "AZURE FOCUS STAFF",
+		"short": "AZURE STF",
+		"hero": "mage",
+		"class_id": "mage",
+		"slot": "weapon",
+		"price": 150,
+		"placeholder_price": true,
+		"phys_atk": 0,
+		"armor": 0,
+		"attack_speed_pct": 0.0,
+		"magic_power": 10,
+		"magic_pen_pct": 0.05,
+		"summary": "+10 MAG 5%PEN",
+		"icon": "star",
+		"tint": Color("7be8ff")
+	}
 }
 
 const GEAR_CAP_BASE := 5
 const GEAR_CAP_TOWN_HALL := 20
 const TOWN_HALL_GOLD_MULT := 1.25
-const BARRACKS_ATK_BONUS := 4
-const BARRACKS_CRIT_CHANCE := 0.15
-const BARRACKS_CRIT_MULT := 1.6
 const MEDICAL_MAX_HP_BONUS := 30
 const MAX_STAGE_ID := 99
 
+# Distinct Physical Armor (def) vs Magic Resistance (mres) + limited backline special tags
 const ENEMY_TABLE := {
 	"goblin": {
-		"label": "GOBLIN",
-		"actor": "goblin",
-		"kill_key": "goblin",
-		"tint": Color(1.0, 1.0, 1.0, 1.0),
-		"scale": 1.0,
-		"max_hp": 72,
-		"atk": 6,
-		"def": 0,
-		"xp": 12,
-		"gold": 5,
-		"speed": 40.0,
-		"reach": 22.0
+		"label": "GOBLIN", "actor": "goblin", "kill_key": "goblin",
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale": 1.0,
+		"max_hp": 72, "atk": 6, "def": 0, "mres": 0, "xp": 12, "gold": 5, "speed": 40.0, "reach": 22.0,
+		"special": ""
 	},
 	"orc": {
-		"label": "ORC",
-		"actor": "orc",
-		"kill_key": "orc",
-		"tint": Color(1.0, 1.0, 1.0, 1.0),
-		"scale": 1.0,
-		"max_hp": 142,
-		"atk": 10,
-		"def": 2,
-		"xp": 20,
-		"gold": 9,
-		"speed": 35.0,
-		"reach": 24.0
+		"label": "ORC", "actor": "orc", "kill_key": "orc",
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale": 1.0,
+		"max_hp": 142, "atk": 10, "def": 3, "mres": 1, "xp": 20, "gold": 9, "speed": 35.0, "reach": 24.0,
+		"special": ""
 	},
 	"blood_monster": {
-		"label": "BLOOD",
-		"actor": "blood_monster",
-		"kill_key": "blood_monster",
-		"tint": Color(1.0, 1.0, 1.0, 1.0),
-		"scale": 1.0,
-		"max_hp": 240,
-		"atk": 15,
-		"def": 4,
-		"xp": 36,
-		"gold": 16,
-		"speed": 38.0,
-		"reach": 25.0
+		"label": "BLOOD", "actor": "blood_monster", "kill_key": "blood_monster",
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale": 1.0,
+		"max_hp": 240, "atk": 15, "def": 4, "mres": 5, "xp": 36, "gold": 16, "speed": 38.0, "reach": 25.0,
+		"special": "blood_bolt"
 	},
 	"demon": {
-		"label": "DEMON",
-		"actor": "demon",
-		"kill_key": "demon",
-		"tint": Color(1.0, 1.0, 1.0, 1.0),
-		"scale": 1.0,
-		"max_hp": 390,
-		"atk": 19,
-		"def": 5,
-		"xp": 65,
-		"gold": 28,
-		"speed": 32.0,
-		"reach": 28.0
+		"label": "DEMON", "actor": "demon", "kill_key": "demon",
+		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale": 1.0,
+		"max_hp": 390, "atk": 19, "def": 5, "mres": 6, "xp": 65, "gold": 28, "speed": 32.0, "reach": 28.0,
+		"special": ""
 	},
 	"demon_boss": {
-		"label": "OVERLORD",
-		"actor": "demon",
-		"kill_key": "demon",
-		"tint": Color(1.22, 0.78, 0.78, 1.0),
-		"scale": 1.18,
-		"max_hp": 1080,
-		"atk": 22,
-		"def": 7,
-		"xp": 140,
-		"gold": 65,
-		"speed": 30.0,
-		"reach": 30.0
+		"label": "OVERLORD", "actor": "demon", "kill_key": "demon",
+		"tint": Color(1.22, 0.78, 0.78, 1.0), "scale": 1.18,
+		"max_hp": 1080, "atk": 22, "def": 7, "mres": 10, "xp": 140, "gold": 65, "speed": 30.0, "reach": 30.0,
+		"special": "hellfire_wave"
 	}
 }
+
+static func cottage_roster_cap(cottage_stage: int) -> int:
+	var idx := clampi(cottage_stage, 0, COTTAGE_ROSTER_CAPS.size() - 1)
+	return int(COTTAGE_ROSTER_CAPS[idx])
+
+static func building_clears_required(key: String, current_stage := 0) -> int:
+	if key == "cottage":
+		var idx := clampi(current_stage, 0, COTTAGE_CLEARS.size() - 1)
+		return int(COTTAGE_CLEARS[idx])
+	return int(BUILDING_CLEARS.get(key, 1))
 
 static func xp_for_level(level: int) -> int:
 	return LEVEL_XP_BASE + maxi(0, level - 1) * LEVEL_XP_STEP
 
-static func forge_cost(gear_level: int) -> Dictionary:
-	var n := maxi(0, gear_level)
-	var gold := 30 + n * 20
+static func forge_cost(forge_tier: int) -> Dictionary:
+	# Rebalanced per-hero forge cost (20 + 15*tier Gold; Wood/Stone at tier >= 5)
+	var n := maxi(0, forge_tier)
+	var gold := 20 + n * 15
 	if n < GEAR_CAP_BASE:
 		return {"gold": gold, "wood": 0, "stone": 0}
 	var over := n - GEAR_CAP_BASE + 1
@@ -145,53 +268,29 @@ static func dungeon_stage(stage_id: int) -> Dictionary:
 	var s := clampi(stage_id, 1, MAX_STAGE_ID)
 	if s == 1:
 		return {
-			"stage_id": 1,
-			"tag": "D1",
-			"label": "GOBLINS",
-			"role": "farm",
+			"stage_id": 1, "tag": "D1", "label": "GOBLINS", "role": "farm",
 			"spawn_interval": 2.0,
 			"roster": ["goblin", "goblin", "goblin", "goblin", "goblin"],
-			"clear_gold": 18,
-			"clear_xp": 20,
-			"hp_mult": 1.0,
-			"atk_mult": 1.0,
-			"gold_mult": 1.0
+			"clear_gold": 18, "clear_xp": 20, "hp_mult": 1.0, "atk_mult": 1.0, "gold_mult": 1.0
 		}
 	if s == 2:
 		return {
-			"stage_id": 2,
-			"tag": "D2",
-			"label": "ORCS",
-			"role": "progression",
+			"stage_id": 2, "tag": "D2", "label": "ORCS", "role": "progression",
 			"spawn_interval": 2.2,
 			"roster": ["goblin", "goblin", "orc", "orc", "orc", "orc", "orc", "orc", "orc"],
-			"clear_gold": 38,
-			"clear_xp": 40,
-			"hp_mult": 1.0,
-			"atk_mult": 1.0,
-			"gold_mult": 1.0
+			"clear_gold": 38, "clear_xp": 40, "hp_mult": 1.0, "atk_mult": 1.0, "gold_mult": 1.0
 		}
 	if s == 3:
 		return {
-			"stage_id": 3,
-			"tag": "D3",
-			"label": "BLOOD",
-			"role": "progression",
+			"stage_id": 3, "tag": "D3", "label": "BLOOD", "role": "progression",
 			"spawn_interval": 2.2,
 			"roster": ["orc", "orc", "blood_monster", "blood_monster", "blood_monster", "blood_monster", "blood_monster", "blood_monster", "blood_monster"],
-			"clear_gold": 65,
-			"clear_xp": 65,
-			"hp_mult": 1.0,
-			"atk_mult": 1.0,
-			"gold_mult": 1.0
+			"clear_gold": 65, "clear_xp": 65, "hp_mult": 1.0, "atk_mult": 1.0, "gold_mult": 1.0
 		}
 	var extra := maxi(0, s - 4)
 	var tag := stage_tag(s)
 	return {
-		"stage_id": s,
-		"tag": tag,
-		"label": "BOSS" if extra == 0 else "BOSS +%d" % extra,
-		"role": "boss",
+		"stage_id": s, "tag": tag, "label": "BOSS" if extra == 0 else "BOSS +%d" % extra, "role": "boss",
 		"spawn_interval": 2.4,
 		"roster": ["blood_monster", "blood_monster", "demon", "demon", "demon", "demon", "demon", "demon", "demon_boss"],
 		"clear_gold": int(round(110.0 * (1.0 + float(extra) * 0.20))),
