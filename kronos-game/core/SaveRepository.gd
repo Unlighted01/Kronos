@@ -59,12 +59,22 @@ func _read(path: String) -> Dictionary:
 		if migrated_v5.is_empty():
 			return {"ok": false, "error": "invalid_state"}
 		return {"ok": true, "state": migrated_v5, "migrated": true}
+	if int(data.schema_version) == 6:
+		if not data.get("state") is Dictionary:
+			return {"ok": false, "error": "invalid_state"}
+		var migrated_v6: Dictionary = Format.migrate_v6(data.state)
+		if migrated_v6.is_empty():
+			return {"ok": false, "error": "invalid_state"}
+		return {"ok": true, "state": migrated_v6, "migrated": true}
 	if int(data.schema_version) != Format.VERSION:
 		return {"ok": false, "error": "newer_schema" if float(data.schema_version) > Format.VERSION else "schema"}
 	if not data.get("state") is Dictionary or not Format.valid(data.state):
 		return {"ok": false, "error": "invalid_state"}
 	var loaded: Dictionary = data.state.duplicate(true)
 	loaded.rpg.phase = "safe"
+	if loaded.rpg.get("world") is Dictionary:
+		var aw := str(loaded.rpg.world.get("active_world", "town"))
+		loaded.rpg.world.substate = "expedition_explore" if aw == "expedition" else "town_safe"
 	if loaded.rpg.get("projects") is Dictionary:
 		for pid: Variant in loaded.rpg.projects:
 			if loaded.rpg.projects[pid] is Dictionary:

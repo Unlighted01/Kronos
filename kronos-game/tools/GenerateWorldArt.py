@@ -788,7 +788,8 @@ def draw_town_hall_frame(frame: int = 0) -> Image.Image:
 
     roof_poly = [(11, 45), (38, 21), (84, 18), (110, 42), (110, 45), (72, 49), (11, 48)]
     poly(roof_poly, SLATE_BASE, INK)
-    shingle_layer = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    # Keep the solid slate visible between shingles inside the roof mask.
+    shingle_layer = im.copy()
     sd = ImageDraw.Draw(shingle_layer)
     for row in range(6):
         for col in range(9):
@@ -1115,10 +1116,81 @@ def draw_herb_cauldron(frame: int = 0) -> Image.Image:
     return im
 
 
+def draw_portal_frame(frame: int = 0, variant: str = "expedition") -> Image.Image:
+    """58x64 carved stone rune archway with swirling arcane/homecoming/monster rift vortex."""
+    im = Image.new("RGBA", (58, 64), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    is_monster = (variant == "monster")
+    if is_monster:
+        outer, mid, core = "#68142e", "#d82b52", "#ffa8be"
+        rune, rune_hi = "#ff4868", ("#fff0f4" if frame % 2 == 0 else "#ff8ca0")
+        st_dk, st_md, st_lt, st_hi = "#2c1b26", "#45293a", "#603c52", "#835570"
+        key_col = "#7e1f36"
+    elif variant == "return":
+        outer, mid, core = "#2e6b4f", "#6de096", "#fff3b8"
+        rune, rune_hi = "#ffe07d", ("#ffffff" if frame % 2 == 0 else "#ffe07d")
+        st_dk, st_md, st_lt, st_hi = STONE_DK, STONE_MD, STONE_LT, STONE_HI
+        key_col = GOLD_MD
+    else:
+        outer, mid, core = "#1f6f8b", "#3de3ff", "#d8fbff"
+        rune, rune_hi = "#7be8ff", ("#ffffff" if frame % 2 == 0 else "#7be8ff")
+        st_dk, st_md, st_lt, st_hi = STONE_DK, STONE_MD, STONE_LT, STONE_HI
+        key_col = GOLD_MD
+
+    # Ground plinth & stone steps
+    d.polygon([(4, 62), (8, 56), (50, 56), (54, 62)], fill=st_dk, outline=INK)
+    d.polygon([(8, 57), (11, 53), (47, 53), (50, 57)], fill=st_md, outline=INK)
+    d.line([(12, 54), (46, 54)], fill=st_hi)
+
+    # Swirling portal vortex inside arch
+    d.ellipse((14, 15, 44, 55), fill=outer, outline=INK)
+    d.ellipse((17, 19, 41, 52), fill=mid)
+    shift = 0 if frame % 2 == 0 else 2
+    d.ellipse((21 + shift - 1, 24, 37 - shift + 1, 47), fill=core)
+    # Swirling pixel ribbons
+    for sy, sx_off in [(23, 0), (29, 2), (35, -2), (41, 1), (46, -1)]:
+        rx = 29 + sx_off + (1 if frame % 2 == 1 else -1)
+        d.line([(rx - 5, sy), (rx + 5, sy - 1)], fill=mid if sy % 2 == 0 else outer)
+        d.point((rx, sy), fill=core)
+
+    # Left & Right carved stone pillars
+    d.polygon([(7, 55), (9, 17), (17, 17), (16, 55)], fill=st_md, outline=INK)
+    d.polygon([(41, 17), (49, 17), (51, 55), (42, 55)], fill=st_md, outline=INK)
+    d.line([(10, 18), (9, 54)], fill=st_hi)
+    d.line([(42, 18), (43, 54)], fill=st_lt)
+    d.line([(49, 18), (50, 54)], fill=st_dk)
+    for y in (24, 32, 40, 48):
+        d.line([(9, y), (16, y)], fill=st_dk)
+        d.line([(42, y), (49, y)], fill=st_dk)
+
+    # Arch crown & keystone (obsidian spikes for Monster Rift!)
+    d.polygon([(7, 19), (14, 8), (29, 4), (44, 8), (51, 19), (42, 21), (37, 14), (21, 14), (16, 21)], fill=st_lt, outline=INK)
+    d.line([(15, 9), (29, 5), (43, 9)], fill=st_hi)
+    if is_monster:
+        # Jagged dark horns flanking the Monster Rift crown
+        d.polygon([(8, 13), (5, 3), (14, 8)], fill=st_md, outline=INK)
+        d.polygon([(50, 13), (53, 3), (44, 8)], fill=st_md, outline=INK)
+        d.line([(7, 6), (11, 9)], fill=st_hi)
+        d.line([(51, 6), (47, 9)], fill=st_hi)
+    d.polygon([(25, 3), (33, 3), (32, 13), (26, 13)], fill=key_col, outline=INK)
+    d.rectangle((27, 5, 31, 10), fill=rune_hi)
+
+    # Glowing side runes on pillars
+    for ry in (27, 36, 45):
+        col = rune_hi if ((ry + frame) % 2 == 0) else rune
+        d.rectangle((11, ry, 13, ry + 2), fill=col)
+        d.rectangle((45, ry, 47, ry + 2), fill=col)
+    # Floating motes
+    mote_y = 20 if frame % 2 == 0 else 17
+    d.point((22, mote_y), fill=core)
+    d.point((36, mote_y + 3), fill=core)
+    return im
+
+
 def build_props_atlas() -> tuple[Image.Image, dict]:
     """Pack all M2 Camp buildings (Cottage, Blacksmith, Town Hall, Barracks, Medical Camp)
-    + station props + woodland/mine props into one 1024x340 lossless atlas (still 1 cache slot!)."""
-    atlas = Image.new("RGBA", (1024, 340), (0, 0, 0, 0))
+    + station props + woodland/mine/portal props into one 1024x412 lossless atlas (still 1 cache slot!)."""
+    atlas = Image.new("RGBA", (1024, 412), (0, 0, 0, 0))
     items: dict[str, dict] = {}
 
     def put(name: str, img: Image.Image, x: int, y: int, anchor: list[int]) -> None:
@@ -1166,6 +1238,11 @@ def build_props_atlas() -> tuple[Image.Image, dict]:
     put("medical_camp_site", draw_building_site(96, 74, POTION_G), 532, 252, [48, 68])
     for f in range(4):
         put(f"herb_cauldron_{f}", draw_herb_cauldron(f), 632 + f * 22, 252, [10, 20])
+    # Expedition Portal, Return Portal & Monster Rift Portal packed inside existing props.png (0 new atlases!)
+    for f in range(2):
+        put(f"expedition_portal_{f}", draw_portal_frame(f, "expedition"), 728 + f * 60, 268, [29, 60])
+        put(f"return_portal_{f}", draw_portal_frame(f, "return"), 852 + f * 60, 268, [29, 60])
+        put(f"monster_portal_{f}", draw_portal_frame(f, "monster"), f * 60, 342, [29, 60])
 
     return atlas, {"texture": "res://content/rpg/props.png", "items": items}
 

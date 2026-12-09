@@ -69,6 +69,8 @@ func _ready() -> void:
 	world.world_changed.connect(_sync_hud)
 	world.camera_pref_changed.connect(func(cm: String, ct: String): camera_pref_changed.emit(cm, ct))
 	world.building_clicked.connect(_on_building_clicked)
+	world.portal_clicked.connect(_on_portal_clicked)
+	world.world_switched.connect(_on_world_switched)
 
 	display = TextureRect.new()
 	display.texture = viewport.get_texture()
@@ -92,6 +94,8 @@ func _ready() -> void:
 	hud.cancel_project_requested.connect(_on_cancel_project)
 	hud.item_action_requested.connect(_on_item_action)
 	hud.forge_requested.connect(_on_forge_requested)
+	hud.portal_requested.connect(_on_portal_clicked)
+	hud.return_town_requested.connect(_on_return_to_town)
 	hud.raid_requested.connect(_on_raid_requested)
 	hud.abort_raid_requested.connect(_on_abort_raid_requested)
 	hud.stage_cycled.connect(_on_stage_cycled)
@@ -119,6 +123,12 @@ func _ready() -> void:
 	panel.start_training_requested.connect(_on_start_training)
 	panel.swap_party_requested.connect(_on_swap_party)
 	panel.remove_party_requested.connect(_on_remove_party)
+	panel.select_region_requested.connect(_on_select_region)
+	panel.select_objective_requested.connect(_on_select_objective)
+	panel.depart_expedition_requested.connect(_on_depart_expedition)
+	panel.return_town_requested.connect(_on_return_to_town)
+	panel.start_stage_requested.connect(_on_start_stage_from_panel)
+	panel.abort_stage_requested.connect(_on_abort_raid_requested)
 	add_child(panel)
 
 	resize(_size)
@@ -358,6 +368,43 @@ func release_controls() -> void:
 func _on_building_clicked(building_key: String) -> void:
 	open_management_screen(building_key)
 
+func _on_portal_clicked() -> void:
+	open_management_screen("expedition")
+
+func _on_world_switched(_world_id: String) -> void:
+	_sync_hud()
+
+func _on_select_region(region_id: String) -> void:
+	if state != null and state.select_expedition_region(region_id, 1):
+		_sync_hud()
+
+func _on_select_objective(obj_id: String) -> void:
+	if state != null and state.set_expedition_objective(obj_id):
+		if world != null and world.brain != null and world.brain.coordinator != null:
+			world.brain.coordinator.clear_all()
+		_sync_hud()
+
+func _on_depart_expedition() -> void:
+	if world == null or state == null or not state.can_enter_expedition():
+		return
+	if panel_open:
+		panel_mode_requested.emit(false)
+	world.request_depart_expedition()
+	_sync_hud()
+
+func _on_return_to_town() -> void:
+	if world == null or state == null or not state.is_in_expedition():
+		return
+	if panel_open:
+		panel_mode_requested.emit(false)
+	world.request_return_to_town()
+	_sync_hud()
+
+func _on_start_stage_from_panel() -> void:
+	if panel_open:
+		panel_mode_requested.emit(false)
+	_on_raid_requested()
+
 func _on_open_build_tab_from_panel() -> void:
 	if hud != null:
 		hud.set_active_tab(1)
@@ -469,7 +516,12 @@ func _on_remove_party(char_id: String) -> void:
 		_sync_hud()
 
 func _on_raid_requested() -> void:
-	if world != null and state != null and state.is_safe_phase():
+	if world == null or state == null:
+		return
+	if state.is_in_town():
+		_on_portal_clicked()
+		return
+	if state.is_safe_phase():
 		world.start_dungeon_raid()
 
 func _on_abort_raid_requested() -> void:

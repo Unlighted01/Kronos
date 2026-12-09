@@ -4,17 +4,18 @@ extends RefCounted
 ## role preferences & ambient fallbacks by unit.class_id (supporting interchangeable heroes).
 const Balance = preload("res://rpg/RpgBalance.gd")
 const Format = preload("res://core/StateFormat.gd")
+const ExpCatalog = preload("res://rpg/ExpeditionCatalog.gd")
 
 const BUILD_SWINGS_REQUIRED := 3
 const AMBIENT_RECHECK_INTERVAL := 1.0
 
-const COTTAGE_X := 86.0
-const ANVIL_STAND_X := 167.0
-const TOWN_HALL_X := 274.0
-const BARRACKS_X := 390.0
-const DUMMY_STAND_X := 406.0
-const MEDICAL_CAMP_X := 506.0
-const SAFE_WATCH_X := 700.0
+const COTTAGE_X := 100.0
+const ANVIL_STAND_X := 213.0
+const TOWN_HALL_X := 352.0
+const BARRACKS_X := 500.0
+const DUMMY_STAND_X := 516.0
+const MEDICAL_CAMP_X := 648.0
+const SAFE_WATCH_X := 1040.0
 
 const CLASS_ROLE_AFFINITY := {
 	"paladin": {"build": 45.0, "train": 35.0, "gather_stone": 20.0, "gather_wood": 10.0, "guard": 25.0},
@@ -241,6 +242,8 @@ func _is_task_valid(char_id: String, task: Dictionary, state: RefCounted, props:
 		return true
 	var tkey := str(task.get("target_key", ""))
 	if kind == "build":
+		if not state.is_in_town():
+			return false
 		if not build_reservations.has(tkey) or str(build_reservations[tkey].get("owner_id", "")) != char_id:
 			return false
 		if not state.can_break_ground(tkey):
@@ -257,8 +260,15 @@ func _is_task_valid(char_id: String, task: Dictionary, state: RefCounted, props:
 		if node_reservations.get(tkey, "") != char_id:
 			return false
 		var prop: Node2D = props.get(tkey)
-		if prop == null or not prop.is_harvestable():
+		if prop == null or not prop.visible or not prop.is_harvestable():
 			return false
+		if state.is_in_expedition():
+			if state.cargo_free() <= 0:
+				return false
+			var eobj: String = state.expedition_objective()
+			if float(task.get("priority", 0.0)) >= 1000.0 or prop.hits_left < prop.max_hits:
+				return true
+			return eobj in ["balanced", "gather_wood", "gather_stone"]
 		if float(task.get("priority", 0.0)) >= 1000.0 or prop.hits_left < prop.max_hits:
 			return true
 		var obj: Dictionary = state.compute_objective(state.data)
@@ -299,30 +309,45 @@ func _build_work_candidates(state: RefCounted, props: Dictionary) -> Array[Dicti
 	var out: Array[Dictionary] = []
 	var obj: Dictionary = state.compute_objective(state.data)
 
-	for pid: String in Format.PLOT_KEYS:
-		if not state.data.projects.has(pid):
-			continue
-		if _can_commit_project(pid, state):
-			var bkey := str(state.data.projects[pid].building)
-			var prio := 300.0 if pid == str(obj.get("plot_id", "")) else 260.0
-			out.append(_make_build_candidate(pid, bkey, prio, state))
+	# Town HQ: ONLY Town construction groundbreaking (0 resource nodes in Town!)
+	if state.is_in_town():
+		for pid: String in Format.PLOT_KEYS:
+			if not state.data.projects.has(pid):
+				continue
+			if _can_commit_project(pid, state):
+				var bkey := str(state.data.projects[pid].building)
+				var prio := 300.0 if pid == str(obj.get("plot_id", "")) else 260.0
+				out.append(_make_build_candidate(pid, bkey, prio, state))
+		return out
 
+	# Expedition World: Resource gathering into shared 20-unit Cargo driven by Expedition Objective
+	# (Hunt & XP objectives skip gathering and wait at staging beacon for player START STAGE!)
+	var eobj: String = state.expedition_objective()
+	if eobj in ["hunt", "xp"]:
+		return out
 	var pending := pending_yield()
-	var eff_wood := maxi(0, int(obj.get("missing_wood", 0)) - int(pending.wood))
-	var eff_stone := maxi(0, int(obj.get("missing_stone", 0)) - int(pending.stone))
-	if eff_wood > 0:
-		for pkey: String in ["oak_1", "oak_2"]:
-			if not node_reservations.has(pkey):
-				var prop: Node2D = props.get(pkey)
-				if prop != null and prop.is_harvestable():
-					out.append(_make_gather_candidate(pkey, prop, 220.0))
-	if eff_stone > 0:
-		for skey: String in ["stone_deposit_1", "stone_deposit_2"]:
-			if not node_reservations.has(skey):
-				var sprop: Node2D = props.get(skey)
-				if sprop != null and sprop.is_harvestable():
-					out.append(_make_gather_candidate(skey, sprop, 220.0))
-
+	var free_cargo: int = state.cargo_free() - (int(pending.wood) + int(pending.stone))
+	if free_cargo <= 0:
+		return out
+	var wood_prio := 260.0 if eobj == "gather_wood" else (190.0 if eobj == "gather_stone" else 220.0)
+	var stone_prio := 260.0 if eobj == "gather_stone" else (190.0 if eobj == "gather_wood" else 220.0)
+	if eobj == "balanced":
+		var need_w := maxi(0, int(obj.get("missing_wood", 0)) - state.cargo_wood() - int(pending.wood))
+		var need_s := maxi(0, int(obj.get("missing_stone", 0)) - state.cargo_stone() - int(pending.stone))
+		if need_w > 0:
+			wood_prio = 250.0
+		if need_s > 0:
+			stone_prio = 250.0
+	for pkey: String in ["oak_1", "oak_2"]:
+		if not node_reservations.has(pkey):
+			var prop: Node2D = props.get(pkey)
+			if prop != null and prop.visible and prop.is_harvestable():
+				out.append(_make_gather_candidate(pkey, prop, wood_prio))
+	for skey: String in ["stone_deposit_1", "stone_deposit_2"]:
+		if not node_reservations.has(skey):
+			var sprop: Node2D = props.get(skey)
+			if sprop != null and sprop.visible and sprop.is_harvestable():
+				out.append(_make_gather_candidate(skey, sprop, stone_prio))
 	return out
 
 func _make_build_candidate(plot_id: String, bkey: String, priority: float, state: RefCounted) -> Dictionary:
@@ -395,18 +420,24 @@ func _assign_ambient(unit: Node2D, state: RefCounted, props: Dictionary, slot_id
 	var cid := _hero_id(unit)
 	var cls_id := _hero_class(unit)
 	var spread := float(slot_idx - 1) * 10.0
+	if state.is_in_expedition():
+		# Stage neatly at Expedition Encounter Beacon (x=585) facing east, waiting for manual START STAGE!
+		var role_off := 10.0 if cls_id == "paladin" else (-18.0 if cls_id == "ranger" else -44.0)
+		var sx := clampf(ExpCatalog.EXPEDITION_STAGING_X + role_off + spread * 0.4, 140.0, ExpCatalog.EXPEDITION_BEACON_X - 18.0)
+		_record_task(cid, {"kind": "stage", "target_key": "encounter_beacon", "stand_x": sx, "face_x": ExpCatalog.EXPEDITION_BEACON_X + 40.0, "priority": 0.0, "is_ambient": true})
+		return
 	if cls_id == "paladin":
 		if int(state.data.barracks_stage) >= 1 and props.has("training_dummy") and props["training_dummy"].visible:
 			var dx: float = props["training_dummy"].position.x
 			_record_task(cid, {"kind": "train", "target_key": "training_dummy", "stand_x": dx - 18.0, "face_x": dx, "priority": 0.0, "is_ambient": true})
 		else:
-			_record_task(cid, {"kind": "guard", "target_key": "camp_gate", "stand_x": SAFE_WATCH_X + spread, "face_x": SAFE_WATCH_X + 30.0, "priority": 0.0, "is_ambient": true})
+			_record_task(cid, {"kind": "guard", "target_key": "camp_gate", "stand_x": SAFE_WATCH_X + spread, "face_x": SAFE_WATCH_X + 40.0, "priority": 0.0, "is_ambient": true})
 	elif cls_id == "ranger":
 		_scout_dirs[cid] = 1.0
-		_record_task(cid, {"kind": "scout", "target_key": "woodland_edge", "stand_x": 744.0 + spread, "face_x": 778.0, "priority": 0.0, "is_ambient": true})
+		_record_task(cid, {"kind": "scout", "target_key": "town_meadow", "stand_x": 960.0 + spread, "face_x": 1020.0, "priority": 0.0, "is_ambient": true})
 	else:
-		var stand_x := 354.0 + spread
-		var face_x := 332.0
+		var stand_x := 940.0 + spread
+		var face_x := 918.0
 		var tkey := "campfire"
 		if int(state.data.medical_camp_stage) >= 1 and props.has("herb_cauldron") and props["herb_cauldron"].visible:
 			var cx: float = props["herb_cauldron"].position.x
@@ -452,11 +483,11 @@ func _execute_task(delta: float, unit: Node2D, task: Dictionary, props: Dictiona
 				_train_cds[cid] = 1.9
 	elif kind == "scout":
 		if reduced_motion:
-			if unit.move_toward_x(744.0, delta, 5.0):
-				unit.face_x(780.0)
+			if unit.move_toward_x(960.0, delta, 5.0):
+				unit.face_x(1020.0)
 			return
 		var dir := float(_scout_dirs.get(cid, 1.0))
-		var goal_x := 774.0 if dir > 0.0 else 730.0
+		var goal_x := 1015.0 if dir > 0.0 else 930.0
 		if unit.move_toward_x(goal_x, delta, 5.0):
 			_scout_dirs[cid] = -dir
 	else:

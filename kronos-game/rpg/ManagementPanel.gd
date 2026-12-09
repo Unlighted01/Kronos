@@ -6,6 +6,7 @@ const Type = preload("res://ui/PixelType.gd")
 const Balance = preload("res://rpg/RpgBalance.gd")
 const Format = preload("res://core/StateFormat.gd")
 const Stats = preload("res://rpg/CharacterStats.gd")
+const ExpCatalog = preload("res://rpg/ExpeditionCatalog.gd")
 
 signal close_requested
 signal open_build_tab_requested
@@ -21,6 +22,12 @@ signal dismiss_visitor_requested(visitor_id: String)
 signal start_training_requested(char_id: String, target_class: String)
 signal swap_party_requested(reserve_id: String, active_slot_idx: int)
 signal remove_party_requested(char_id: String)
+signal select_region_requested(region_id: String)
+signal select_objective_requested(obj_id: String)
+signal depart_expedition_requested
+signal return_town_requested
+signal start_stage_requested
+signal abort_stage_requested
 
 const PANEL_RECT := Rect2(0, 0, 320, 144)
 const BODY_RECT := Rect2(4, 21, 312, 119)
@@ -33,8 +40,14 @@ const NAV_SCREENS := [
 	{"id": "medical_camp", "label": "MED", "building": "medical_camp"},
 	{"id": "barracks", "label": "BRKS", "building": "barracks"},
 	{"id": "cottage", "label": "COT", "building": "cottage"},
-	{"id": "character", "label": "HERO", "building": ""}
+	{"id": "character", "label": "HERO", "building": ""},
+	{"id": "expedition", "label": "EXP", "building": ""}
 ]
+
+# Expedition Portal screen buttons (M3-E)
+const BTN_EXP_DEPART := Rect2(8, 110, 194, 24)
+const BTN_EXP_STAGE := Rect2(8, 110, 148, 24)
+const BTN_EXP_RETURN := Rect2(162, 110, 150, 24)
 
 # Cottage screen buttons
 const BTN_COT_ACTION := Rect2(8, 108, 174, 24)
@@ -93,7 +106,8 @@ func open_screen(screen_id: String, char_id := "") -> void:
 		selected_char_id = char_id
 	elif state != null and not state.data.characters.has(selected_char_id):
 		selected_char_id = state.lead_character_id()
-	active_screen = screen_id if _is_screen_available(screen_id) else "cottage"
+	var fallback := "expedition" if (state != null and state.is_in_expedition()) else "cottage"
+	active_screen = screen_id if _is_screen_available(screen_id) else fallback
 	panel_open = true
 	visible = true
 	queue_redraw()
@@ -115,18 +129,20 @@ func _is_screen_available(screen_id: String) -> bool:
 	if state == null:
 		return false
 	match screen_id:
-		"cottage", "character":
+		"character", "expedition":
 			return true
+		"cottage":
+			return state.is_in_town()
 		"smithy":
-			return int(state.data.smithy_stage) >= 1
+			return state.is_in_town() and int(state.data.smithy_stage) >= 1
 		"town_hall":
-			return int(state.data.town_hall_stage) >= 1
+			return state.is_in_town() and int(state.data.town_hall_stage) >= 1
 		"barracks":
-			return int(state.data.barracks_stage) >= 1
+			return state.is_in_town() and int(state.data.barracks_stage) >= 1
 		"medical_camp":
-			return int(state.data.medical_camp_stage) >= 1
+			return state.is_in_town() and int(state.data.medical_camp_stage) >= 1
 		"tavern":
-			return int(state.data.tavern_stage) >= 1
+			return state.is_in_town() and int(state.data.tavern_stage) >= 1
 		_:
 			return false
 
@@ -139,7 +155,15 @@ func _ensure_selected_char() -> String:
 	return selected_char_id
 
 func _nav_rect(idx: int) -> Rect2:
-	return Rect2(4 + idx * 42, 3, 40, 15)
+	return Rect2(4 + idx * 36, 3, 35, 15)
+
+func _exp_region_rect(idx: int) -> Rect2:
+	var col := idx % 2
+	var row := int(idx / 2)
+	return Rect2(8 + col * 154, 37 + row * 25, 150, 22)
+
+func _exp_obj_rect(idx: int) -> Rect2:
+	return Rect2(38 + idx * 55, 89, 53, 16)
 
 func _smithy_hero_rect(idx: int) -> Rect2:
 	return Rect2(8 + idx * 103, 25, 98, 16)
@@ -191,7 +215,36 @@ func handle_click(local_pos: Vector2) -> bool:
 		"barracks": _click_barracks(local_pos)
 		"town_hall": _click_town_hall(local_pos)
 		"character": _click_character(local_pos)
+		"expedition": _click_expedition(local_pos)
 	return true
+
+func _click_expedition(pos: Vector2) -> void:
+	# Region cards (selectable while in Town)
+	if state.is_in_town():
+		for i: int in ExpCatalog.REGION_ORDER.size():
+			if _exp_region_rect(i).has_point(pos):
+				var rid: String = str(ExpCatalog.REGION_ORDER[i])
+				if state.is_region_unlocked(rid):
+					select_region_requested.emit(rid)
+				return
+	# Objective pills (selectable in Town or while exploring Expedition)
+	if not state.is_dungeon_phase():
+		for i: int in ExpCatalog.OBJECTIVE_ORDER.size():
+			if _exp_obj_rect(i).has_point(pos):
+				select_objective_requested.emit(str(ExpCatalog.OBJECTIVE_ORDER[i]))
+				return
+	# Footer primary actions
+	if state.is_in_town():
+		if BTN_EXP_DEPART.has_point(pos) and state.can_enter_expedition():
+			depart_expedition_requested.emit()
+	else:
+		if BTN_EXP_STAGE.has_point(pos):
+			if state.is_safe_phase():
+				start_stage_requested.emit()
+			else:
+				abort_stage_requested.emit()
+		elif BTN_EXP_RETURN.has_point(pos):
+			return_town_requested.emit()
 
 func _click_cottage(pos: Vector2) -> void:
 	if BTN_COT_HEROES.has_point(pos):
@@ -428,7 +481,7 @@ func _draw() -> void:
 	if not panel_open or state == null:
 		return
 	if not _is_screen_available(active_screen):
-		active_screen = "cottage"
+		active_screen = "expedition" if state.is_in_expedition() else "cottage"
 
 	# Outer timber/slate shell cleanly separated from live 320x144 world strip
 	draw_rect(PANEL_RECT, Color("11161c"))
@@ -470,6 +523,95 @@ func _draw() -> void:
 		"barracks": _draw_barracks()
 		"town_hall": _draw_town_hall()
 		"character": _draw_character()
+		"expedition": _draw_expedition()
+
+func _draw_expedition() -> void:
+	var in_exp: bool = state.is_in_expedition()
+	var sel_rid: String = state.selected_region_id()
+	var sel_spec: Dictionary = ExpCatalog.region_spec(sel_rid)
+	var cur_obj: String = state.expedition_objective()
+	var cargo_now: int = state.cargo_total()
+	var cargo_cap: int = state.cargo_capacity()
+	var banked: int = state.pending_return_clears()
+
+	# Header
+	var title := ("IN EXP: %s" % str(sel_spec.short)) if in_exp else "EXPEDITION PORTAL"
+	Type.text(self, title, Vector2(10, 25), Color("8ce8ff"), 1)
+	var cargo_col := Color("ffb05c") if cargo_now >= cargo_cap else Color("9ee69a")
+	Type.text(self, "CARGO %d/%d" % [cargo_now, cargo_cap], Vector2(174, 25), cargo_col, 1)
+	if banked > 0:
+		Type.text(self, "CLR+%d" % banked, Vector2(262, 25), Color("ffd866"), 1)
+	else:
+		Type.text(self, "W:%d S:%d" % [state.cargo_wood(), state.cargo_stone()], Vector2(252, 25), Color("d5dce4"), 1)
+
+	# 2x2 Region Selector Cards
+	for i: int in ExpCatalog.REGION_ORDER.size():
+		var rid: String = str(ExpCatalog.REGION_ORDER[i])
+		var rspec: Dictionary = ExpCatalog.region_spec(rid)
+		var rdata: Dictionary = state.region_data(rid)
+		var unlocked: bool = bool(rdata.get("unlocked", false))
+		var boss_ok: bool = bool(rdata.get("boss_defeated", false))
+		var is_sel: bool = rid == sel_rid
+		var box := _exp_region_rect(i)
+		var hov := (not in_exp) and unlocked and box.has_point(_hover_pos)
+		var fill := Color("1e323c") if is_sel else (Color("242e38") if hov else (Color("1b222a") if unlocked else Color("14181e")))
+		var bord := Color("66e0ff") if is_sel else (Color("98c8dc") if hov else (Color("485866") if unlocked else Color("2a3038")))
+		draw_rect(box, fill)
+		draw_rect(box, bord, false, 1)
+		var lbl := "R%d %s" % [int(rspec.index), str(rspec.label)]
+		Type.text(self, lbl.left(23), Vector2(box.position.x + 5, box.position.y + 3), Color("e8f8ff") if is_sel else (Color("d5dce4") if unlocked else Color("646e78")), 1)
+		var sub := ""
+		var sub_col := Color("9aa6b2")
+		if not unlocked:
+			sub = "LOCKED - CLEAR PREV BOSS"
+			sub_col = Color("646e78")
+		elif boss_ok:
+			sub = "CLEARED  STAGES:%d" % int(rspec.stage_count)
+			sub_col = Color("9ee69a")
+		elif is_sel and in_exp:
+			sub = "ACTIVE   S%d/%d" % [state.selected_stage_index(), int(rspec.stage_count)]
+			sub_col = Color("ffd866")
+		else:
+			sub = "UNLOCKED S%d/%d  D%d" % [int(rdata.get("highest_stage_unlocked", 1)), int(rspec.stage_count), int(rspec.legacy_stage_id)]
+			sub_col = Color("a8d8ff")
+		Type.text(self, sub.left(24), Vector2(box.position.x + 5, box.position.y + 12), sub_col, 1)
+
+	# 5 Expedition Objective Pills
+	Type.text(self, "OBJ:", Vector2(10, 93), Color("a8c4dc"), 1)
+	var obj_locked: bool = state.is_dungeon_phase()
+	for i: int in ExpCatalog.OBJECTIVE_ORDER.size():
+		var oid: String = str(ExpCatalog.OBJECTIVE_ORDER[i])
+		var ospec: Dictionary = ExpCatalog.OBJECTIVES[oid]
+		var ob := _exp_obj_rect(i)
+		var osel := oid == cur_obj
+		var ohov := (not obj_locked) and ob.has_point(_hover_pos)
+		draw_rect(ob, Color("382e1e") if osel else (Color("26323c") if ohov else Color("1b222a")))
+		draw_rect(ob, Color("ffd866") if osel else (Color("8aa8c0") if ohov else Color("44525e")), false, 1)
+		_draw_centered(ob, str(ospec.label), Color("ffe8b8") if osel else Color("c8d4e0"))
+
+	# Footer Action Buttons
+	if not in_exp:
+		var can_go: bool = state.can_enter_expedition()
+		var dhov := can_go and BTN_EXP_DEPART.has_point(_hover_pos)
+		draw_rect(BTN_EXP_DEPART, Color("1f4f5e") if dhov else (Color("183c48") if can_go else Color("1c2026")))
+		draw_rect(BTN_EXP_DEPART, Color("8ce8ff") if dhov else (Color("48b8d8") if can_go else Color("3a424a")), false, 1)
+		_draw_centered(BTN_EXP_DEPART, "DEPART EXPEDITION" if can_go else "PARTY INCAPACITATED", Color("e8fcff") if can_go else Color("78828c"))
+
+		draw_rect(Rect2(208, 110, 104, 24), Color("1b222a"))
+		draw_rect(Rect2(208, 110, 104, 24), Color("3c4752"), false, 1)
+		_draw_centered(Rect2(208, 112, 104, 10), "MANUAL STAGE", Color("d5dce4"))
+		_draw_centered(Rect2(208, 122, 104, 10), "CARGO CAP 20", Color("9ee69a"))
+	else:
+		var safe: bool = state.is_safe_phase()
+		var shov := BTN_EXP_STAGE.has_point(_hover_pos)
+		draw_rect(BTN_EXP_STAGE, Color("5a2b22") if (safe and shov) else (Color("3a221d") if safe else Color("4a2428")))
+		draw_rect(BTN_EXP_STAGE, Color("ffb07c") if shov else (Color("e67e56") if safe else Color("d86464")), false, 1)
+		_draw_centered(BTN_EXP_STAGE, "START STAGE" if safe else "ABORT STAGE", Color("ffe8b8") if safe else Color("ffd8d8"))
+
+		var rhov := BTN_EXP_RETURN.has_point(_hover_pos)
+		draw_rect(BTN_EXP_RETURN, Color("24543e") if rhov else Color("1a3e2e"))
+		draw_rect(BTN_EXP_RETURN, Color("84f0b8") if rhov else Color("4ec48a"), false, 1)
+		_draw_centered(BTN_EXP_RETURN, "RETURN TO TOWN", Color("e4fff0"))
 
 func _draw_cottage() -> void:
 	var st := int(state.data.cottage_stage)

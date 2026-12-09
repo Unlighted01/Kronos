@@ -5337,6 +5337,78 @@
           10,
           20
         ]
+      },
+      "expedition_portal_0": {
+        "rect": [
+          728,
+          268,
+          58,
+          64
+        ],
+        "anchor": [
+          29,
+          60
+        ]
+      },
+      "return_portal_0": {
+        "rect": [
+          852,
+          268,
+          58,
+          64
+        ],
+        "anchor": [
+          29,
+          60
+        ]
+      },
+      "monster_portal_0": {
+        "rect": [
+          0,
+          342,
+          58,
+          64
+        ],
+        "anchor": [
+          29,
+          60
+        ]
+      },
+      "expedition_portal_1": {
+        "rect": [
+          788,
+          268,
+          58,
+          64
+        ],
+        "anchor": [
+          29,
+          60
+        ]
+      },
+      "return_portal_1": {
+        "rect": [
+          912,
+          268,
+          58,
+          64
+        ],
+        "anchor": [
+          29,
+          60
+        ]
+      },
+      "monster_portal_1": {
+        "rect": [
+          60,
+          342,
+          58,
+          64
+        ],
+        "anchor": [
+          29,
+          60
+        ]
       }
     }
   },

@@ -1,14 +1,18 @@
 extends RefCounted
-## Validated RPG save schema v6 with seamless v1->v2->v3->v4->v5->v6 migration; strict finite bounds.
-## Phase D1 introduces individual character records, active_party roster, 6 Camp plots, and founder migration.
+## Validated RPG save schema v7 with seamless v1->v2->v3->v4->v5->v6->v7 migration; strict finite bounds.
+## Phase E1 adds Town vs Expedition world separation, Expedition Cargo (cap 20), banked clears, and campaign regions.
 const Balance = preload("res://rpg/RpgBalance.gd")
 const Stats = preload("res://rpg/CharacterStats.gd")
+const ExpCatalog = preload("res://rpg/ExpeditionCatalog.gd")
 
-const VERSION := 6
+const VERSION := 7
 const MAX_CATCHUP_SECONDS := 28800.0
 const MAX_WORLD_X := 1280.0
 const VIEW_MODES := ["ground", "scene", "clear"]
 const PHASES := ["safe", "dungeon"]
+const WORLD_IDS := ["town", "expedition"]
+const WORLD_SUBSTATES := ["town_safe", "expedition_explore", "expedition_combat"]
+const CARGO_KEYS := ["wood", "stone"]
 const CAMERA_MODES := ["follow", "free"]
 const CLASS_IDS := ["civilian", "paladin", "ranger", "mage"]
 const RARITY_IDS := ["normal", "rare", "epic", "legendary", "unique"]
@@ -109,6 +113,7 @@ static func make_character(
 			"training_clears_done": 0,
 			"training_clears_required": 0,
 			"training_raid_eligible": false,
+			"training_banked_clears": 0,
 			"in_med_bed": false
 		}
 	}
@@ -138,10 +143,41 @@ static func fresh_characters(rpg_context: Dictionary = {}) -> Dictionary:
 		)
 	return chars
 
+static func fresh_cargo() -> Dictionary:
+	return {"wood": 0, "stone": 0}
+
+static func fresh_world() -> Dictionary:
+	return {
+		"active_world": "town",
+		"substate": "town_safe",
+		"region_id": "goblin_forest",
+		"stage_index": 1,
+		"objective": "balanced",
+		"pending_return_clears": 0
+	}
+
+static func fresh_campaign(legacy_unlocked := 1) -> Dictionary:
+	# Conservative unlock mapping: preserves earned region access, NEVER fabricates boss_defeated!
+	var regions: Dictionary = {}
+	for rid: String in ExpCatalog.REGION_ORDER:
+		var rspec: Dictionary = ExpCatalog.region_spec(rid)
+		var ridx := int(rspec.index)
+		regions[rid] = {
+			"unlocked": (ridx == 1) or (legacy_unlocked >= ridx),
+			"highest_stage_unlocked": 1,
+			"highest_stage_cleared": 0,
+			"boss_defeated": false,
+			"stage_clears": {"1": 0}
+		}
+	return {"regions": regions}
+
 static func fresh_rpg() -> Dictionary:
 	var base := {
 		"version": VERSION,
 		"phase": "safe",
+		"world": fresh_world(),
+		"expedition_cargo": fresh_cargo(),
+		"campaign": fresh_campaign(1),
 		"dungeon_clears": 0,
 		"last_clear_reward_id": 0,
 		"highest_dungeon_unlocked": 1,
@@ -296,7 +332,7 @@ static func migrate_v5(state: Dictionary) -> Dictionary:
 		next.preferences.camera_target = "founder_paladin"
 
 	var rpg: Dictionary = next.rpg
-	rpg.version = VERSION
+	rpg.version = 6
 	rpg.phase = "safe"
 
 	# Ensure 6 Camp plots (plot_0..plot_5)
@@ -367,6 +403,45 @@ static func migrate_v5(state: Dictionary) -> Dictionary:
 	rpg.erase("gear_level")
 	rpg.erase("equipped_items")
 
+	return migrate_v6(next)
+
+static func migrate_v6(state: Dictionary) -> Dictionary:
+	if not state is Dictionary or not state.get("preferences") is Dictionary or not state.get("rpg") is Dictionary:
+		return {}
+	var next := state.duplicate(true)
+	var rpg: Dictionary = next.rpg
+	rpg.version = VERSION
+	rpg.phase = "safe"
+	var unlocked := clampi(int(rpg.get("highest_dungeon_unlocked", 1)), 1, MAX_STAGE_ID)
+	var sel := clampi(int(rpg.get("selected_dungeon", 1)), 1, unlocked)
+	if not rpg.has("world") or not rpg.world is Dictionary:
+		var w := fresh_world()
+		w.region_id = ExpCatalog.region_id_for_legacy_stage(sel)
+		rpg.world = w
+	else:
+		rpg.world.active_world = "town"
+		rpg.world.substate = "town_safe"
+		if not rpg.world.has("pending_return_clears"):
+			rpg.world.pending_return_clears = 0
+		if not rpg.world.has("objective") or str(rpg.world.objective) not in ExpCatalog.OBJECTIVE_ORDER:
+			rpg.world.objective = "balanced"
+	if not rpg.has("expedition_cargo") or not rpg.expedition_cargo is Dictionary:
+		rpg.expedition_cargo = fresh_cargo()
+	if not rpg.has("campaign") or not rpg.campaign is Dictionary:
+		rpg.campaign = fresh_campaign(unlocked)
+	if rpg.get("projects") is Dictionary:
+		for pid: Variant in rpg.projects:
+			if rpg.projects[pid] is Dictionary:
+				rpg.projects[pid].raid_eligible = false
+				if not rpg.projects[pid].has("banked_clears"):
+					rpg.projects[pid].banked_clears = 0
+	if rpg.get("characters") is Dictionary:
+		for cid: Variant in rpg.characters:
+			var ch: Variant = rpg.characters[cid]
+			if ch is Dictionary and ch.get("status") is Dictionary:
+				ch.status.training_raid_eligible = false
+				if not ch.status.has("training_banked_clears"):
+					ch.status.training_banked_clears = 0
 	return next if valid(next) else {}
 
 static func _is_int(value: Variant, low: int, high: int) -> bool:
@@ -480,6 +555,8 @@ static func _valid_projects(projects: Variant) -> bool:
 			return false
 		if not proj.get("raid_eligible") is bool:
 			return false
+		if proj.has("banked_clears") and not _is_int(proj.get("banked_clears"), 0, 20):
+			return false
 	return true
 
 static func _valid_characters(chars: Variant, active_party: Variant, owned_items: Variant) -> bool:
@@ -580,10 +657,66 @@ static func _valid_visitors(visitors: Variant) -> bool:
 			return false
 	return true
 
+static func _valid_world(world: Variant) -> bool:
+	if not world is Dictionary:
+		return false
+	if not world.get("active_world") is String or str(world.active_world) not in WORLD_IDS:
+		return false
+	if not world.get("substate") is String or str(world.substate) not in WORLD_SUBSTATES:
+		return false
+	if not world.get("region_id") is String or str(world.region_id) not in ExpCatalog.REGION_ORDER:
+		return false
+	if not _is_int(world.get("stage_index"), 1, 20):
+		return false
+	if not world.get("objective") is String or str(world.objective) not in ExpCatalog.OBJECTIVE_ORDER:
+		return false
+	if not _is_int(world.get("pending_return_clears"), 0, 100):
+		return false
+	return true
+
+static func _valid_cargo(cargo: Variant) -> bool:
+	if not cargo is Dictionary or cargo.size() != CARGO_KEYS.size():
+		return false
+	var total := 0
+	for k: String in CARGO_KEYS:
+		if not _is_int(cargo.get(k), 0, ExpCatalog.EXPEDITION_CARGO_CAP):
+			return false
+		total += int(cargo[k])
+	return total <= ExpCatalog.EXPEDITION_CARGO_CAP
+
+static func _valid_campaign(campaign: Variant) -> bool:
+	if not campaign is Dictionary or not campaign.get("regions") is Dictionary:
+		return false
+	var regions: Dictionary = campaign.regions
+	if regions.size() != ExpCatalog.REGION_ORDER.size():
+		return false
+	for rid: String in ExpCatalog.REGION_ORDER:
+		if not regions.has(rid) or not regions[rid] is Dictionary:
+			return false
+		var r: Dictionary = regions[rid]
+		if not r.get("unlocked") is bool or not r.get("boss_defeated") is bool:
+			return false
+		if not _is_int(r.get("highest_stage_unlocked"), 1, 20):
+			return false
+		if not _is_int(r.get("highest_stage_cleared"), 0, 20):
+			return false
+		if not r.get("stage_clears") is Dictionary:
+			return false
+		for sk: Variant in r.stage_clears.keys():
+			if not sk is String or not str(sk).is_valid_int() or not _is_int(r.stage_clears[sk], 0, 100000):
+				return false
+	return true
+
 static func valid_rpg(rpg: Dictionary) -> bool:
 	if not _is_int(rpg.get("version"), VERSION, VERSION):
 		return false
 	if not rpg.get("phase") is String or rpg.phase not in PHASES:
+		return false
+	if not _valid_world(rpg.get("world")):
+		return false
+	if not _valid_cargo(rpg.get("expedition_cargo")):
+		return false
+	if not _valid_campaign(rpg.get("campaign")):
 		return false
 	if not _is_int(rpg.get("dungeon_clears"), 0, 100000):
 		return false

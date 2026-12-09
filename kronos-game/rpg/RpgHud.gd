@@ -4,6 +4,7 @@ extends Node2D
 const Type = preload("res://ui/PixelType.gd")
 const Balance = preload("res://rpg/RpgBalance.gd")
 const Format = preload("res://core/StateFormat.gd")
+const ExpCatalog = preload("res://rpg/ExpeditionCatalog.gd")
 
 signal camp_toggled
 signal camera_follow_requested(hero_id: String)
@@ -13,6 +14,8 @@ signal approve_build_requested(plot_id: String, building_key: String)
 signal cancel_project_requested(plot_id: String)
 signal item_action_requested(item_id: String)
 signal forge_requested
+signal portal_requested
+signal return_town_requested
 signal raid_requested
 signal abort_raid_requested
 signal stage_cycled(delta_step: int)
@@ -45,6 +48,8 @@ const BTN_EXIT := Rect2(302, 3, 14, 20)
 # Collapsed bottom bar
 const BOTTOM_BAR_Y := 126.0
 const BTN_RAID := Rect2(156, 128, 70, 13)
+const BTN_EXP_FIGHT := Rect2(120, 128, 52, 13)
+const BTN_EXP_RETURN := Rect2(174, 128, 52, 13)
 const BTN_MENU := Rect2(228, 128, 88, 13)
 
 # External 320x96 Quick Menu dock (rendered OUTSIDE 320x144 game strip: dropup above or dropdown below!)
@@ -200,10 +205,21 @@ func handle_click(point: Vector2) -> bool:
 		return true
 
 	# 3. Always-active bottom bar controls on the 320x144 strip
-	if BTN_RAID.has_point(point):
-		if state != null and state.is_safe_phase():
-			raid_requested.emit()
-		return true
+	if state != null and state.is_in_expedition():
+		if BTN_EXP_FIGHT.has_point(point):
+			if state.is_safe_phase():
+				raid_requested.emit()
+			else:
+				abort_raid_requested.emit()
+			return true
+		if BTN_EXP_RETURN.has_point(point):
+			return_town_requested.emit()
+			return true
+	else:
+		if BTN_RAID.has_point(point):
+			if state != null and state.is_safe_phase():
+				portal_requested.emit()
+			return true
 	if BTN_MENU.has_point(point):
 		camp_toggled.emit()
 		return true
@@ -283,7 +299,9 @@ func _handle_dng_click(point: Vector2) -> void:
 			stage_cycled.emit(1)
 		return
 	if BTN_DNG_RAID.has_point(point):
-		if state.is_safe_phase():
+		if state.is_in_town():
+			portal_requested.emit()
+		elif state.is_safe_phase():
 			raid_requested.emit()
 		else:
 			abort_raid_requested.emit()
@@ -396,13 +414,16 @@ func _draw_top_bar() -> void:
 			_draw_cam_button(cam_btns[i] as Rect2, "-", false, Color("6c747c"))
 	_draw_cam_button(BTN_CAM_F, "C" if in_combat else "F", in_combat or camera_mode == "free", Color("ff9f68") if in_combat else Color("a8d4ff"))
 
-	# Top-right Resource pill (Wood / Stone / Gold)
-	draw_rect(Rect2(167, 3, 133, 20), Color(0.11, 0.14, 0.17, 0.86))
-	draw_rect(Rect2(167, 3, 133, 20), Color("4f5c66"), false, 1)
+	# Top-right Resource pill (Town Storage in Town, Expedition Cargo + Gold in Expedition)
+	var in_exp: bool = state.is_in_expedition()
+	var disp_wood: int = state.cargo_wood() if in_exp else int(res.wood)
+	var disp_stone: int = state.cargo_stone() if in_exp else int(res.stone)
+	draw_rect(Rect2(167, 3, 133, 20), Color(0.10, 0.16, 0.19, 0.90) if in_exp else Color(0.11, 0.14, 0.17, 0.86))
+	draw_rect(Rect2(167, 3, 133, 20), Color("4eb8a8") if in_exp else Color("4f5c66"), false, 1)
 	_draw_icon("wood", Vector2(168, 5))
-	Type.text(self, str(int(res.wood)), Vector2(185, 9), Color("e6c89a"), 1)
+	Type.text(self, str(disp_wood), Vector2(185, 9), Color("b8f0c8") if in_exp else Color("e6c89a"), 1)
 	_draw_icon("stone", Vector2(211, 5))
-	Type.text(self, str(int(res.stone)), Vector2(228, 9), Color("d5dce4"), 1)
+	Type.text(self, str(disp_stone), Vector2(228, 9), Color("b8e6f0") if in_exp else Color("d5dce4"), 1)
 	_draw_icon("gold", Vector2(254, 5))
 	Type.text(self, str(int(res.gold)), Vector2(271, 9), Color("ffd866"), 1)
 
@@ -414,20 +435,40 @@ func _draw_top_bar() -> void:
 
 func _draw_bottom_bar() -> void:
 	var safe: bool = state.is_safe_phase()
-	var sel_stage := int(state.data.selected_dungeon)
-	var stag := Balance.stage_tag(sel_stage)
+	var in_exp: bool = state.is_in_expedition()
 
-	# Status pill
-	draw_rect(Rect2(4, 128, 150, 13), Color(0.11, 0.14, 0.17, 0.86) if safe else Color(0.24, 0.12, 0.12, 0.90))
-	draw_rect(Rect2(4, 128, 150, 13), Color("587860") if safe else Color("c4544c"), false, 1)
-	var tag := ("SAFE %s" % hero_mode).left(23) if safe else "%s  %d LEFT" % [stag, dungeon_remaining]
-	Type.text(self, tag, Vector2(8, 131), Color("b8e6b0") if safe else Color("ffbe9e"), 1)
+	if not in_exp:
+		# Town status pill
+		draw_rect(Rect2(4, 128, 150, 13), Color(0.11, 0.14, 0.17, 0.86))
+		draw_rect(Rect2(4, 128, 150, 13), Color("587860"), false, 1)
+		var tag := ("TOWN %s" % hero_mode).left(23)
+		Type.text(self, tag, Vector2(8, 131), Color("b8e6b0"), 1)
 
-	# RAID button
-	var raid_hover := safe and BTN_RAID.has_point(_hover_pos)
-	draw_rect(BTN_RAID, Color("5a2b22") if raid_hover else (Color(0.36, 0.18, 0.16, 0.92) if safe else Color(0.18, 0.14, 0.16, 0.85)))
-	draw_rect(BTN_RAID, Color("ffb07c") if raid_hover else (Color("e67e56") if safe else Color("6b4b4b")), false, 1)
-	_draw_centered(BTN_RAID, ("RAID %s" % stag) if safe else "IN RAID", Color("ffe8b8") if safe else Color("a88e8e"))
+		# PORTAL button (opens Expedition Portal selector)
+		var p_hover := safe and BTN_RAID.has_point(_hover_pos)
+		draw_rect(BTN_RAID, Color("1f4f5e") if p_hover else Color(0.13, 0.28, 0.34, 0.94))
+		draw_rect(BTN_RAID, Color("8ce8ff") if p_hover else Color("4ec4dc"), false, 1)
+		_draw_centered(BTN_RAID, "PORTAL", Color("e8fcff"))
+	else:
+		var rspec: Dictionary = ExpCatalog.region_spec(state.selected_region_id())
+		var rshort := str(rspec.short)
+		# Expedition status pill (Region + Cargo or Combat Remaining)
+		draw_rect(Rect2(4, 128, 114, 13), Color(0.10, 0.16, 0.20, 0.90) if safe else Color(0.24, 0.12, 0.12, 0.92))
+		draw_rect(Rect2(4, 128, 114, 13), Color("4eb8a8") if safe else Color("c4544c"), false, 1)
+		var etag := ("%s C:%d/%d" % [rshort, state.cargo_total(), state.cargo_capacity()]) if safe else ("%s %d LEFT" % [rshort, dungeon_remaining])
+		Type.text(self, etag.left(18), Vector2(8, 131), Color("a8f0e0") if safe else Color("ffbe9e"), 1)
+
+		# FIGHT / ABORT manual stage trigger
+		var f_hover := BTN_EXP_FIGHT.has_point(_hover_pos)
+		draw_rect(BTN_EXP_FIGHT, Color("5a2b22") if (safe and f_hover) else (Color(0.36, 0.18, 0.16, 0.92) if safe else Color(0.42, 0.16, 0.18, 0.92)))
+		draw_rect(BTN_EXP_FIGHT, Color("ffb07c") if f_hover else (Color("e67e56") if safe else Color("e06868")), false, 1)
+		_draw_centered(BTN_EXP_FIGHT, "FIGHT" if safe else "ABORT", Color("ffe8b8") if safe else Color("ffd8d8"))
+
+		# RETURN TO TOWN button (always available in Expedition!)
+		var r_hover := BTN_EXP_RETURN.has_point(_hover_pos)
+		draw_rect(BTN_EXP_RETURN, Color("24543e") if r_hover else Color(0.14, 0.30, 0.22, 0.94))
+		draw_rect(BTN_EXP_RETURN, Color("84f0b8") if r_hover else Color("4ec48a"), false, 1)
+		_draw_centered(BTN_EXP_RETURN, "RETURN", Color("e4fff0"))
 
 	# MENU expand/collapse button (chevron indicates dropup/dropdown direction!)
 	var menu_hover := BTN_MENU.has_point(_hover_pos)
@@ -709,13 +750,20 @@ func _draw_tab_dng() -> void:
 	_draw_centered(BTN_DNG_NEXT, "+", Color("f0f4f8") if can_pick else Color("5c646c"))
 
 	var rhov := BTN_DNG_RAID.has_point(_drawer_hover_pos)
-	draw_rect(BTN_DNG_RAID, Color("5a2b22") if (safe and rhov) else (Color("3a221d") if safe else Color("4a2428")))
-	draw_rect(BTN_DNG_RAID, Color("ffb07c") if rhov else (Color("e67e56") if safe else Color("d86464")), false, 1)
-	_draw_centered(BTN_DNG_RAID, ("RAID %s" % str(st_spec.tag)) if safe else "ABORT RAID", Color("ffe8b8") if safe else Color("ffd8d8"))
+	var in_town: bool = state.is_in_town()
+	if in_town:
+		draw_rect(BTN_DNG_RAID, Color("1f4f5e") if rhov else Color("183c48"))
+		draw_rect(BTN_DNG_RAID, Color("8ce8ff") if rhov else Color("4ec4dc"), false, 1)
+		_draw_centered(BTN_DNG_RAID, "OPEN PORTAL", Color("e8fcff"))
+	else:
+		draw_rect(BTN_DNG_RAID, Color("5a2b22") if (safe and rhov) else (Color("3a221d") if safe else Color("4a2428")))
+		draw_rect(BTN_DNG_RAID, Color("ffb07c") if rhov else (Color("e67e56") if safe else Color("d86464")), false, 1)
+		_draw_centered(BTN_DNG_RAID, ("FIGHT %s" % str(st_spec.tag)) if safe else "ABORT STAGE", Color("ffe8b8") if safe else Color("ffd8d8"))
 
-	Type.text(self, "CLEARS:%d  UNLOCKED:D1-D%d" % [int(state.data.dungeon_clears), max_u], Vector2(10, 50), Color("d5dce4"), 1)
+	var rspec: Dictionary = ExpCatalog.region_spec(state.selected_region_id())
+	Type.text(self, "REG:%s  CLRS:%d  CARGO:%d/%d" % [str(rspec.short), int(state.data.dungeon_clears), state.cargo_total(), state.cargo_capacity()], Vector2(10, 50), Color("d5dce4"), 1)
 	Type.text(self, "NEXT: %s" % state.next_unlock_hint(), Vector2(10, 63), Color("ffd884"), 1)
-	Type.text(self, "CLEAR REFILLS OAK 1 / STONE 2 CLEARS", Vector2(10, 76), Color("9ee69a"), 1)
+	Type.text(self, "RETURN TO TOWN TO BANK CARGO/CLRS" if not in_town else "USE PORTAL TO ENTER EXPEDITION", Vector2(10, 76), Color("9ee69a"), 1)
 
 func _draw_tab_set() -> void:
 	Type.text(self, "SCALE:", Vector2(10, 31), Color("d5dce4"), 1)

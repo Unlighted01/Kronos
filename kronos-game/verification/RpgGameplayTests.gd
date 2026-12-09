@@ -81,8 +81,9 @@ func _run() -> void:
 	_step_world(world, 3.0)
 	check("M3-C without approved projects, heroes stay ambient (0 wood/stone gathered)", int(app.rpg.data.resources.wood) == 0 and int(app.rpg.data.resources.stone) == 0 and world.brain.coordinator.node_reservations.is_empty())
 
-	# Approve Cottage 0->1 -> heroes immediately gather from dungeon-cycle nodes without thrashing
+	# Approve Cottage 0->1 -> depart to Expedition -> heroes gather wood/stone into Cargo -> return stores into Town!
 	view._on_approve_build("plot_0", "cottage")
+	world.request_depart_expedition("", -1, "", true)
 	var mode_switches := 0
 	var last_mode: String = world.brain.mode
 	for _s: int in 16:
@@ -90,7 +91,11 @@ func _run() -> void:
 		if world.brain.mode != last_mode:
 			mode_switches += 1
 			last_mode = world.brain.mode
-	check("hero party gathers wood/stone for approved Cottage in SAFE phase with 0 enemies", (int(app.rpg.data.resources.wood) + int(app.rpg.data.resources.stone)) >= 2 and world.enemies.size() == 0 and mode_switches <= 8)
+	var gathered_cargo: int = int(app.rpg.cargo_total())
+	world.request_return_to_town(true)
+	check("hero party gathers wood/stone in Expedition Cargo for approved Cottage & stores on Town return (0 enemies)",
+		gathered_cargo >= 2 and (int(app.rpg.data.resources.wood) + int(app.rpg.data.resources.stone)) >= 2
+		and app.rpg.cargo_total() == 0 and app.rpg.is_in_town() and world.enemies.size() == 0 and mode_switches <= 8)
 
 	# 2. Groundbreak Cottage 1 -> stays under_construction until qualifying dungeon clear completes it!
 	app.rpg.add_resource("wood", 10)
@@ -105,7 +110,7 @@ func _run() -> void:
 	_step_world(world, 45.0)
 	check("M3-C/D clearing Stage 1 returns to SAFE, restores Mage follow camera, completes Cottage 1 & refills Oaks", app.rpg.is_safe_phase() and world.camera_mode == "follow" and world.camera_target == "founder_mage" and int(app.rpg.data.dungeon_clears) == 1 and int(app.rpg.data.cottage_stage) == 1 and not app.rpg.data.projects.has("plot_0") and int(app.rpg.node_data("oak_1").remaining) == 4)
 
-	# 4. Approve Smithy on custom plot_2 (x=274 in tightened 6-plot Camp), break ground, clear 1 raid -> Smithy builds at x=274!
+	# 4. Approve Smithy on custom plot_2 (x=352 in spacious Town HQ), break ground, clear 1 raid -> Smithy builds at x=352!
 	view._on_approve_build("plot_2", "smithy")
 	app.rpg.add_resource("wood", 10)
 	app.rpg.add_resource("stone", 6)
@@ -113,7 +118,7 @@ func _run() -> void:
 	check("M3-C/D Smithy broke ground on player-chosen plot_2", app.rpg.data.projects.has("plot_2") and str(app.rpg.data.projects["plot_2"].status) == "under_construction" and str(app.rpg.data.plots.plot_2) == "smithy")
 	world.start_dungeon_raid()
 	_step_world(world, 45.0)
-	check("M3-D Smithy completed at plot_2 (x=274) with Anvil visible", int(app.rpg.data.smithy_stage) == 1 and world.props["smithy"].visible and is_equal_approx(world.props["smithy"].position.x, 274.0) and world.props["anvil"].visible)
+	check("M3-E Smithy completed at spacious Town plot_2 (x=352) with Anvil visible", int(app.rpg.data.smithy_stage) == 1 and world.props["smithy"].visible and is_equal_approx(world.props["smithy"].position.x, 352.0) and world.props["anvil"].visible)
 
 	# 5. Per-hero Blacksmith Forge -> unlocks Stage 2 flexibly -> DNG selector switches to D2!
 	var pal_patk_before := int(app.rpg.character_stats("founder_paladin").patk)
@@ -164,10 +169,10 @@ func _run() -> void:
 	app.rpg.advance_barracks("plot_3")
 	app.rpg.advance_medical_camp("plot_5")
 	world.refresh_buildings()
-	check("M3-D all 4 guild buildings & stations placed on tightened 6-plot Camp including plot_5 (x=622)",
+	check("M3-E all 4 guild buildings & stations placed on spacious 6-plot Town HQ including plot_1 (x=204) & plot_5 (x=796)",
 		world.props["notice_board"].visible and world.props["training_dummy"].visible and world.props["herb_cauldron"].visible
-		and is_equal_approx(world.props["town_hall"].position.x, 158.0)
-		and is_equal_approx(world.props["medical_camp"].position.x, 622.0))
+		and is_equal_approx(world.props["town_hall"].position.x, 204.0)
+		and is_equal_approx(world.props["medical_camp"].position.x, 796.0))
 
 	# 8. M3-D Building Click -> 320x288 Vertical-Unfold ManagementPanel + Services + 1x/2x/3x Scaling!
 	world.building_clicked.emit("medical_camp")
@@ -219,6 +224,9 @@ func _run() -> void:
 	bm.stats = Balance.ENEMY_TABLE["blood_monster"].duplicate(true)
 	bm._attack_count = 2
 	bm._attack_cd = 0.0
+	world.hero.position.x = 600.0
+	world.companions[0].position.x = 560.0
+	world.companions[1].position.x = 540.0
 	bm.position.x = world.hero.position.x + 80.0
 	var proj_before: int = world.projectiles.size()
 	bm.step_ai(0.05, world.party_members())
@@ -324,28 +332,33 @@ func _run() -> void:
 	app.rpg.reset_run()
 	world.reset_world()
 	app.rpg.approve_build("plot_0", "cottage")
-	world.hero.position.x = 160.0
-	world.companions[0].position.x = 160.0
-	world.companions[1].position.x = 160.0
+	world.request_depart_expedition("", -1, "", true)
+	world.hero.position.x = 200.0
+	world.companions[0].position.x = 200.0
+	world.companions[1].position.x = 200.0
 	coord.reset_telemetry()
 	_step_world(world, 0.2)
 	var r_task: Dictionary = coord.get_task("founder_ranger")
 	var m_task: Dictionary = coord.get_task("founder_mage")
 	var p_task: Dictionary = coord.get_task("founder_paladin")
-	check("M3-B/C/D: 3 heroes cooperatively reserve 3 distinct nodes for approved project (Ranger->Wood, Mage->Stone)", coord.node_reservations.size() == 3 and str(r_task.get("res_type", "")) == "wood" and str(m_task.get("res_type", "")) == "stone" and str(p_task.get("kind", "")) == "gather")
+	check("M3-B/C/D/E: 3 heroes cooperatively reserve 3 distinct Expedition nodes for approved project (Ranger->Wood, Mage->Stone)", coord.node_reservations.size() == 3 and str(r_task.get("res_type", "")) == "wood" and str(m_task.get("res_type", "")) == "stone" and str(p_task.get("kind", "")) == "gather")
 
+	world.request_return_to_town(true)
 	world.reset_world()
 	app.rpg.data.resources = {"wood": 4, "stone": 3, "gold": 0}
-	world.hero.position.x = 160.0
-	world.companions[0].position.x = 160.0
-	world.companions[1].position.x = 160.0
+	world.request_depart_expedition("", -1, "", true)
+	app.rpg.data.expedition_cargo = {"wood": 10, "stone": 9}
+	world.hero.position.x = 200.0
+	world.companions[0].position.x = 200.0
+	world.companions[1].position.x = 200.0
 	_step_world(world, 0.2)
 	var ambient_count := 0
 	for cid: String in app.rpg.active_party_ids():
 		if bool(coord.get_task(cid).get("is_ambient", false)):
 			ambient_count += 1
-	check("M3-B/C/D: shared pending-yield budget prevents over-gathering (1 gatherer, 2 ambient)", coord.node_reservations.size() == 1 and ambient_count == 2 and str(coord.get_task("founder_ranger").get("res_type", "")) == "wood")
+	check("M3-B/C/D/E: shared pending-yield budget prevents over-gathering past Cargo cap (1 gatherer, 2 staging)", coord.node_reservations.size() == 1 and ambient_count == 2 and str(coord.get_task("founder_ranger").get("res_type", "")) == "wood")
 
+	world.request_return_to_town(true)
 	world.reset_world()
 	app.rpg.data.resources = {"wood": 15, "stone": 10, "gold": 0}
 	world.hero.position.x = 160.0
@@ -370,6 +383,7 @@ func _run() -> void:
 	app.rpg.reset_run()
 	world.reset_world()
 	app.rpg.approve_build("plot_0", "cottage")
+	world.request_depart_expedition("", -1, "", true)
 	_step_world(world, 0.2)
 	var had_res_before_raid: bool = coord.node_reservations.size() > 0
 	world.start_dungeon_raid()
@@ -378,7 +392,7 @@ func _run() -> void:
 	world.abort_dungeon_raid()
 	_step_world(world, 0.2)
 	var reassigned_on_safe: bool = coord.node_reservations.size() == 3
-	check("M3-B/C/D: RAID suspends SAFE reservations cleanly and SAFE return re-evaluates", had_res_before_raid and cleared_during_raid and reassigned_on_safe)
+	check("M3-B/C/D/E: Expedition stage combat suspends SAFE reservations cleanly and explore return re-evaluates", had_res_before_raid and cleared_during_raid and reassigned_on_safe)
 
 	# 15b. M3-D Phase D2 live Industrious economy-safety + multi-trait Character Menu verification
 	app.rpg.reset_run()
@@ -430,10 +444,10 @@ func _run() -> void:
 	app.rpg.advance_tavern("plot_4")
 	app.rpg.advance_medical_camp("plot_5")
 	world.refresh_buildings()
-	check("M3-D D3 Tavern prop visible on plot_4 (x=506) alongside all 5 other buildings with <= 7/8 cache",
+	check("M3-E Tavern prop visible on spacious Town plot_4 (x=648) alongside all 5 other buildings with <= 7/8 Town cache",
 		world.props.has("tavern") and world.props["tavern"].visible
-		and is_equal_approx(world.props["tavern"].position.x, 506.0)
-		and app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
+		and is_equal_approx(world.props["tavern"].position.x, 648.0)
+		and app.catalog.cached_count() <= 7)
 	# Clicking completed Tavern opens 320x288 Tavern management screen!
 	world.building_clicked.emit("tavern")
 	await process_frame
@@ -536,6 +550,79 @@ func _run() -> void:
 	check("paper-doll equipment.png stays within 8-slot ContentCatalog cache cap during live combat",
 		app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
 	world.abort_dungeon_raid()
+
+	# 15d. M3-E Phase E1 Full Live Town -> Portal -> Expedition -> Gather -> Manual Stage -> Banked Clear -> Return Loop!
+	app.rpg.reset_run()
+	world.reset_world()
+	app.rpg.add_resource("wood", 10)
+	app.rpg.add_resource("stone", 6)
+	app.rpg.approve_build("plot_0", "cottage")
+	app.rpg.break_ground("plot_0")
+	world.refresh_buildings()
+	check("M3-E Town HQ renders Expedition Portal at far east end (x=1228), hides resource nodes & Monster Rift, and releases rpg_mobs (<= 7/8 cache)",
+		app.rpg.is_in_town() and world.props["expedition_portal"].visible
+		and is_equal_approx(world.props["expedition_portal"].position.x, 1228.0)
+		and not world.props["return_portal"].visible
+		and not world.props["monster_portal"].visible
+		and not world.props["oak_1"].visible and not world.props["stone_deposit_1"].visible
+		and app.catalog.cached_count() <= 7)
+	# Clicking physical Town Portal unfolds 320x288 Expedition Portal selector!
+	world.portal_clicked.emit()
+	await process_frame
+	check("M3-E clicking Town Portal opens 320x288 Expedition Portal panel cleanly",
+		view.panel_open and view.panel.visible and view.panel.active_screen == "expedition")
+	# Select Hunt objective -> Depart visibly through Portal!
+	view._on_select_objective("hunt")
+	view._on_depart_expedition()
+	await process_frame
+	_step_world(world, 2.2)
+	check("M3-E visible Portal transition loads Expedition World (Return Portal at x=50, Monster Rift at x=1228, nodes visible, Town buildings hidden)",
+		app.rpg.is_in_expedition() and not view.panel_open
+		and world.props["return_portal"].visible and is_equal_approx(world.props["return_portal"].position.x, 50.0)
+		and world.props["monster_portal"].visible and is_equal_approx(world.props["monster_portal"].position.x, 1228.0)
+		and not world.props["expedition_portal"].visible and not world.props["cottage"].visible
+		and world.props["oak_1"].visible and world.props["stone_deposit_1"].visible)
+	# Hunt objective moves heroes toward staging beacon WITHOUT auto-initiating combat!
+	_step_world(world, 6.0)
+	check("M3-E Hunt objective stages party cleanly without auto-starting combat (manual START STAGE preserved)",
+		app.rpg.is_safe_phase() and world.enemies.is_empty() and world.hero.position.x > 400.0)
+	# Switch objective to balanced -> heroes gather Wood/Stone into Expedition Cargo (Town Storage stays unchanged!)
+	var town_w_pre := int(app.rpg.data.resources.wood)
+	var town_s_pre := int(app.rpg.data.resources.stone)
+	view._on_select_objective("balanced")
+	_step_world(world, 12.0)
+	var cargo_collected: int = int(app.rpg.cargo_total())
+	check("M3-E Expedition Balanced objective gathers into Cargo without altering Town Storage while away",
+		cargo_collected >= 2 and int(app.rpg.data.resources.wood) == town_w_pre and int(app.rpg.data.resources.stone) == town_s_pre)
+	# Manual START STAGE -> clear Goblin Forest wave -> stays in Expedition & BANKS construction clear (Cottage NOT yet built!)
+	var alden_xp_pre := int(app.rpg.character("founder_paladin").xp)
+	var alden_lv_pre := int(app.rpg.character("founder_paladin").level)
+	world.start_dungeon_raid()
+	var spawned_from_rift: bool = world.enemies.size() >= 1 and world.enemies[0].position.x >= 1200.0
+	check("M3-E Expedition enemies emerge directly from the far-east Monster Portal (x>=1200)", spawned_from_rift)
+	_step_world(world, 45.0)
+	check("M3-E clearing Expedition stage keeps party in Expedition, grants hero XP & BANKS Cottage clear (stays stage 0 while away)",
+		app.rpg.is_in_expedition() and app.rpg.is_safe_phase()
+		and app.rpg.pending_return_clears() == 1
+		and int(app.rpg.data.cottage_stage) == 0
+		and int(app.rpg.data.projects["plot_0"].banked_clears) == 1
+		and (int(app.rpg.character("founder_paladin").xp) > alden_xp_pre or int(app.rpg.character("founder_paladin").level) > alden_lv_pre)
+		and app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
+	# Return to Town via visible Return Portal -> Cargo stored 100%, banked Cottage completes, rpg_mobs released!
+	var cargo_pre_return: int = int(app.rpg.cargo_total())
+	var alden_xp_post_stage := int(app.rpg.character("founder_paladin").xp)
+	var alden_lv_post_stage := int(app.rpg.character("founder_paladin").level)
+	view._on_return_to_town()
+	_step_world(world, 2.5)
+	check("M3-E Return Portal transfers 100% Cargo, completes banked Cottage 1, preserves XP & releases rpg_mobs (<= 7/8)",
+		app.rpg.is_in_town() and app.rpg.cargo_total() == 0
+		and cargo_pre_return >= cargo_collected
+		and (int(app.rpg.data.resources.wood) + int(app.rpg.data.resources.stone)) == (town_w_pre + town_s_pre + cargo_pre_return)
+		and int(app.rpg.data.cottage_stage) == 1 and not app.rpg.data.projects.has("plot_0")
+		and int(app.rpg.character("founder_paladin").xp) == alden_xp_post_stage
+		and int(app.rpg.character("founder_paladin").level) == alden_lv_post_stage
+		and world.props["cottage"].visible and app.catalog.cached_count() <= 7)
+
 	app.rpg.data = pd_snapshot.duplicate(true)
 	world.rebuild_party()
 	world.refresh_equipment()
@@ -556,14 +643,15 @@ func _run() -> void:
 	await process_frame
 	check("restore rebuilds all 4 buildings, camera follow pref (founder_ranger), stage selection & calm pref", is_instance_valid(app.presentation) and app.presentation.world.props["herb_cauldron"].visible and app.presentation.world.camera_mode == "follow" and app.presentation.world.camera_target == "founder_ranger" and int(app.rpg.data.selected_dungeon) == 2 and app.presentation.reduced_motion)
 
-	# 17. Disk persistence check (Schema v6)
+	# 17. Disk persistence check (Schema v7)
 	app._save_checkpoint()
 	var repo := Repo.new(app.argument("--profile-root", "user://kronos-rpg"))
 	var saved := repo.load_state(int(Time.get_unix_time_from_system()))
-	check("disk save preserves v6 characters, progression, 6 plots, items & camera preferences",
-		saved.ok and int(saved.state.rpg.version) == 6
+	check("disk save preserves v7 characters, progression, 6 plots, world state, items & camera preferences",
+		saved.ok and int(saved.state.rpg.version) == 7
 		and saved.state.rpg.characters.size() == 3
 		and saved.state.rpg.plots.size() == 6
+		and str(saved.state.rpg.world.active_world) == "town"
 		and int(saved.state.rpg.highest_dungeon_unlocked) == 2
 		and int(saved.state.rpg.selected_dungeon) == 2
 		and saved.state.rpg.phase == "safe"

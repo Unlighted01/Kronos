@@ -5,6 +5,7 @@ extends Node2D
 ## building-click management signals, dungeon-cycle nodes, and Hero Follow / Free / Combat Camera.
 const Balance = preload("res://rpg/RpgBalance.gd")
 const Format = preload("res://core/StateFormat.gd")
+const ExpCatalog = preload("res://rpg/ExpeditionCatalog.gd")
 const Prop = preload("res://rpg/WorldProp.gd")
 const Hero = preload("res://rpg/HeroUnit.gd")
 const Enemy = preload("res://rpg/EnemyUnit.gd")
@@ -25,6 +26,8 @@ const FORGE_ARC_DEG := [-56.0, -72.0, -86.0, -94.0, -96.0, -60.0, -32.0, -30.0, 
 signal world_changed
 signal camera_pref_changed(cam_mode: String, cam_target: String)
 signal building_clicked(building_key: String)
+signal portal_clicked
+signal world_switched(world_id: String)
 
 var catalog: RefCounted
 var state: RefCounted
@@ -62,6 +65,12 @@ var _dungeon_hp_mult := 1.0
 var _dungeon_atk_mult := 1.0
 var _dungeon_gold_mult := 1.0
 var _dungeon_spawn_interval := 2.2
+var _transition_kind := "" # "" | "depart" | "return"
+var _transition_timer := 0.0
+var _transition_flash := 0.0
+var _pending_region_id := ""
+var _pending_stage_index := 1
+var _pending_objective := ""
 var _world_layer: Node2D
 var _shadow_layer: Node2D
 var _fx_layer: Node2D
@@ -139,8 +148,8 @@ func _sync_layers_texture() -> void:
 
 func _build_props() -> void:
 	var props_tex := catalog.acquire("rpg_props") as Texture2D
-	# Tightened Camp boundary fences (x=688, 714) and signpost (x=740) inside 1280px
-	for fx: float in [6.0, 688.0, 714.0]:
+	# Spacious Town HQ boundary fences (x=8, 1084) + east meadow signpost (x=1052)
+	for fx: float in [8.0, 1084.0]:
 		var fence := Prop.new()
 		fence.position = Vector2(fx, REAR_Y - 1.0)
 		fence.z_index = 1
@@ -149,31 +158,35 @@ func _build_props() -> void:
 		decor_props.append(fence)
 
 	var sign_node := Prop.new()
-	sign_node.position = Vector2(740.0, REAR_Y - 1.0)
+	sign_node.position = Vector2(1052.0, REAR_Y - 1.0)
 	sign_node.z_index = 1
 	sign_node.setup("signpost", props_tex, manifest.props, 0, reduced_motion)
 	_world_layer.add_child(sign_node)
 	decor_props.append(sign_node)
 
 	var spec_list := [
-		["cottage", "cottage", 50.0, REAR_Y, 1, int(state.data.cottage_stage), true],
-		["smithy", "smithy", 158.0, REAR_Y, 1, int(state.data.smithy_stage), false],
-		["weapon_rack", "weapon_rack", 124.0, REAR_Y, 1, 0, false],
-		["anvil", "anvil", 186.0, FORE_Y, 3, 0, false],
-		["barrel", "barrel", 200.0, FORE_Y, 3, 0, false],
-		["town_hall", "town_hall", 274.0, REAR_Y, 1, int(state.data.town_hall_stage), false],
-		["notice_board", "notice_board", 312.0, REAR_Y, 1, 0, false],
-		["campfire", "campfire", 332.0, FORE_Y, 3, 0, true],
-		["barracks", "barracks", 390.0, REAR_Y, 1, int(state.data.barracks_stage), false],
-		["training_dummy", "training_dummy", 424.0, FORE_Y, 3, 0, false],
-		["medical_camp", "medical_camp", 506.0, REAR_Y, 1, int(state.data.medical_camp_stage), false],
-		["herb_cauldron", "herb_cauldron", 538.0, FORE_Y, 3, 0, false],
-		["tavern", "tavern", 622.0, REAR_Y, 1, int(state.data.tavern_stage), false],
-		["oak_1", "oak", 785.0, REAR_Y, 1, 0, true],
-		["stone_deposit_1", "stone_deposit", 885.0, REAR_Y, 1, 0, true],
-		["oak_2", "oak", 980.0, REAR_Y, 1, 0, true],
-		["stone_deposit_2", "stone_deposit", 1070.0, REAR_Y, 1, 0, true],
-		["mine_entrance", "mine_entrance", 1190.0, REAR_Y, 1, 0, true]
+		["cottage", "cottage", 64.0, REAR_Y, 1, int(state.data.cottage_stage), true],
+		["smithy", "smithy", 204.0, REAR_Y, 1, int(state.data.smithy_stage), false],
+		["weapon_rack", "weapon_rack", 170.0, REAR_Y, 1, 0, false],
+		["anvil", "anvil", 232.0, FORE_Y, 3, 0, false],
+		["barrel", "barrel", 246.0, FORE_Y, 3, 0, false],
+		["town_hall", "town_hall", 352.0, REAR_Y, 1, int(state.data.town_hall_stage), false],
+		["notice_board", "notice_board", 390.0, REAR_Y, 1, 0, false],
+		["campfire", "campfire", 918.0, FORE_Y, 3, 0, true],
+		["barracks", "barracks", 500.0, REAR_Y, 1, int(state.data.barracks_stage), false],
+		["training_dummy", "training_dummy", 534.0, FORE_Y, 3, 0, false],
+		["medical_camp", "medical_camp", 648.0, REAR_Y, 1, int(state.data.medical_camp_stage), false],
+		["herb_cauldron", "herb_cauldron", 680.0, FORE_Y, 3, 0, false],
+		["tavern", "tavern", 796.0, REAR_Y, 1, int(state.data.tavern_stage), false],
+		["expedition_portal", "expedition_portal", ExpCatalog.TOWN_PORTAL_X, REAR_Y, 2, 0, true],
+		["return_portal", "return_portal", ExpCatalog.EXPEDITION_RETURN_X, REAR_Y, 2, 0, false],
+		["monster_portal", "monster_portal", ExpCatalog.MONSTER_PORTAL_X, REAR_Y, 2, 0, false],
+		["encounter_beacon", "signpost", ExpCatalog.EXPEDITION_BEACON_X, REAR_Y - 1.0, 2, 0, false],
+		["oak_1", "oak", 240.0, REAR_Y, 1, 0, false],
+		["stone_deposit_1", "stone_deposit", 350.0, REAR_Y, 1, 0, false],
+		["oak_2", "oak", 450.0, REAR_Y, 1, 0, false],
+		["stone_deposit_2", "stone_deposit", 550.0, REAR_Y, 1, 0, false],
+		["mine_entrance", "mine_entrance", 1190.0, REAR_Y, 1, 0, false]
 	]
 	for item: Array in spec_list:
 		var node := Prop.new()
@@ -187,15 +200,35 @@ func _build_props() -> void:
 	_sync_resource_nodes()
 
 func _sync_resource_nodes() -> void:
+	var in_exp: bool = state.is_in_expedition()
 	for nkey: String in Format.NODE_KEYS:
 		if props.has(nkey):
+			props[nkey].visible = in_exp
 			props[nkey].sync_node_state(state.node_data(nkey))
 
 func _sync_building_props() -> void:
+	var in_town: bool = state.is_in_town()
+	for dec: Node2D in decor_props:
+		dec.visible = in_town
+	if props.has("campfire"):
+		props["campfire"].visible = in_town
+	if props.has("expedition_portal"):
+		props["expedition_portal"].visible = in_town
+	if props.has("return_portal"):
+		props["return_portal"].visible = not in_town
+	if props.has("monster_portal"):
+		props["monster_portal"].visible = not in_town
+	if props.has("encounter_beacon"):
+		props["encounter_beacon"].visible = not in_town
+	if props.has("mine_entrance"):
+		props["mine_entrance"].visible = false
+	if in_town:
+		catalog.release("rpg_mobs")
+
 	if props.has("cottage"):
 		props["cottage"].position.x = float(Balance.PLOT_SPECS.plot_0.x)
 		props["cottage"].set_stage(int(state.data.cottage_stage))
-		props["cottage"].visible = true
+		props["cottage"].visible = in_town
 
 	var guild_keys := ["smithy", "town_hall", "barracks", "medical_camp", "tavern"]
 	for bkey: String in guild_keys:
@@ -204,14 +237,13 @@ func _sync_building_props() -> void:
 		var pid: String = state.building_plot(bkey)
 		var st: int = state.building_stage(bkey)
 		var has_proj: bool = state.building_has_project(bkey)
-		if pid.is_empty() and st <= 0 and not has_proj:
+		if (not in_town) or (pid.is_empty() and st <= 0 and not has_proj):
 			props[bkey].visible = false
 		else:
-			var px := float(Balance.PLOT_SPECS.get(pid, {}).get("x", 158.0))
+			var px := float(Balance.PLOT_SPECS.get(pid, {}).get("x", 204.0))
 			props[bkey].position.x = px
 			props[bkey].set_stage(st)
 			props[bkey].visible = true
-			# Foreground-tucked auxiliary stations strictly inside each building's own [-48, +48] plot envelope
 			if bkey == "smithy":
 				var built := st >= 1
 				if props.has("anvil"):
@@ -245,8 +277,11 @@ func _sync_building_props() -> void:
 		props["training_dummy"].visible = false
 	if props.has("medical_camp") and not props["medical_camp"].visible and props.has("herb_cauldron"):
 		props["herb_cauldron"].visible = false
+	_sync_resource_nodes()
 	if _shadow_layer != null:
 		_shadow_layer.queue_redraw()
+	if _backdrop_layer != null:
+		_backdrop_layer.queue_redraw()
 
 func _build_party() -> void:
 	if is_instance_valid(hero):
@@ -425,8 +460,135 @@ func dungeon_remaining_count() -> int:
 			living += 1
 	return living + _dungeon_queue.size()
 
+func is_transitioning() -> bool:
+	return not _transition_kind.is_empty()
+
+func request_depart_expedition(region_id := "", stage_index := -1, objective := "", instant := false) -> bool:
+	var rid: String = state.selected_region_id() if region_id.is_empty() else region_id
+	if not state.can_enter_expedition(rid) or is_transitioning():
+		return false
+	_pending_region_id = rid
+	_pending_stage_index = stage_index if stage_index >= 1 else state.selected_stage_index()
+	_pending_objective = objective if not objective.is_empty() else state.expedition_objective()
+	brain.clear_priority()
+	brain.clear_safe_tasks()
+	brain.forge_cycles_left = 0
+	if instant or reduced_motion:
+		return _complete_depart_expedition()
+	_transition_kind = "depart"
+	_transition_timer = 0.0
+	_spawn_vfx("sparkle_burst", Vector2(ExpCatalog.TOWN_PORTAL_X, REAR_Y - 26.0), false, Color("7be8ff"))
+	_add_popup(Vector2(ExpCatalog.TOWN_PORTAL_X, REAR_Y - 46.0), "PORTAL OPEN!", Color("7be8ff"))
+	world_changed.emit()
+	return true
+
+func _complete_depart_expedition() -> bool:
+	_transition_kind = ""
+	_transition_timer = 0.0
+	var res: Dictionary = state.enter_expedition(_pending_region_id, _pending_stage_index, _pending_objective)
+	if not res.get("ok", false):
+		return false
+	_clear_enemies()
+	projectiles.clear()
+	_dungeon_queue.clear()
+	brain.clear_priority()
+	brain.clear_safe_tasks()
+	_sync_building_props()
+	_reposition_party_formation(ExpCatalog.EXPEDITION_SPAWN_X, false)
+	_sync_party_stats()
+	_transition_flash = 0.0 if reduced_motion else 0.42
+	camera_x = _desired_camera_x()
+	_world_layer.position.x = -roundf(camera_x)
+	var rspec := ExpCatalog.region_spec(str(res.region_id))
+	_spawn_vfx("sparkle_burst", Vector2(ExpCatalog.EXPEDITION_RETURN_X, REAR_Y - 26.0), false, Color("7be8ff"))
+	_add_popup(Vector2(ExpCatalog.EXPEDITION_SPAWN_X, FORE_Y - 40.0), str(rspec.label), rspec.accent)
+	world_switched.emit("expedition")
+	world_changed.emit()
+	return true
+
+func request_return_to_town(instant := false) -> Dictionary:
+	if not state.is_in_expedition() or is_transitioning():
+		return {"ok": false}
+	var was_combat: bool = state.is_dungeon_phase()
+	_clear_enemies()
+	projectiles.clear()
+	_dungeon_queue.clear()
+	brain.clear_priority()
+	brain.clear_safe_tasks()
+	if instant or reduced_motion or was_combat:
+		return _complete_return_to_town(false)
+	_transition_kind = "return"
+	_transition_timer = 0.0
+	_spawn_vfx("sparkle_burst", Vector2(ExpCatalog.EXPEDITION_RETURN_X, REAR_Y - 26.0), false, Color("8cf0a4"))
+	_add_popup(Vector2(ExpCatalog.EXPEDITION_RETURN_X, REAR_Y - 46.0), "RETURNING...", Color("8cf0a4"))
+	world_changed.emit()
+	return {"ok": true, "pending": true}
+
+func _complete_return_to_town(is_wipe := false) -> Dictionary:
+	_transition_kind = ""
+	_transition_timer = 0.0
+	var res: Dictionary = state.return_to_town(is_wipe)
+	if not res.get("ok", false):
+		return res
+	_clear_enemies()
+	projectiles.clear()
+	_dungeon_queue.clear()
+	brain.clear_priority()
+	brain.clear_safe_tasks()
+	_sync_building_props()
+	var arrive_x := float(state.data.get("lead_x", ExpCatalog.TOWN_PORTAL_STAND_X))
+	_reposition_party_formation(arrive_x, true)
+	_sync_party_stats()
+	restore_camera_from_raid()
+	_transition_flash = 0.0 if reduced_motion else 0.42
+	camera_x = _desired_camera_x()
+	_world_layer.position.x = -roundf(camera_x)
+	var tr: Dictionary = res.get("transferred", {})
+	var tw := int(tr.get("wood", 0))
+	var ts := int(tr.get("stone", 0))
+	if is_wipe:
+		_add_popup(Vector2(arrive_x, FORE_Y - 42.0), "EVACUATED! +%dW +%dS" % [tw, ts], Color("ff9f68"))
+	elif tw > 0 or ts > 0:
+		_add_popup(Vector2(arrive_x, FORE_Y - 42.0), "STORED +%dW +%dS" % [tw, ts], Color("8cf0a4"))
+	else:
+		_add_popup(Vector2(arrive_x, FORE_Y - 42.0), "TOWN HQ", Color("a8d8ff"))
+	_spawn_vfx("sparkle_burst", Vector2(arrive_x, FORE_Y - 20.0), false, Color("8cf0a4"))
+	for bkey_v: Variant in res.get("completed_buildings", []):
+		var bkey := str(bkey_v)
+		var title := str(Balance.BUILDING_META.get(bkey, {}).get("label", bkey.to_upper()))
+		if props.has(bkey):
+			_spawn_vfx("heal_aura" if bkey == "medical_camp" else "sparkle_burst", props[bkey].position + Vector2(0, -24), false, Color("8cf0a4") if bkey == "medical_camp" else Color("ffe28a"))
+			_add_popup(props[bkey].position + Vector2(0, -48), "%s BUILT!" % title, Color("ffe28a"))
+		if bkey == "smithy":
+			brain.queue_forge(2)
+	for gid_v: Variant in res.get("graduated_ids", []):
+		var gc: Dictionary = state.character(str(gid_v))
+		var gcls := str(Balance.CLASS_SPECS.get(str(gc.get("class_id", "paladin")), {}).get("short", "HERO"))
+		if props.has("barracks") and props["barracks"].visible:
+			_spawn_vfx("sparkle_burst", props["barracks"].position + Vector2(0, -24), false, Color("8ce8ff"))
+			_add_popup(props["barracks"].position + Vector2(0, -48), "%s %s!" % [str(gc.get("name", "HERO")).left(6), gcls], Color("8ce8ff"))
+	for vis_v: Variant in res.get("arrived_visitors", []):
+		if vis_v is Dictionary and props.has("tavern") and props["tavern"].visible:
+			_spawn_vfx("sparkle_burst", props["tavern"].position + Vector2(0, -24), false, Color("ffd866"))
+			_add_popup(props["tavern"].position + Vector2(0, -48), "VISITOR %s!" % str(vis_v.get("name", "")).left(6), Color("ffd866"))
+	world_switched.emit("town")
+	world_changed.emit()
+	return res
+
+func _reposition_party_formation(base_x: float, facing_left := false) -> void:
+	var party := party_members()
+	var dir := 1.0 if facing_left else -1.0
+	for i: int in party.size():
+		var u := party[i]
+		var off := 0.0 if i == 0 else (24.0 * dir if i == 1 else 46.0 * dir)
+		u.position.x = clampf(base_x + off, 24.0, WORLD_WIDTH - 40.0)
+		if u.actor != null:
+			u.actor.set_facing(facing_left)
+			if u.alive:
+				u.actor.play("idle", true)
+
 func start_dungeon_raid() -> bool:
-	if not state.is_safe_phase() or not state.any_active_alive():
+	if not state.is_safe_phase() or not state.any_active_alive() or is_transitioning():
 		return false
 	var spec: Dictionary = state.start_dungeon()
 	if not spec.get("ok", false):
@@ -451,7 +613,7 @@ func start_dungeon_raid() -> bool:
 	brain.clear_task()
 	_sync_party_stats()
 	_add_popup(hero.position + Vector2(0, -34), "RAID %s: %s!" % [str(spec.tag), str(spec.label)], Color("ff9f68"))
-	_spawn_next_from_queue(1165.0)
+	_spawn_next_from_queue(ExpCatalog.MONSTER_SPAWN_X)
 	_spawn_timer = _dungeon_spawn_interval
 	world_changed.emit()
 	return true
@@ -470,7 +632,7 @@ func abort_dungeon_raid() -> bool:
 	world_changed.emit()
 	return true
 
-func _spawn_next_from_queue(at_x := 1165.0) -> void:
+func _spawn_next_from_queue(at_x := ExpCatalog.MONSTER_SPAWN_X) -> void:
 	if _dungeon_queue.is_empty():
 		return
 	var kind: String = _dungeon_queue.pop_front()
@@ -489,6 +651,9 @@ func _spawn_next_from_queue(at_x := 1165.0) -> void:
 	unit.died.connect(_on_enemy_died)
 	_world_layer.add_child(unit)
 	enemies.append(unit)
+	if props.has("monster_portal") and props["monster_portal"].visible:
+		props["monster_portal"].pulse_hit()
+		_spawn_vfx("sparkle_burst", Vector2(ExpCatalog.MONSTER_PORTAL_X, REAR_Y - 26.0), false, Color("ff5c7c"))
 	if kind == "demon_boss":
 		_spawn_vfx("lightning_strike", unit.position, false, Color("ff9e7d"))
 
@@ -548,10 +713,15 @@ func step_simulation(delta: float) -> void:
 	ticks += 1
 	if not reduced_motion:
 		_cloud_drift = fposmod(_cloud_drift + delta * 3.5, WORLD_WIDTH)
+	if _transition_flash > 0.0:
+		_transition_flash = maxf(0.0, _transition_flash - delta)
 	var party := party_members()
 	for unit: Hero in party:
 		unit.tick_timers(delta)
-	brain.step_party(delta, party, state, props, enemies, reduced_motion)
+	if is_transitioning():
+		_step_portal_transition(delta, party)
+	else:
+		brain.step_party(delta, party, state, props, enemies, reduced_motion)
 	if is_instance_valid(hero):
 		state.set_lead_x(hero.position.x)
 
@@ -576,6 +746,24 @@ func step_simulation(delta: float) -> void:
 	_fx_layer.queue_redraw()
 	world_changed.emit()
 
+func _step_portal_transition(delta: float, party: Array[Hero]) -> void:
+	_transition_timer += delta
+	brain.mode = "PORTAL"
+	var target_x := ExpCatalog.TOWN_PORTAL_STAND_X if _transition_kind == "depart" else (ExpCatalog.EXPEDITION_RETURN_X + 16.0)
+	var all_arrived := true
+	for i: int in party.size():
+		var u := party[i]
+		if not is_instance_valid(u) or not u.alive:
+			continue
+		var spread := float(i) * (-14.0 if _transition_kind == "depart" else 14.0)
+		if not u.move_toward_x(clampf(target_x + spread, 28.0, WORLD_WIDTH - 40.0), delta, 10.0, 96.0):
+			all_arrived = false
+	if (all_arrived and _transition_timer >= 0.35) or _transition_timer >= 1.8:
+		if _transition_kind == "depart":
+			_complete_depart_expedition()
+		elif _transition_kind == "return":
+			_complete_return_to_town(false)
+
 func _step_spawner(delta: float) -> void:
 	if not state.is_dungeon_phase() or _dungeon_queue.is_empty():
 		return
@@ -586,7 +774,7 @@ func _step_spawner(delta: float) -> void:
 	if living < 2:
 		_spawn_timer -= delta
 		if _spawn_timer <= 0.0:
-			_spawn_next_from_queue(1165.0 - float(living) * 26.0)
+			_spawn_next_from_queue(ExpCatalog.MONSTER_SPAWN_X - float(living) * 14.0)
 			_spawn_timer = _dungeon_spawn_interval
 
 func _step_projectiles(delta: float) -> void:
@@ -737,7 +925,10 @@ func _on_unit_strike(clip_name: String, facing_dir: float, unit: Hero) -> void:
 				_sync_resource_nodes()
 				if hres.get("ok", false):
 					var res := str(hres.resource)
-					_add_popup(prop.position + Vector2(0, -34), "+1 %s" % res.to_upper(), Color("c4e68a") if res == "wood" else Color("d5dce4"))
+					var tag := "+1 %s CARGO" % res.to_upper() if str(hres.get("dest", "")) == "cargo" else "+1 %s" % res.to_upper()
+					_add_popup(prop.position + Vector2(0, -34), tag, Color("c4e68a") if res == "wood" else Color("d5dce4"))
+				elif str(hres.get("reason", "")) == "cargo_full":
+					_add_popup(prop.position + Vector2(0, -34), "CARGO FULL!", Color("ff9f68"))
 				brain.coordinator.on_gather_completed(cid, prop_key)
 		return
 
@@ -878,14 +1069,20 @@ func _on_enemy_died(enemy: Node2D) -> void:
 					_spawn_vfx("sparkle_burst", props["tavern"].position + Vector2(0, -24), false, Color("ffd866"))
 					_add_popup(props["tavern"].position + Vector2(0, -48), "VISITOR %s!" % str(arrived.get("name", "")).left(6), Color("ffd866"))
 				var unlocked_st := int(clear_res.get("unlocked_stage", 0))
+				var pend_c := int(clear_res.get("pending_return_clears", 0))
 				if unlocked_st > 0:
 					_add_popup(Vector2(_frontmost_living_x(), FORE_Y - 28.0), "UNLOCK %s!" % Balance.stage_tag(unlocked_st), Color("ffe28a"))
+				elif state.is_in_expedition() and pend_c > 0:
+					_add_popup(Vector2(_frontmost_living_x(), FORE_Y - 28.0), "BANKED %d CLR" % pend_c, Color("7be8ff"))
 				elif completed.is_empty():
 					_add_popup(Vector2(_frontmost_living_x(), FORE_Y - 28.0), "SAFE PHASE", Color("a8d8ff"))
 
 func _on_hero_death_finished(_unit: Node2D) -> void:
-	# M3-D Wipe Rule: raid ends in defeat ONLY when ALL active heroes are incapacitated!
+	# M3-D/E Wipe Rule: raid ends in defeat ONLY when ALL active heroes are incapacitated!
 	if _any_unit_alive():
+		return
+	if state.is_in_expedition():
+		_complete_return_to_town(true)
 		return
 	_clear_enemies()
 	projectiles.clear()
@@ -911,15 +1108,21 @@ func click_world(screen_point: Vector2) -> bool:
 				brain.set_priority("enemy", enemy)
 				_add_popup(enemy.position + Vector2(0, -32), "TARGET!", Color("ff9f68"))
 				return true
-	var click_order := ["mine_entrance", "anvil", "smithy", "town_hall", "barracks", "medical_camp", "tavern", "oak_1", "oak_2", "stone_deposit_1", "stone_deposit_2", "cottage"]
+	var click_order := ["expedition_portal", "return_portal", "encounter_beacon", "mine_entrance", "anvil", "smithy", "town_hall", "barracks", "medical_camp", "tavern", "oak_1", "oak_2", "stone_deposit_1", "stone_deposit_2", "cottage"]
 	for key: String in click_order:
 		var prop: Node2D = props.get(key)
 		if prop != null and prop.visible and prop.hit_rect().has_point(world_pt - prop.position):
-			if key == "mine_entrance":
+			if key == "expedition_portal":
+				portal_clicked.emit()
+				return true
+			if key == "return_portal":
+				request_return_to_town()
+				return true
+			if key == "mine_entrance" or key == "encounter_beacon":
 				if state.is_safe_phase():
 					start_dungeon_raid()
 				else:
-					_add_popup(prop.position + Vector2(0, -42), "RAID ACTIVE", Color("ff9f68"))
+					_add_popup(prop.position + Vector2(0, -42), "STAGE ACTIVE", Color("ff9f68"))
 				return true
 			if key == "anvil" and int(state.data.smithy_stage) >= 1:
 				brain.queue_forge(2)
@@ -957,7 +1160,7 @@ func _handle_building_click(key: String, prop: Node2D) -> bool:
 		return true
 	return false
 
-func _draw_layer_band(layer_name: String, extra_scroll := 0.0, wrap := false) -> void:
+func _draw_layer_band(layer_name: String, extra_scroll := 0.0, wrap := false, tint := Color.WHITE) -> void:
 	if _layers_tex == null or not manifest.has("world_layers"):
 		return
 	var layers: Dictionary = manifest.world_layers.layers
@@ -972,22 +1175,32 @@ func _draw_layer_band(layer_name: String, extra_scroll := 0.0, wrap := false) ->
 	var src := Rect2(r[0], r[1], w, h)
 	if wrap:
 		var offset := fposmod(scroll, w)
-		_backdrop_layer.draw_texture_rect_region(_layers_tex, Rect2(-roundf(offset), dy, w, h), src)
+		_backdrop_layer.draw_texture_rect_region(_layers_tex, Rect2(-roundf(offset), dy, w, h), src, tint)
 		if w - offset < VIEW_WIDTH:
-			_backdrop_layer.draw_texture_rect_region(_layers_tex, Rect2(roundf(w - offset), dy, w, h), src)
+			_backdrop_layer.draw_texture_rect_region(_layers_tex, Rect2(roundf(w - offset), dy, w, h), src, tint)
 	else:
 		var clamped := clampf(scroll, 0.0, maxf(0.0, w - VIEW_WIDTH))
-		_backdrop_layer.draw_texture_rect_region(_layers_tex, Rect2(-roundf(clamped), dy, w, h), src)
+		_backdrop_layer.draw_texture_rect_region(_layers_tex, Rect2(-roundf(clamped), dy, w, h), src, tint)
 
 func _draw_backdrop() -> void:
 	if _layers_tex == null or view_mode == "clear":
 		return
+	var sky_t := Color.WHITE
+	var mtn_t := Color.WHITE
+	var fol_t := Color.WHITE
+	var gnd_t := Color.WHITE
+	if state != null and state.is_in_expedition():
+		var rspec := ExpCatalog.region_spec(state.selected_region_id())
+		sky_t = rspec.get("sky_tint", Color.WHITE)
+		mtn_t = rspec.get("mountain_tint", Color.WHITE)
+		fol_t = rspec.get("foliage_tint", Color.WHITE)
+		gnd_t = rspec.get("ground_tint", Color.WHITE)
 	if view_mode == "scene":
-		_draw_layer_band("sky")
-		_draw_layer_band("clouds", _cloud_drift, true)
-		_draw_layer_band("mountains")
-		_draw_layer_band("spruces")
-	_draw_layer_band("ground")
+		_draw_layer_band("sky", 0.0, false, sky_t)
+		_draw_layer_band("clouds", _cloud_drift, true, sky_t)
+		_draw_layer_band("mountains", 0.0, false, mtn_t)
+		_draw_layer_band("spruces", 0.0, false, fol_t)
+	_draw_layer_band("ground", 0.0, false, gnd_t)
 
 func _draw_building_shadows() -> void:
 	var shd := Color(0.11, 0.14, 0.16, 0.42)
@@ -999,6 +1212,9 @@ func _draw_building_shadows() -> void:
 		"barracks": [-43.0, 88.0],
 		"medical_camp": [-38.0, 76.0],
 		"tavern": [-36.0, 74.0],
+		"expedition_portal": [-26.0, 52.0],
+		"return_portal": [-26.0, 52.0],
+		"monster_portal": [-26.0, 52.0],
 		"mine_entrance": [-41.0, 82.0]
 	}
 	for key: String in building_spans:
@@ -1013,15 +1229,16 @@ func _draw_building_shadows() -> void:
 		var st: Node2D = props.get(station_key)
 		if st != null and st.visible:
 			_shadow_layer.draw_rect(Rect2(st.position.x - 9.0, FORE_Y - 1.0, 18.0, 2.0), shd)
-	# Subtle plot stakes on unclaimed Camp guild plots (plot_1..plot_5)
-	for pid: String in state.guild_plot_keys():
-		if state.plot_building(pid).is_empty() and not state.data.projects.has(pid):
-			var px := float(Balance.PLOT_SPECS[pid].x)
-			_shadow_layer.draw_rect(Rect2(px - 22.0, REAR_Y - 2.0, 44.0, 3.0), Color(0.28, 0.24, 0.18, 0.42))
-			_shadow_layer.draw_rect(Rect2(px - 21.0, REAR_Y - 8.0, 2.0, 7.0), Color("8c6844"))
-			_shadow_layer.draw_rect(Rect2(px + 19.0, REAR_Y - 8.0, 2.0, 7.0), Color("8c6844"))
-			var tag := str(Balance.PLOT_SPECS[pid].label)
-			Type.text(_shadow_layer, tag, Vector2(px - float(Type.width(tag)) * 0.5, REAR_Y - 12.0), Color(0.86, 0.78, 0.62, 0.78), 1)
+	# Subtle plot stakes on unclaimed Town guild plots (Town HQ ONLY!)
+	if state.is_in_town():
+		for pid: String in state.guild_plot_keys():
+			if state.plot_building(pid).is_empty() and not state.data.projects.has(pid):
+				var px := float(Balance.PLOT_SPECS[pid].x)
+				_shadow_layer.draw_rect(Rect2(px - 22.0, REAR_Y - 2.0, 44.0, 3.0), Color(0.28, 0.24, 0.18, 0.42))
+				_shadow_layer.draw_rect(Rect2(px - 21.0, REAR_Y - 8.0, 2.0, 7.0), Color("8c6844"))
+				_shadow_layer.draw_rect(Rect2(px + 19.0, REAR_Y - 8.0, 2.0, 7.0), Color("8c6844"))
+				var tag := str(Balance.PLOT_SPECS[pid].label)
+				Type.text(_shadow_layer, tag, Vector2(px - float(Type.width(tag)) * 0.5, REAR_Y - 12.0), Color(0.86, 0.78, 0.62, 0.78), 1)
 
 func _draw_fx() -> void:
 	var shadow := Color(0.11, 0.14, 0.16, 0.45)
@@ -1094,31 +1311,72 @@ func _draw_fx() -> void:
 				var dst := Rect2(roundf(float(fx.x) - float(anch[0])), roundf(float(fx.y) - float(anch[1])), cw, ch)
 				_fx_layer.draw_texture_rect_region(_vfx_tex, dst, src, tint)
 
-	for pid: String in state.data.projects:
-		var p: Dictionary = state.data.projects[pid]
-		var px := float(Balance.PLOT_SPECS.get(pid, {}).get("x", 158.0))
-		var badge := "%d/%d" % [int(p.clears_done), int(p.clears_required)] if str(p.status) == "under_construction" else "SITE"
-		var bw := float(Type.width(badge)) + 6.0
-		var bx := roundf(px - bw * 0.5)
-		var by := REAR_Y - 40.0
-		_fx_layer.draw_rect(Rect2(bx, by, bw, 10.0), Color(0.10, 0.13, 0.17, 0.86))
-		_fx_layer.draw_rect(Rect2(bx, by, bw, 10.0), Color("e6b05c") if str(p.status) == "under_construction" else Color("8eb07c"), false, 1.0)
-		Type.text(_fx_layer, badge, Vector2(bx + 3.0, by + 2.0), Color("ffe89e") if str(p.status) == "under_construction" else Color("c4e68a"), 1)
+	if state.is_in_town():
+		for pid: String in state.data.projects:
+			var p: Dictionary = state.data.projects[pid]
+			var px := float(Balance.PLOT_SPECS.get(pid, {}).get("x", 204.0))
+			var badge := "%d/%d" % [int(p.clears_done), int(p.clears_required)] if str(p.status) == "under_construction" else "SITE"
+			var bw := float(Type.width(badge)) + 6.0
+			var bx := roundf(px - bw * 0.5)
+			var by := REAR_Y - 40.0
+			_fx_layer.draw_rect(Rect2(bx, by, bw, 10.0), Color(0.10, 0.13, 0.17, 0.86))
+			_fx_layer.draw_rect(Rect2(bx, by, bw, 10.0), Color("e6b05c") if str(p.status) == "under_construction" else Color("8eb07c"), false, 1.0)
+			Type.text(_fx_layer, badge, Vector2(bx + 3.0, by + 2.0), Color("ffe89e") if str(p.status) == "under_construction" else Color("c4e68a"), 1)
 
-	# Tavern visitor / FULL badge above Tavern roof
-	if int(state.data.tavern_stage) >= 1 and props.has("tavern") and props["tavern"].visible:
-		var vcount: int = state.tavern_visitors().size()
-		var is_full: bool = state.is_tavern_full()
-		if vcount > 0:
-			var tbadge := "FULL" if is_full else ("%d VIS" % vcount)
-			var tbw := float(Type.width(tbadge)) + 6.0
-			var tbx := roundf(props["tavern"].position.x - tbw * 0.5)
-			var tby := REAR_Y - 76.0
-			_fx_layer.draw_rect(Rect2(tbx, tby, tbw, 10.0), Color(0.14, 0.12, 0.10, 0.90))
-			_fx_layer.draw_rect(Rect2(tbx, tby, tbw, 10.0), Color("ffb05c") if is_full else Color("ffd866"), false, 1.0)
-			Type.text(_fx_layer, tbadge, Vector2(tbx + 3.0, tby + 2.0), Color("ffd080") if is_full else Color("fff0bc"), 1)
+		# Tavern visitor / FULL badge above Tavern roof
+		if int(state.data.tavern_stage) >= 1 and props.has("tavern") and props["tavern"].visible:
+			var vcount: int = state.tavern_visitors().size()
+			var is_full: bool = state.is_tavern_full()
+			if vcount > 0:
+				var tbadge := "FULL" if is_full else ("%d VIS" % vcount)
+				var tbw := float(Type.width(tbadge)) + 6.0
+				var tbx := roundf(props["tavern"].position.x - tbw * 0.5)
+				var tby := REAR_Y - 76.0
+				_fx_layer.draw_rect(Rect2(tbx, tby, tbw, 10.0), Color(0.14, 0.12, 0.10, 0.90))
+				_fx_layer.draw_rect(Rect2(tbx, tby, tbw, 10.0), Color("ffb05c") if is_full else Color("ffd866"), false, 1.0)
+				Type.text(_fx_layer, tbadge, Vector2(tbx + 3.0, tby + 2.0), Color("ffd080") if is_full else Color("fff0bc"), 1)
+
+		# Expedition Portal roof badge in Town HQ
+		if props.has("expedition_portal") and props["expedition_portal"].visible:
+			var pbadge := "PORTAL"
+			var pbw := float(Type.width(pbadge)) + 6.0
+			var pbx := roundf(props["expedition_portal"].position.x - pbw * 0.5)
+			var pby := REAR_Y - 72.0
+			_fx_layer.draw_rect(Rect2(pbx, pby, pbw, 10.0), Color(0.08, 0.14, 0.20, 0.90))
+			_fx_layer.draw_rect(Rect2(pbx, pby, pbw, 10.0), Color("58c8f0"), false, 1.0)
+			Type.text(_fx_layer, pbadge, Vector2(pbx + 3.0, pby + 2.0), Color("9ef0ff"), 1)
+	else:
+		# Expedition Return Portal & Encounter Beacon labels
+		if props.has("return_portal") and props["return_portal"].visible:
+			var rbadge := "TOWN"
+			var rbw := float(Type.width(rbadge)) + 6.0
+			var rbx := roundf(props["return_portal"].position.x - rbw * 0.5)
+			var rby := REAR_Y - 72.0
+			_fx_layer.draw_rect(Rect2(rbx, rby, rbw, 10.0), Color(0.08, 0.16, 0.12, 0.90))
+			_fx_layer.draw_rect(Rect2(rbx, rby, rbw, 10.0), Color("79c88a"), false, 1.0)
+			Type.text(_fx_layer, rbadge, Vector2(rbx + 3.0, rby + 2.0), Color("b8f4c4"), 1)
+		if props.has("monster_portal") and props["monster_portal"].visible:
+			var mbadge := "RIFT"
+			var mbw := float(Type.width(mbadge)) + 6.0
+			var mbx := roundf(props["monster_portal"].position.x - mbw * 0.5)
+			var mby := REAR_Y - 72.0
+			_fx_layer.draw_rect(Rect2(mbx, mby, mbw, 10.0), Color(0.18, 0.07, 0.11, 0.90))
+			_fx_layer.draw_rect(Rect2(mbx, mby, mbw, 10.0), Color("ff5c7c"), false, 1.0)
+			Type.text(_fx_layer, mbadge, Vector2(mbx + 3.0, mby + 2.0), Color("ffb8c8"), 1)
+		if props.has("encounter_beacon") and props["encounter_beacon"].visible and state.is_safe_phase():
+			var bbadge := "STAGE"
+			var bbw := float(Type.width(bbadge)) + 6.0
+			var bbx := roundf(props["encounter_beacon"].position.x - bbw * 0.5)
+			var bby := REAR_Y - 30.0
+			_fx_layer.draw_rect(Rect2(bbx, bby, bbw, 10.0), Color(0.18, 0.11, 0.10, 0.90))
+			_fx_layer.draw_rect(Rect2(bbx, bby, bbw, 10.0), Color("e07b42"), false, 1.0)
+			Type.text(_fx_layer, bbadge, Vector2(bbx + 3.0, bby + 2.0), Color("ffe0a0"), 1)
 
 	for pop: Dictionary in popups:
 		var text := str(pop.text)
 		var tw := float(Type.width(text))
 		Type.text(_fx_layer, text, Vector2(roundf(float(pop.x) - tw * 0.5), roundf(float(pop.y))), pop.color, 1, Color(0.08, 0.09, 0.11, 0.9))
+
+	if _transition_flash > 0.0 and not reduced_motion:
+		var alpha := clampf(_transition_flash / 0.42, 0.0, 1.0) * 0.35
+		_fx_layer.draw_rect(Rect2(camera_x, 0.0, VIEW_WIDTH, VIEW_HEIGHT), Color(0.75, 0.95, 1.0, alpha))

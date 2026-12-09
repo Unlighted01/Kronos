@@ -7,6 +7,7 @@ const Format = preload("res://core/StateFormat.gd")
 const Balance = preload("res://rpg/RpgBalance.gd")
 const Stats = preload("res://rpg/CharacterStats.gd")
 const Gen = preload("res://rpg/CharacterGenerator.gd")
+const ExpCatalog = preload("res://rpg/ExpeditionCatalog.gd")
 
 const COTTAGE_STAGE_NAMES := Balance.COTTAGE_STAGE_NAMES
 const COTTAGE_COSTS := Balance.COTTAGE_COSTS
@@ -32,6 +33,7 @@ func _commit(candidate: Dictionary) -> bool:
 	_sync_all_max_hp(candidate, 0)
 	candidate.highest_dungeon_unlocked = _compute_unlocked_stage(candidate)
 	candidate.selected_dungeon = clampi(int(candidate.selected_dungeon), 1, int(candidate.highest_dungeon_unlocked))
+	_sync_campaign_unlocks(candidate)
 	candidate.current_progression_objective = str(compute_objective(candidate).id)
 	if read_only or not Format.valid_rpg(candidate):
 		return false
@@ -42,11 +44,68 @@ func _commit(candidate: Dictionary) -> bool:
 	state_changed.emit()
 	return true
 
+func _sync_campaign_unlocks(candidate: Dictionary) -> void:
+	if not candidate.has("campaign") or not candidate.campaign is Dictionary:
+		return
+	var regions: Dictionary = candidate.campaign.get("regions", {})
+	var max_u := int(candidate.get("highest_dungeon_unlocked", 1))
+	for rid: String in ExpCatalog.REGION_ORDER:
+		if regions.has(rid) and regions[rid] is Dictionary:
+			var ridx := int(ExpCatalog.region_spec(rid).index)
+			if ridx == 1 or max_u >= ridx:
+				regions[rid].unlocked = true
+
 func is_safe_phase() -> bool:
 	return str(data.get("phase", "safe")) == "safe"
 
 func is_dungeon_phase() -> bool:
 	return str(data.get("phase", "safe")) == "dungeon"
+
+func active_world() -> String:
+	return str(data.get("world", {}).get("active_world", "town"))
+
+func world_substate() -> String:
+	return str(data.get("world", {}).get("substate", "town_safe"))
+
+func is_in_town() -> bool:
+	return active_world() == "town"
+
+func is_in_expedition() -> bool:
+	return active_world() == "expedition"
+
+func selected_region_id() -> String:
+	return str(data.get("world", {}).get("region_id", "goblin_forest"))
+
+func selected_stage_index() -> int:
+	return int(data.get("world", {}).get("stage_index", 1))
+
+func expedition_objective() -> String:
+	return str(data.get("world", {}).get("objective", "balanced"))
+
+func pending_return_clears() -> int:
+	return int(data.get("world", {}).get("pending_return_clears", 0))
+
+func region_data(region_id: String) -> Dictionary:
+	return data.get("campaign", {}).get("regions", {}).get(region_id, {})
+
+func is_region_unlocked(region_id: String) -> bool:
+	var r := region_data(region_id)
+	return not r.is_empty() and bool(r.get("unlocked", false))
+
+func cargo_wood() -> int:
+	return int(data.get("expedition_cargo", {}).get("wood", 0))
+
+func cargo_stone() -> int:
+	return int(data.get("expedition_cargo", {}).get("stone", 0))
+
+func cargo_total() -> int:
+	return cargo_wood() + cargo_stone()
+
+func cargo_capacity() -> int:
+	return ExpCatalog.EXPEDITION_CARGO_CAP
+
+func cargo_free() -> int:
+	return maxi(0, cargo_capacity() - cargo_total())
 
 func _can_afford(cost: Dictionary) -> bool:
 	return (
@@ -154,15 +213,21 @@ func harvest_node(node_key: String) -> Dictionary:
 		return {"ok": false}
 	var spec: Dictionary = Balance.NODE_SPECS[node_key]
 	var res_type := str(spec.res_type)
+	var in_exp := is_in_expedition()
+	if in_exp and cargo_free() <= 0:
+		return {"ok": false, "reason": "cargo_full"}
 	var next := data.duplicate(true)
 	var n: Dictionary = next.nodes[node_key]
 	n.remaining = maxi(0, int(n.remaining) - 1)
 	if int(n.remaining) == 0:
 		n.clears_since_depleted = 0
-	next.resources[res_type] = mini(100000000, int(next.resources[res_type]) + 1)
+	if in_exp:
+		next.expedition_cargo[res_type] = mini(ExpCatalog.EXPEDITION_CARGO_CAP, int(next.expedition_cargo.get(res_type, 0)) + 1)
+	else:
+		next.resources[res_type] = mini(100000000, int(next.resources[res_type]) + 1)
 	if not _commit(next):
 		return {"ok": false}
-	return {"ok": true, "resource": res_type, "remaining": int(data.nodes[node_key].remaining)}
+	return {"ok": true, "resource": res_type, "dest": "cargo" if in_exp else "storage", "remaining": int(data.nodes[node_key].remaining)}
 
 # =============================================================================
 # BUILDINGS, 6 PLOTS & DUNGEON-CYCLE CONSTRUCTION PROJECTS
@@ -297,6 +362,8 @@ func available_plots_for(bkey: String) -> Array[String]:
 	return out
 
 func can_approve_build(plot_id: String, bkey: String) -> bool:
+	if not is_in_town():
+		return false
 	if plot_id not in Format.PLOT_KEYS or bkey not in Format.BUILDING_KEYS:
 		return false
 	if data.projects.size() >= Balance.MAX_ACTIVE_PROJECTS:
@@ -323,7 +390,8 @@ func approve_build(plot_id: String, bkey: String) -> bool:
 		"cost_paid": false,
 		"clears_done": 0,
 		"clears_required": Balance.building_clears_required(bkey, cur_stage),
-		"raid_eligible": false
+		"raid_eligible": false,
+		"banked_clears": 0
 	}
 	return _commit(next)
 
@@ -338,7 +406,7 @@ func cancel_project(plot_id: String) -> bool:
 	return _commit(next)
 
 func can_break_ground(plot_id: String) -> bool:
-	if not data.projects.has(plot_id):
+	if not is_in_town() or not data.projects.has(plot_id):
 		return false
 	var proj: Dictionary = data.projects[plot_id]
 	if str(proj.get("status", "")) != "approved" or bool(proj.get("cost_paid", false)):
@@ -463,6 +531,8 @@ func forge_cost_for(char_id: String) -> Dictionary:
 	return Balance.forge_cost(int(c.get("forge_tier", 0)))
 
 func can_forge_character(char_id: String) -> bool:
+	if not is_in_town():
+		return false
 	var c := character(char_id)
 	if c.is_empty() or int(data.smithy_stage) < 1:
 		return false
@@ -500,7 +570,7 @@ func med_bed_ids() -> Array[String]:
 	return out
 
 func can_assign_med_bed(char_id: String) -> bool:
-	if not is_safe_phase() or int(data.medical_camp_stage) < 1:
+	if not is_in_town() or not is_safe_phase() or int(data.medical_camp_stage) < 1:
 		return false
 	var c := character(char_id)
 	if c.is_empty() or bool(c.status.get("in_med_bed", false)) or str(c.get("assignment", "")) == "training":
@@ -566,6 +636,9 @@ func set_lead_x(x: float) -> void:
 	data.lead_x = clampf(x, 0.0, Format.MAX_WORLD_X)
 
 func respawn_party_after_wipe() -> bool:
+	if is_in_expedition():
+		var res := return_to_town(true)
+		return bool(res.get("ok", false))
 	var next := data.duplicate(true)
 	next.phase = "safe"
 	for pid: String in next.projects:
@@ -573,7 +646,7 @@ func respawn_party_after_wipe() -> bool:
 	for cid_v: Variant in next.characters:
 		next.characters[cid_v].status.training_raid_eligible = false
 	var med_pid := building_plot("medical_camp")
-	var med_x := float(Balance.PLOT_SPECS.get(med_pid, {}).get("x", 506.0)) if not med_pid.is_empty() else 506.0
+	var med_x := float(Balance.PLOT_SPECS.get(med_pid, {}).get("x", 648.0)) if not med_pid.is_empty() else 648.0
 	next.lead_x = med_x if int(next.medical_camp_stage) >= 1 else 136.0
 	var pct := 0.85 if int(next.medical_camp_stage) >= 1 else 0.65
 	for cid: String in active_party_ids():
@@ -655,12 +728,188 @@ func select_dungeon(stage_id: int) -> bool:
 	var clamped := clampi(stage_id, 1, int(data.highest_dungeon_unlocked))
 	if clamped != stage_id:
 		return false
-	if int(data.selected_dungeon) == clamped:
-		return true
 	var next := data.duplicate(true)
 	next.selected_dungeon = clamped
 	next.wave = clamped
+	next.world.region_id = ExpCatalog.region_id_for_legacy_stage(clamped)
+	next.world.stage_index = 1
 	return _commit(next)
+
+func select_expedition_region(region_id: String, stage_index := 1) -> bool:
+	if not is_safe_phase() or not is_region_unlocked(region_id):
+		return false
+	var rspec: Dictionary = ExpCatalog.region_spec(region_id)
+	var next := data.duplicate(true)
+	next.world.region_id = region_id
+	next.world.stage_index = clampi(stage_index, 1, maxi(1, int(rspec.stage_count)))
+	var leg := clampi(int(rspec.legacy_stage_id), 1, int(next.highest_dungeon_unlocked))
+	next.selected_dungeon = leg
+	next.wave = leg
+	return _commit(next)
+
+func set_expedition_objective(obj_id: String) -> bool:
+	if obj_id not in ExpCatalog.OBJECTIVE_ORDER or is_dungeon_phase():
+		return false
+	if expedition_objective() == obj_id:
+		return true
+	var next := data.duplicate(true)
+	next.world.objective = obj_id
+	return _commit(next)
+
+func can_enter_expedition(region_id := "") -> bool:
+	if not is_in_town() or not is_safe_phase() or not any_active_alive():
+		return false
+	var rid := selected_region_id() if region_id.is_empty() else region_id
+	return is_region_unlocked(rid)
+
+func enter_expedition(region_id := "", stage_index := -1, objective := "") -> Dictionary:
+	var rid := selected_region_id() if region_id.is_empty() else region_id
+	if not can_enter_expedition(rid):
+		return {"ok": false}
+	var rspec: Dictionary = ExpCatalog.region_spec(rid)
+	var sidx := selected_stage_index() if stage_index < 1 else clampi(stage_index, 1, maxi(1, int(rspec.stage_count)))
+	var next := data.duplicate(true)
+	next.phase = "safe"
+	next.world.active_world = "expedition"
+	next.world.substate = "expedition_explore"
+	next.world.region_id = rid
+	next.world.stage_index = sidx
+	if not objective.is_empty() and objective in ExpCatalog.OBJECTIVE_ORDER:
+		next.world.objective = objective
+	next.world.pending_return_clears = 0
+	next.expedition_cargo = Format.fresh_cargo()
+	var leg := clampi(int(rspec.legacy_stage_id), 1, int(next.highest_dungeon_unlocked))
+	next.selected_dungeon = leg
+	next.wave = leg
+	next.lead_x = ExpCatalog.EXPEDITION_SPAWN_X
+	for cid: String in active_party_ids():
+		next.characters[cid].status.in_med_bed = false
+	if not _commit(next):
+		return {"ok": false}
+	return {"ok": true, "region_id": rid, "stage_index": sidx, "objective": expedition_objective()}
+
+func return_to_town(is_wipe := false) -> Dictionary:
+	if not is_in_expedition():
+		return {"ok": false}
+	var next := data.duplicate(true)
+	# 1. Cargo Transfer (100% on manual/victory return; 50% rounded down per resource on party wipe; zeroed atomically!)
+	var cw := int(next.expedition_cargo.get("wood", 0))
+	var cs := int(next.expedition_cargo.get("stone", 0))
+	var tw := int(cw / 2) if is_wipe else cw
+	var ts := int(cs / 2) if is_wipe else cs
+	next.resources.wood = mini(100000000, int(next.resources.wood) + tw)
+	next.resources.stone = mini(100000000, int(next.resources.stone) + ts)
+	next.expedition_cargo = Format.fresh_cargo()
+
+	# 2. Switch world back to Town HQ & clear any active encounter eligibility
+	next.phase = "safe"
+	next.world.active_world = "town"
+	next.world.substate = "town_safe"
+	var banked_total := int(next.world.get("pending_return_clears", 0))
+	next.world.pending_return_clears = 0
+
+	# 3. Apply banked construction clears (ONLY upon returning to Town!)
+	var completed_buildings: Array[String] = []
+	for pid: String in next.projects.keys():
+		var p: Dictionary = next.projects[pid]
+		p.raid_eligible = false
+		var b_clrs := int(p.get("banked_clears", 0))
+		p.banked_clears = 0
+		if b_clrs > 0 and str(p.get("status", "")) == "under_construction":
+			p.clears_done = mini(int(p.clears_required), int(p.clears_done) + b_clrs)
+			if int(p.clears_done) >= int(p.clears_required):
+				var bkey := str(p.building)
+				_apply_completed_building(next, bkey, pid)
+				next.projects.erase(pid)
+				completed_buildings.append(bkey)
+
+	# 4. Apply banked Barracks training clears (ONLY upon returning to Town!)
+	var graduated_ids: Array[String] = []
+	for cid_v: Variant in next.characters:
+		var c: Dictionary = next.characters[cid_v]
+		c.status.training_raid_eligible = false
+		var tb := int(c.status.get("training_banked_clears", 0))
+		c.status.training_banked_clears = 0
+		if tb > 0 and str(c.get("assignment", "")) == "training":
+			c.status.training_clears_done = int(c.status.get("training_clears_done", 0)) + tb
+			var req := maxi(1, int(c.status.get("training_clears_required", Balance.BARRACKS_TRAIN_CLEARS)))
+			if int(c.status.training_clears_done) >= req:
+				var target_cls := str(c.status.get("training_target_class", "paladin"))
+				if target_cls in ["paladin", "ranger", "mage"]:
+					c.class_id = target_cls
+				c.assignment = "reserve"
+				c.party_slot = -1
+				c.status.training_target_class = ""
+				c.status.training_clears_done = 0
+				c.status.training_clears_required = 0
+				var new_st: Dictionary = Stats.compute(c, next)
+				c.max_hp = int(new_st.max_hp)
+				c.hp = c.max_hp
+				graduated_ids.append(str(cid_v))
+
+	# 5. Apply banked Tavern visitor arrival progress (ONLY upon returning to Town!)
+	var arrived_visitors: Array[Dictionary] = []
+	if banked_total > 0 and int(next.tavern_stage) >= 1:
+		for _k: int in banked_total:
+			var vis := _try_spawn_tavern_visitor(next)
+			if not vis.is_empty():
+				arrived_visitors.append(vis)
+
+	# 6. Position heroes in Town & preserve HP (or revive at Medical Camp/Cottage on wipe)
+	if is_wipe:
+		var med_pid := building_plot("medical_camp")
+		var med_x := float(Balance.PLOT_SPECS.get(med_pid, {}).get("x", 648.0)) if not med_pid.is_empty() else 648.0
+		next.lead_x = med_x if int(next.medical_camp_stage) >= 1 else 136.0
+		var pct := 0.85 if int(next.medical_camp_stage) >= 1 else 0.65
+		for cid: String in active_party_ids():
+			var c: Dictionary = next.characters[cid]
+			c.hp = maxi(1, int(round(float(int(c.max_hp)) * pct)))
+			c.status.incapacitated = false
+			c.status.in_med_bed = false
+	else:
+		next.lead_x = ExpCatalog.TOWN_PORTAL_STAND_X
+		for cid_v: Variant in next.get("active_party", []):
+			var cid := str(cid_v)
+			if next.characters.has(cid) and int(next.characters[cid].hp) <= 0:
+				next.characters[cid].hp = 1
+				next.characters[cid].status.incapacitated = true
+
+	if not _commit(next):
+		return {"ok": false}
+	return {
+		"ok": true,
+		"is_wipe": is_wipe,
+		"transferred": {"wood": tw, "stone": ts},
+		"lost": {"wood": cw - tw, "stone": cs - ts},
+		"applied_clears": banked_total,
+		"completed_buildings": completed_buildings,
+		"graduated_ids": graduated_ids,
+		"arrived_visitors": arrived_visitors
+	}
+
+func _try_spawn_tavern_visitor(next: Dictionary) -> Dictionary:
+	if int(next.tavern_stage) < 1:
+		return {}
+	var v_cap := Balance.tavern_visitor_cap(int(next.tavern_stage))
+	var v_need := Balance.tavern_clears_per_visitor(int(next.tavern_stage))
+	next.tavern_clear_counter = mini(v_need, int(next.tavern_clear_counter) + 1)
+	if int(next.tavern_clear_counter) >= v_need and next.tavern_visitors.size() < v_cap:
+		var used_names: Array = []
+		for cid_v: Variant in next.characters:
+			used_names.append(str(next.characters[cid_v].get("name", "")))
+		for tv: Variant in next.tavern_visitors:
+			if tv is Dictionary:
+				used_names.append(str(tv.get("name", "")))
+		var seq := int(next.next_char_seq)
+		next.next_char_seq = mini(1000000, seq + 1)
+		var vid := "rec_%d" % seq
+		var seed_val := seq * 7919 + int(next.dungeon_clears) * 104729 + 31337
+		var vis: Dictionary = Gen.generate_civilian(vid, seed_val, used_names, next)
+		if not vis.is_empty():
+			next.tavern_visitors.append(vis)
+			next.tavern_clear_counter = 0
+			return vis
+	return {}
 
 func cycle_selected_dungeon(delta_step: int) -> bool:
 	if not is_safe_phase():
@@ -689,7 +938,7 @@ func tavern_visitors() -> Array:
 	return data.get("tavern_visitors", [])
 
 func can_recruit_visitor(visitor_id: String) -> bool:
-	if not is_safe_phase() or int(data.tavern_stage) < 1:
+	if not is_in_town() or not is_safe_phase() or int(data.tavern_stage) < 1:
 		return false
 	if roster_count() >= roster_capacity() or roster_count() >= Balance.MAX_ROSTER_HARD_CAP:
 		return false
@@ -725,7 +974,7 @@ func recruit_visitor(visitor_id: String) -> Dictionary:
 	return {"ok": true, "char_id": visitor_id, "cost": cost, "character": character(visitor_id)}
 
 func dismiss_visitor(visitor_id: String) -> bool:
-	if not is_safe_phase() or int(data.tavern_stage) < 1:
+	if not is_in_town() or not is_safe_phase() or int(data.tavern_stage) < 1:
 		return false
 	var next := data.duplicate(true)
 	var found := -1
@@ -755,7 +1004,7 @@ func trainable_civilian_ids() -> Array[String]:
 	return out
 
 func can_start_training(char_id: String, target_class: String) -> bool:
-	if not is_safe_phase() or int(data.barracks_stage) < 1:
+	if not is_in_town() or not is_safe_phase() or int(data.barracks_stage) < 1:
 		return false
 	if target_class not in ["paladin", "ranger", "mage"]:
 		return false
@@ -791,7 +1040,7 @@ func reserve_character_ids() -> Array[String]:
 	return out
 
 func can_swap_into_party(reserve_id: String, active_slot_idx: int) -> bool:
-	if not is_safe_phase():
+	if not is_in_town() or not is_safe_phase():
 		return false
 	if active_slot_idx < 0 or active_slot_idx >= Balance.MAX_ACTIVE_PARTY:
 		return false
@@ -826,7 +1075,7 @@ func swap_party_member(reserve_id: String, active_slot_idx: int) -> bool:
 	return _commit(next)
 
 func remove_from_party(char_id: String) -> bool:
-	if not is_safe_phase() or active_party_ids().size() <= 1:
+	if not is_in_town() or not is_safe_phase() or active_party_ids().size() <= 1:
 		return false
 	var idx := active_party_ids().find(char_id)
 	if idx < 0:
@@ -932,6 +1181,8 @@ func start_dungeon() -> Dictionary:
 	var spec := Balance.dungeon_stage(stage_id)
 	var next := data.duplicate(true)
 	next.phase = "dungeon"
+	if str(next.world.get("active_world", "town")) == "expedition":
+		next.world.substate = "expedition_combat"
 	next.selected_dungeon = stage_id
 	next.wave = stage_id
 	# Pull active heroes out of Medical Camp beds when entering combat
@@ -985,8 +1236,19 @@ func complete_dungeon(clear_id: int) -> Dictionary:
 	var bonus_gold := int(floor(float(int(spec.clear_gold)) * gold_multiplier()))
 	var bonus_xp := int(spec.clear_xp)
 	var unlocked_before := int(data.highest_dungeon_unlocked)
+	var in_exp := is_in_expedition()
 	var next := data.duplicate(true)
 	next.phase = "safe"
+	if in_exp:
+		next.world.substate = "expedition_explore"
+		next.world.pending_return_clears = mini(100, int(next.world.get("pending_return_clears", 0)) + 1)
+		var rid := str(next.world.get("region_id", "goblin_forest"))
+		var sidx := int(next.world.get("stage_index", 1))
+		if next.campaign.regions.has(rid):
+			var rrec: Dictionary = next.campaign.regions[rid]
+			rrec.highest_stage_cleared = maxi(int(rrec.highest_stage_cleared), sidx)
+			var sk := str(sidx)
+			rrec.stage_clears[sk] = mini(100000, int(rrec.stage_clears.get(sk, 0)) + 1)
 	next.dungeon_clears = mini(100000, int(next.dungeon_clears) + 1)
 	next.last_clear_reward_id = clear_id
 	next.highest_dungeon_cleared = maxi(int(next.highest_dungeon_cleared), stage_id)
@@ -1021,71 +1283,62 @@ func complete_dungeon(clear_id: int) -> Dictionary:
 					n.clears_since_depleted = 0
 					replenished_nodes.append(nkey)
 
-	# 2. Strict raid_eligible construction progress -> immediate completion
+	# 2. Strict raid_eligible construction progress (BANKED while in Expedition; applied on Return to Town!)
 	var completed_buildings: Array[String] = []
+	var banked_projects := 0
 	for pid: String in next.projects.keys():
 		var p: Dictionary = next.projects[pid]
 		var was_eligible := bool(p.get("raid_eligible", false))
 		p.raid_eligible = false
 		if was_eligible and str(p.get("status", "")) == "under_construction":
-			p.clears_done = int(p.clears_done) + 1
-			if int(p.clears_done) >= int(p.clears_required):
-				var bkey := str(p.building)
-				_apply_completed_building(next, bkey, pid)
-				next.projects.erase(pid)
-				completed_buildings.append(bkey)
+			if in_exp:
+				p.banked_clears = mini(20, int(p.get("banked_clears", 0)) + 1)
+				banked_projects += 1
+			else:
+				p.clears_done = int(p.clears_done) + 1
+				if int(p.clears_done) >= int(p.clears_required):
+					var bkey := str(p.building)
+					_apply_completed_building(next, bkey, pid)
+					next.projects.erase(pid)
+					completed_buildings.append(bkey)
 
-	# 3. Strict training_raid_eligible Barracks graduation
+	# 3. Strict training_raid_eligible Barracks graduation (BANKED while in Expedition; applied on Return to Town!)
 	var graduated_ids: Array[String] = []
 	for cid_v: Variant in next.characters:
 		var c: Dictionary = next.characters[cid_v]
 		var was_t_elig := bool(c.status.get("training_raid_eligible", false))
 		c.status.training_raid_eligible = false
 		if was_t_elig and str(c.get("assignment", "")) == "training":
-			c.status.training_clears_done = int(c.status.get("training_clears_done", 0)) + 1
-			var req := maxi(1, int(c.status.get("training_clears_required", Balance.BARRACKS_TRAIN_CLEARS)))
-			if int(c.status.training_clears_done) >= req:
-				var target_cls := str(c.status.get("training_target_class", "paladin"))
-				if target_cls in ["paladin", "ranger", "mage"]:
-					c.class_id = target_cls
-				c.assignment = "reserve"
-				c.party_slot = -1
-				c.status.training_target_class = ""
-				c.status.training_clears_done = 0
-				c.status.training_clears_required = 0
-				var new_st: Dictionary = Stats.compute(c, next)
-				c.max_hp = int(new_st.max_hp)
-				c.hp = c.max_hp
-				graduated_ids.append(str(cid_v))
+			if in_exp:
+				c.status.training_banked_clears = mini(20, int(c.status.get("training_banked_clears", 0)) + 1)
+			else:
+				c.status.training_clears_done = int(c.status.get("training_clears_done", 0)) + 1
+				var req := maxi(1, int(c.status.get("training_clears_required", Balance.BARRACKS_TRAIN_CLEARS)))
+				if int(c.status.training_clears_done) >= req:
+					var target_cls := str(c.status.get("training_target_class", "paladin"))
+					if target_cls in ["paladin", "ranger", "mage"]:
+						c.class_id = target_cls
+					c.assignment = "reserve"
+					c.party_slot = -1
+					c.status.training_target_class = ""
+					c.status.training_clears_done = 0
+					c.status.training_clears_required = 0
+					var new_st: Dictionary = Stats.compute(c, next)
+					c.max_hp = int(new_st.max_hp)
+					c.hp = c.max_hp
+					graduated_ids.append(str(cid_v))
 
-	# 4. Clear-driven Tavern visitor arrival (qualifying clears ONLY; clamps at clears_needed when FULL!)
+	# 4. Clear-driven Tavern visitor arrival (BANKED while in Expedition; applied on Return to Town!)
 	var arrived_visitor: Dictionary = {}
-	if int(next.tavern_stage) >= 1:
-		var v_cap := Balance.tavern_visitor_cap(int(next.tavern_stage))
-		var v_need := Balance.tavern_clears_per_visitor(int(next.tavern_stage))
-		next.tavern_clear_counter = mini(v_need, int(next.tavern_clear_counter) + 1)
-		if int(next.tavern_clear_counter) >= v_need and next.tavern_visitors.size() < v_cap:
-			var used_names: Array = []
-			for cid_v: Variant in next.characters:
-				used_names.append(str(next.characters[cid_v].get("name", "")))
-			for tv: Variant in next.tavern_visitors:
-				if tv is Dictionary:
-					used_names.append(str(tv.get("name", "")))
-			var seq := int(next.next_char_seq)
-			next.next_char_seq = mini(1000000, seq + 1)
-			var vid := "rec_%d" % seq
-			var seed_val := seq * 7919 + int(next.dungeon_clears) * 104729 + 31337
-			var vis: Dictionary = Gen.generate_civilian(vid, seed_val, used_names, next)
-			if not vis.is_empty():
-				next.tavern_visitors.append(vis)
-				next.tavern_clear_counter = 0
-				arrived_visitor = vis
+	if not in_exp and int(next.tavern_stage) >= 1:
+		arrived_visitor = _try_spawn_tavern_visitor(next)
 
 	if not _commit(next):
 		return {"ok": false, "reason": "commit_failed"}
 	var newly_unlocked := int(data.highest_dungeon_unlocked) > unlocked_before
 	return {
 		"ok": true,
+		"banked": in_exp,
 		"stage_id": stage_id,
 		"gold": bonus_gold,
 		"xp": bonus_xp,
@@ -1094,6 +1347,8 @@ func complete_dungeon(clear_id: int) -> Dictionary:
 		"clears": int(data.dungeon_clears),
 		"unlocked_stage": int(data.highest_dungeon_unlocked) if newly_unlocked else 0,
 		"completed_buildings": completed_buildings,
+		"banked_projects": banked_projects,
+		"pending_return_clears": pending_return_clears(),
 		"replenished_nodes": replenished_nodes,
 		"graduated_ids": graduated_ids,
 		"arrived_visitor": arrived_visitor
@@ -1104,6 +1359,8 @@ func abort_dungeon() -> bool:
 		return false
 	var next := data.duplicate(true)
 	next.phase = "safe"
+	if str(next.world.get("active_world", "town")) == "expedition":
+		next.world.substate = "expedition_explore"
 	for pid: String in next.projects:
 		next.projects[pid].raid_eligible = false
 	for cid_v: Variant in next.characters:

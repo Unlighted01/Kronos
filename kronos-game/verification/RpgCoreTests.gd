@@ -59,7 +59,7 @@ func _run() -> void:
 	state.rpg.highest_dungeon_cleared = 1
 	check("replace existing save", repo.save_state(state) == OK)
 	var loaded := repo.load_state(1000)
-	check("roundtrip preserves rpg v6 state", loaded.ok and int(loaded.state.rpg.version) == 6 and loaded.state.rpg.resources.wood == 7 and loaded.state.rpg.highest_dungeon_unlocked == 2 and loaded.state.rpg.selected_dungeon == 2 and loaded.state.rpg.phase == "safe")
+	check("roundtrip preserves rpg v7 state", loaded.ok and int(loaded.state.rpg.version) == 7 and loaded.state.rpg.resources.wood == 7 and loaded.state.rpg.highest_dungeon_unlocked == 2 and loaded.state.rpg.selected_dungeon == 2 and loaded.state.rpg.phase == "safe")
 	write(repo.directory.path_join("state.json"), "{broken")
 	var recovered := repo.load_state(1000)
 	check("corrupt primary recovers last valid backup", recovered.ok and recovered.source == "state.previous.json" and recovered.state.rpg.cottage_stage == 0)
@@ -142,8 +142,8 @@ func _run() -> void:
 	}
 	write(mig_v1_repo.directory.path_join("state.json"), JSON.stringify(v1_payload))
 	var mig1 := mig_v1_repo.load_state(2000)
-	check("v1 save migrates cleanly to v6 preserving level/xp across all 3 founders", mig1.ok and int(mig1.state.rpg.version) == 6 and mig1.state.rpg.phase == "safe" and int(mig1.state.rpg.kills.orc) == 5 and int(mig1.state.rpg.characters.founder_paladin.level) == 2 and int(mig1.state.rpg.characters.founder_ranger.level) == 2 and int(mig1.state.rpg.characters.founder_mage.xp) == 30)
-	check("migrated v1->v6 save persists cleanly", mig_v1_repo.save_state(mig1.state) == OK)
+	check("v1 save migrates cleanly to v7 preserving level/xp across all 3 founders", mig1.ok and int(mig1.state.rpg.version) == 7 and mig1.state.rpg.phase == "safe" and int(mig1.state.rpg.kills.orc) == 5 and int(mig1.state.rpg.characters.founder_paladin.level) == 2 and int(mig1.state.rpg.characters.founder_ranger.level) == 2 and int(mig1.state.rpg.characters.founder_mage.xp) == 30)
+	check("migrated v1->v7 save persists cleanly", mig_v1_repo.save_state(mig1.state) == OK)
 
 	var mig_v2_repo := Repo.new(test_root.path_join("migrate_v2"))
 	DirAccess.make_dir_recursive_absolute(mig_v2_repo.directory)
@@ -157,8 +157,8 @@ func _run() -> void:
 	}
 	write(mig_v2_repo.directory.path_join("state.json"), JSON.stringify(v2_payload))
 	var mig2 := mig_v2_repo.load_state(2500)
-	check("v2 save migrates cleanly to v6 inheriting full gear_level=3 & snapping ui_scale 1.5->2.0", mig2.ok and int(mig2.state.rpg.version) == 6 and int(mig2.state.rpg.characters.founder_paladin.forge_tier) == 3 and int(mig2.state.rpg.characters.founder_ranger.forge_tier) == 3 and int(mig2.state.rpg.characters.founder_mage.forge_tier) == 3 and is_equal_approx(float(mig2.state.preferences.ui_scale), 2.0))
-	check("migrated v2->v6 save persists cleanly", mig_v2_repo.save_state(mig2.state) == OK)
+	check("v2 save migrates cleanly to v7 inheriting full gear_level=3 & snapping ui_scale 1.5->2.0", mig2.ok and int(mig2.state.rpg.version) == 7 and int(mig2.state.rpg.characters.founder_paladin.forge_tier) == 3 and int(mig2.state.rpg.characters.founder_ranger.forge_tier) == 3 and int(mig2.state.rpg.characters.founder_mage.forge_tier) == 3 and is_equal_approx(float(mig2.state.preferences.ui_scale), 2.0))
+	check("migrated v2->v7 save persists cleanly", mig_v2_repo.save_state(mig2.state) == OK)
 
 	var mig_v3_repo := Repo.new(test_root.path_join("migrate_v3"))
 	DirAccess.make_dir_recursive_absolute(mig_v3_repo.directory)
@@ -172,8 +172,8 @@ func _run() -> void:
 	}
 	write(mig_v3_repo.directory.path_join("state.json"), JSON.stringify(v3_payload))
 	var mig3 := mig_v3_repo.load_state(3000)
-	check("v3 save migrates cleanly to v6 preserving progress & plots", mig3.ok and int(mig3.state.rpg.version) == 6 and mig3.state.rpg.phase == "safe" and int(mig3.state.rpg.dungeon_clears) == 4 and int(mig3.state.rpg.highest_dungeon_unlocked) == 3 and str(mig3.state.rpg.plots.plot_2) == "town_hall" and mig3.state.rpg.plots.has("plot_5"))
-	check("migrated v3->v6 save persists cleanly", mig_v3_repo.save_state(mig3.state) == OK)
+	check("v3 save migrates cleanly to v7 preserving progress & plots", mig3.ok and int(mig3.state.rpg.version) == 7 and mig3.state.rpg.phase == "safe" and int(mig3.state.rpg.dungeon_clears) == 4 and int(mig3.state.rpg.highest_dungeon_unlocked) == 3 and str(mig3.state.rpg.plots.plot_2) == "town_hall" and mig3.state.rpg.plots.has("plot_5"))
+	check("migrated v3->v7 save persists cleanly", mig_v3_repo.save_state(mig3.state) == OK)
 
 	var mig_v4_repo := Repo.new(test_root.path_join("migrate_v4"))
 	DirAccess.make_dir_recursive_absolute(mig_v4_repo.directory)
@@ -187,8 +187,8 @@ func _run() -> void:
 	}
 	write(mig_v4_repo.directory.path_join("state.json"), JSON.stringify(v4_payload))
 	var mig4 := mig_v4_repo.load_state(3500)
-	check("v4 save migrates cleanly to v6 with 6 plots, 4 nodes & 3 founding heroes", mig4.ok and int(mig4.state.rpg.version) == 6 and mig4.state.rpg.nodes.size() == 4 and mig4.state.rpg.plots.size() == 6 and str(mig4.state.rpg.plots.plot_1) == "smithy" and str(mig4.state.preferences.camera_target) == "founder_paladin")
-	check("migrated v4->v6 save persists cleanly", mig_v4_repo.save_state(mig4.state) == OK)
+	check("v4 save migrates cleanly to v7 with 6 plots, 4 nodes & 3 founding heroes", mig4.ok and int(mig4.state.rpg.version) == 7 and mig4.state.rpg.nodes.size() == 4 and mig4.state.rpg.plots.size() == 6 and str(mig4.state.rpg.plots.plot_1) == "smithy" and str(mig4.state.preferences.camera_target) == "founder_paladin")
+	check("migrated v4->v7 save persists cleanly", mig_v4_repo.save_state(mig4.state) == OK)
 
 	# Direct v5 -> v6 migration test (full M3-C save with equipped weapons, level 5, gear 4, ranger camera)
 	var mig_v5_repo := Repo.new(test_root.path_join("migrate_v5"))
@@ -218,7 +218,7 @@ func _run() -> void:
 	var mig5 := mig_v5_repo.load_state(4000)
 	var m5_chars: Dictionary = mig5.state.rpg.characters
 	var m5_ok: bool = (
-		mig5.ok and int(mig5.state.rpg.version) == 6
+		mig5.ok and int(mig5.state.rpg.version) == 7
 		and str(mig5.state.preferences.camera_target) == "founder_ranger"
 		and mig5.state.rpg.plots.size() == 6 and str(mig5.state.rpg.plots.plot_5) == ""
 		and int(m5_chars.founder_paladin.level) == 5 and int(m5_chars.founder_paladin.xp) == 42 and int(m5_chars.founder_paladin.forge_tier) == 4
@@ -231,8 +231,8 @@ func _run() -> void:
 		and "precise" in m5_chars.founder_ranger.traits
 		and "arcane_gifted" in m5_chars.founder_mage.traits
 	)
-	check("M3-D v5->v6 migration inherits 100% level/xp/forge_tier, weapons, founder traits & camera target", m5_ok)
-	check("migrated v5->v6 save persists cleanly", mig_v5_repo.save_state(mig5.state) == OK)
+	check("M3-D v5->v7 migration inherits 100% level/xp/forge_tier, weapons, founder traits & camera target", m5_ok)
+	check("migrated v5->v7 save persists cleanly", mig_v5_repo.save_state(mig5.state) == OK)
 
 	# =========================================================================
 	# M3-D PHASE D1: INDIVIDUAL CHARACTERS, TRAITS, STATS, BARRACKS CATCH-UP XP
@@ -735,6 +735,153 @@ func _run() -> void:
 	d3_save.rpg = d3.data.duplicate(true)
 	check("M3-D D3 full state (Tavern, visitors, recruits, swapped party) passes schema validation & disk roundtrip",
 		d3_repo.save_state(d3_save) == OK and d3_repo.load_state(5000).ok and d3_repo.load_state(5000).state.rpg.characters.size() == 5)
+
+	# =========================================================================
+	# M3-E PHASE E1: SCHEMA V7 MIGRATION, TOWN/EXPEDITION WORLD, CARGO & BANKED CLEARS
+	# =========================================================================
+	# 1. Conservative v6 -> v7 migration (preserves earned region access, NEVER fabricates boss_defeated!)
+	var mig_v6_repo := Repo.new(test_root.path_join("migrate_v6"))
+	DirAccess.make_dir_recursive_absolute(mig_v6_repo.directory)
+	var v6_state := Format.fresh(6000)
+	v6_state.rpg.version = 6
+	v6_state.rpg.erase("world")
+	v6_state.rpg.erase("expedition_cargo")
+	v6_state.rpg.erase("campaign")
+	v6_state.rpg.highest_dungeon_unlocked = 3
+	v6_state.rpg.highest_dungeon_cleared = 2
+	v6_state.rpg.selected_dungeon = 2
+	v6_state.rpg.dungeon_clears = 50
+	v6_state.rpg.cottage_stage = 2
+	v6_state.rpg.tavern_stage = 1
+	v6_state.rpg.plots.plot_4 = "tavern"
+	write(mig_v6_repo.directory.path_join("state.json"), JSON.stringify({"schema_version": 6, "state": v6_state}))
+	var mig6 := mig_v6_repo.load_state(6000)
+	var m6_regs: Dictionary = mig6.state.rpg.campaign.regions if mig6.ok else {}
+	check("M3-E v6->v7 conservative migration unlocks R1-R3 (keeps R4 locked) and NEVER fabricates boss_defeated",
+		mig6.ok and int(mig6.state.rpg.version) == 7
+		and str(mig6.state.rpg.world.active_world) == "town"
+		and str(mig6.state.rpg.world.region_id) == "orc_highlands"
+		and bool(m6_regs.goblin_forest.unlocked) and bool(m6_regs.orc_highlands.unlocked)
+		and bool(m6_regs.blood_caverns.unlocked) and not bool(m6_regs.demon_wastes.unlocked)
+		and not bool(m6_regs.goblin_forest.boss_defeated)
+		and not bool(m6_regs.orc_highlands.boss_defeated)
+		and not bool(m6_regs.blood_caverns.boss_defeated)
+		and int(mig6.state.rpg.tavern_stage) == 1 and int(mig6.state.rpg.cottage_stage) == 2)
+	check("M3-E migrated v6->v7 save persists cleanly", mig_v6_repo.save_state(mig6.state) == OK)
+
+	# 2. Expedition Cargo (20-unit cap, 100% manual transfer, 0 duplication, 50% wipe floor salvage, 100% kill Gold)
+	var e1 := RpgState.new()
+	check("M3-E fresh game starts in Town with 0 cargo & Goblin Forest selected",
+		e1.is_in_town() and e1.cargo_total() == 0 and e1.cargo_capacity() == 20 and e1.selected_region_id() == "goblin_forest")
+	check("M3-E cannot enter locked region (Orc Highlands) before unlock",
+		not e1.select_expedition_region("orc_highlands") and not e1.can_enter_expedition("orc_highlands"))
+	check("M3-E enter_expedition transitions cleanly to Goblin Forest explore state",
+		e1.enter_expedition("goblin_forest", 1) and e1.is_in_expedition() and e1.world_substate() == "expedition_explore")
+	check("M3-E Town-only management actions are strictly blocked while away in Expedition",
+		not e1.can_approve_build("plot_0", "cottage") and not e1.can_forge_character("founder_paladin")
+		and not e1.can_swap_into_party("founder_paladin", 0) and not e1.can_assign_med_bed("founder_paladin"))
+	var h1 := e1.harvest_node("oak_1")
+	var h2 := e1.harvest_node("stone_deposit_1")
+	check("M3-E Expedition harvesting stores into expedition_cargo without altering Town Storage",
+		h1.get("ok", false) and str(h1.get("dest", "")) == "cargo"
+		and h2.get("ok", false) and str(h2.get("dest", "")) == "cargo"
+		and e1.cargo_wood() == 1 and e1.cargo_stone() == 1
+		and int(e1.data.resources.wood) == 0 and int(e1.data.resources.stone) == 0)
+	# Enforce exact 20-unit cargo cap
+	e1.data.expedition_cargo = {"wood": 12, "stone": 8}
+	var h_full := e1.harvest_node("oak_1")
+	check("M3-E Expedition cargo enforces strict 20-unit shared cap (rejects harvest when full)",
+		not h_full.get("ok", false) and str(h_full.get("reason", "")) == "cargo_full" and e1.cargo_total() == 20)
+	# Mid-expedition save/reload preserves Expedition + Cargo with zero duplication!
+	var e1_repo := Repo.new(test_root.path_join("e1_mid_exp"))
+	var e1_save := Format.fresh(6100)
+	e1_save.rpg = e1.data.duplicate(true)
+	e1_save.rpg.phase = "dungeon"
+	e1_save.rpg.world.substate = "expedition_combat"
+	check("M3-E mid-expedition combat save persists cleanly", e1_repo.save_state(e1_save) == OK)
+	var e1_reloaded := e1_repo.load_state(6100)
+	check("M3-E mid-expedition reload restores expedition_explore with exact Cargo (20) & 0 Town duplication",
+		e1_reloaded.ok and str(e1_reloaded.state.rpg.world.active_world) == "expedition"
+		and str(e1_reloaded.state.rpg.world.substate) == "expedition_explore"
+		and str(e1_reloaded.state.rpg.phase) == "safe"
+		and int(e1_reloaded.state.rpg.expedition_cargo.wood) == 12
+		and int(e1_reloaded.state.rpg.expedition_cargo.stone) == 8
+		and int(e1_reloaded.state.rpg.resources.wood) == 0 and int(e1_reloaded.state.rpg.resources.stone) == 0)
+	# Manual return transfers 100% Cargo & zeroes atomically (re-calling cannot duplicate!)
+	var ret_ok := e1.return_to_town(false)
+	var ret_dup := e1.return_to_town(false)
+	check("M3-E manual return transfers 100% Cargo (12W, 8S), zeroes cargo atomically, and blocks duplicate transfer",
+		ret_ok.get("ok", false) and not ret_dup.get("ok", false) and e1.is_in_town()
+		and int(e1.data.resources.wood) == 12 and int(e1.data.resources.stone) == 8
+		and e1.cargo_total() == 0)
+	# Party wipe salvages 50% rounded down per resource (5W, 3S -> +2W, +1S) and preserves 100% kill Gold!
+	e1.enter_expedition("goblin_forest", 1)
+	e1.data.expedition_cargo = {"wood": 5, "stone": 3}
+	var gold_pre_wipe := int(e1.data.resources.gold)
+	e1.award_kill("goblin")
+	var gold_after_kill := int(e1.data.resources.gold)
+	var ret_wipe := e1.return_to_town(true)
+	check("M3-E party wipe salvages 50% rounded down per resource (+2W, +1S), keeps 100% kill Gold & returns to Town",
+		ret_wipe.get("ok", false) and e1.is_in_town()
+		and int(ret_wipe.transferred.wood) == 2 and int(ret_wipe.transferred.stone) == 1
+		and int(e1.data.resources.wood) == 14 and int(e1.data.resources.stone) == 9
+		and e1.cargo_total() == 0 and int(e1.data.resources.gold) == gold_after_kill and gold_after_kill > gold_pre_wipe)
+
+	# 3. Banked Clears Rule: Construction, Barracks Training & Tavern Visitors bank while away and apply ONLY on return!
+	var bk := RpgState.new()
+	bk.add_resource("wood", 120)
+	bk.add_resource("stone", 100)
+	bk.add_resource("gold", 2000)
+	bk.advance_cottage()
+	bk.advance_smithy("plot_1")
+	bk.advance_town_hall("plot_2")
+	bk.advance_barracks("plot_3")
+	bk.advance_tavern("plot_4")
+	# Start a Cottage 1->2 project (requires 1 clear), a Barracks civilian trainee (requires 1 clear), and set Tavern counter to 2/3
+	bk.approve_build("plot_0", "cottage")
+	bk.break_ground("plot_0")
+	bk.data.tavern_clear_counter = 2
+	var civ_bk := Gen.generate_civilian("civ_bk_1", 7777)
+	civ_bk.assignment = "reserve"
+	civ_bk.party_slot = -1
+	bk.data.characters["civ_bk_1"] = civ_bk
+	check("M3-E setup trainee & under_construction project before departing Expedition",
+		bk.start_training("civ_bk_1", "mage") and str(bk.data.projects.plot_0.status) == "under_construction")
+	bk.enter_expedition("goblin_forest", 1)
+	# Aborted stage grants 0 banked clears!
+	var st_ab := bk.start_dungeon()
+	bk.abort_dungeon()
+	check("M3-E aborted Expedition stage grants 0 banked clears",
+		bk.is_in_expedition() and bk.pending_return_clears() == 0
+		and int(bk.data.projects.plot_0.banked_clears) == 0
+		and int(bk.character("civ_bk_1").status.training_banked_clears) == 0)
+	# Qualifying Expedition stage clears BANK credits without modifying Town buildings/training/Tavern while away!
+	var st_go := bk.start_dungeon()
+	var clr_exp := bk.complete_dungeon(int(st_go.clear_id))
+	var st_go2 := bk.start_dungeon()
+	var clr_exp2 := bk.complete_dungeon(int(st_go2.clear_id))
+	check("M3-E qualifying Expedition clears stay in Expedition and BANK credits without advancing Town while away",
+		clr_exp.get("ok", false) and bool(clr_exp.get("banked", false))
+		and clr_exp2.get("ok", false) and bool(clr_exp2.get("banked", false))
+		and bk.is_in_expedition() and bk.pending_return_clears() == 2
+		and int(bk.data.cottage_stage) == 1 and int(bk.data.projects.plot_0.banked_clears) == 2
+		and str(bk.character("civ_bk_1").class_id) == "civilian" and int(bk.character("civ_bk_1").status.training_banked_clears) == 2
+		and bk.tavern_visitors().size() == 0)
+	# Returning to Town applies ALL banked credits cleanly in one atomic arrival!
+	var ret_bk := bk.return_to_town(false)
+	check("M3-E return_to_town applies all banked credits (Cottage 2 built, civ_bk_1 graduated Mage, Tavern visitor arrived!)",
+		ret_bk.get("ok", false) and bk.is_in_town() and bk.pending_return_clears() == 0
+		and int(bk.data.cottage_stage) == 2 and not bk.data.projects.has("plot_0")
+		and str(bk.character("civ_bk_1").class_id) == "mage" and str(bk.character("civ_bk_1").assignment) == "reserve"
+		and bk.tavern_visitors().size() == 1)
+
+	# 4. Schema v7 validator rejects invalid active_world & cargo overflow (> 20)
+	var bad_w := Format.fresh(6200)
+	bad_w.rpg.world.active_world = "moon"
+	check("M3-E v7 validator rejects invalid active_world", not Format.valid(bad_w))
+	var bad_c := Format.fresh(6200)
+	bad_c.rpg.expedition_cargo = {"wood": 15, "stone": 10}
+	check("M3-E v7 validator rejects expedition_cargo exceeding 20-unit cap", not Format.valid(bad_c))
 
 	# Catalog, bounds & lease
 	var catalog := Catalog.new()

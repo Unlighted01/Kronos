@@ -76,22 +76,22 @@ const BUILDING_CLEARS := {
 
 const MAX_ACTIVE_PROJECTS := 2
 
-# 6 Non-overlapping Camp plots inside 1280px (guild spacing = 116px > TownHall 58 + Barracks 52 = 110px!)
-# Woodland nodes shifted +50..55px east into the open frontier before Mine Entrance (x=1190).
+# Spacious permanent Town HQ plots inside 1280px (148px guild spacing; open east meadow + Expedition Portal at x=1150)
+# Resource nodes live exclusively inside Expedition maps (ExpeditionCatalog.EXPEDITION_NODE_SPECS).
 const NODE_SPECS := {
-	"oak_1": {"kind": "oak", "res_type": "wood", "x": 785.0, "max_yield": 4, "replenish_clears": 1},
-	"oak_2": {"kind": "oak", "res_type": "wood", "x": 980.0, "max_yield": 4, "replenish_clears": 1},
-	"stone_deposit_1": {"kind": "stone_deposit", "res_type": "stone", "x": 885.0, "max_yield": 3, "replenish_clears": 2},
-	"stone_deposit_2": {"kind": "stone_deposit", "res_type": "stone", "x": 1070.0, "max_yield": 3, "replenish_clears": 2}
+	"oak_1": {"kind": "oak", "res_type": "wood", "x": 240.0, "max_yield": 4, "replenish_clears": 1},
+	"oak_2": {"kind": "oak", "res_type": "wood", "x": 450.0, "max_yield": 4, "replenish_clears": 1},
+	"stone_deposit_1": {"kind": "stone_deposit", "res_type": "stone", "x": 350.0, "max_yield": 3, "replenish_clears": 2},
+	"stone_deposit_2": {"kind": "stone_deposit", "res_type": "stone", "x": 550.0, "max_yield": 3, "replenish_clears": 2}
 }
 
 const PLOT_SPECS := {
-	"plot_0": {"label": "P0", "x": 50.0, "stand_x": 86.0, "cottage_only": true, "span": [-47.0, 94.0]},
-	"plot_1": {"label": "P1", "x": 158.0, "stand_x": 182.0, "cottage_only": false, "span": [-48.0, 96.0]},
-	"plot_2": {"label": "P2", "x": 274.0, "stand_x": 296.0, "cottage_only": false, "span": [-48.0, 96.0]},
-	"plot_3": {"label": "P3", "x": 390.0, "stand_x": 412.0, "cottage_only": false, "span": [-48.0, 96.0]},
-	"plot_4": {"label": "P4", "x": 506.0, "stand_x": 528.0, "cottage_only": false, "span": [-48.0, 96.0]},
-	"plot_5": {"label": "P5", "x": 622.0, "stand_x": 644.0, "cottage_only": false, "span": [-48.0, 96.0]}
+	"plot_0": {"label": "P0", "x": 64.0, "stand_x": 100.0, "cottage_only": true, "span": [-47.0, 94.0]},
+	"plot_1": {"label": "P1", "x": 204.0, "stand_x": 228.0, "cottage_only": false, "span": [-58.0, 116.0]},
+	"plot_2": {"label": "P2", "x": 352.0, "stand_x": 376.0, "cottage_only": false, "span": [-58.0, 116.0]},
+	"plot_3": {"label": "P3", "x": 500.0, "stand_x": 524.0, "cottage_only": false, "span": [-58.0, 116.0]},
+	"plot_4": {"label": "P4", "x": 648.0, "stand_x": 672.0, "cottage_only": false, "span": [-58.0, 116.0]},
+	"plot_5": {"label": "P5", "x": 796.0, "stand_x": 820.0, "cottage_only": false, "span": [-58.0, 116.0]}
 }
 
 # Individual Class Baselines & Per-Level Growth (rebalanced for M3-C parity without generic Barracks ATK/Crit!)

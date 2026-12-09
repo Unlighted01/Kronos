@@ -125,72 +125,75 @@ func step_party(delta: float, party: Array, state: RefCounted, props: Dictionary
 					unit.face_x(march_x + 30.0)
 		return
 
-	# Tier 1: Individual SAFE Recovery & Medical Camp Beds (zero mandatory raids; healthy heroes stay free!)
+	# Tier 1: Individual Town SAFE Recovery & Medical Camp Beds (Town HQ ONLY; Expedition preserves injury!)
 	var locked: Dictionary = {}
 	var any_resting := false
-	var rest_x := _rest_x(state, props)
-	for idx: int in party.size():
-		var unit: Variant = party[idx]
-		if not is_instance_valid(unit):
-			continue
-		var cid := str(unit.char_id)
-		var c: Dictionary = state.character(cid)
-		if c.is_empty():
-			continue
-		var cur_hp := int(c.hp)
-		var max_hp := maxi(1, int(c.max_hp))
-		var ratio := float(cur_hp) / float(max_hp)
-		var is_incap := bool(c.status.get("incapacitated", false))
-		var in_bed := bool(c.status.get("in_med_bed", false))
-		var was_rest := bool(_resting_ids.get(cid, false))
-		var must_rest := is_incap or in_bed or ratio < 0.30 or (was_rest and ratio < 0.92)
-		_resting_ids[cid] = must_rest
+	if state.is_in_town():
+		var rest_x := _rest_x(state, props)
+		for idx: int in party.size():
+			var unit: Variant = party[idx]
+			if not is_instance_valid(unit):
+				continue
+			var cid := str(unit.char_id)
+			var c: Dictionary = state.character(cid)
+			if c.is_empty():
+				continue
+			var cur_hp := int(c.hp)
+			var max_hp := maxi(1, int(c.max_hp))
+			var ratio := float(cur_hp) / float(max_hp)
+			var is_incap := bool(c.status.get("incapacitated", false))
+			var in_bed := bool(c.status.get("in_med_bed", false))
+			var was_rest := bool(_resting_ids.get(cid, false))
+			var must_rest := is_incap or in_bed or ratio < 0.30 or (was_rest and ratio < 0.92)
+			_resting_ids[cid] = must_rest
 
-		if must_rest:
-			any_resting = true
-			locked[cid] = true
-			coordinator.release_hero_task(cid)
-			var bed_x := clampf(rest_x + float(idx - 1) * 16.0, 28.0, 1200.0)
-			var at_rest := true
-			if unit.alive:
-				at_rest = unit.move_toward_x(bed_x, delta, 6.0)
-			if at_rest or is_incap or in_bed:
+			if must_rest:
+				any_resting = true
+				locked[cid] = true
+				coordinator.release_hero_task(cid)
+				var bed_x := clampf(rest_x + float(idx - 1) * 16.0, 28.0, 1200.0)
+				var at_rest := true
 				if unit.alive:
-					unit.face_x(rest_x)
-				var acc: float = float(_heal_accums.get(cid, 0.0)) + float(state.camp_regen_per_sec(cid)) * delta
+					at_rest = unit.move_toward_x(bed_x, delta, 6.0)
+				if at_rest or is_incap or in_bed:
+					if unit.alive:
+						unit.face_x(rest_x)
+					var acc: float = float(_heal_accums.get(cid, 0.0)) + float(state.camp_regen_per_sec(cid)) * delta
+					if acc >= 1.0:
+						var whole := int(acc)
+						acc -= float(whole)
+						state.heal_character(cid, whole)
+						unit.sync_from_character(state.character(cid), state.character_stats(cid))
+					_heal_accums[cid] = acc
+			elif cur_hp < max_hp:
+				var acc: float = float(_heal_accums.get(cid, 0.0)) + float(state.camp_regen_per_sec(cid)) * 0.50 * delta
 				if acc >= 1.0:
 					var whole := int(acc)
 					acc -= float(whole)
 					state.heal_character(cid, whole)
 					unit.sync_from_character(state.character(cid), state.character_stats(cid))
 				_heal_accums[cid] = acc
-		elif cur_hp < max_hp:
-			# Automatic gentle SAFE recovery for light scratches so no hero is ever stuck injured
-			var acc: float = float(_heal_accums.get(cid, 0.0)) + float(state.camp_regen_per_sec(cid)) * 0.50 * delta
-			if acc >= 1.0:
-				var whole := int(acc)
-				acc -= float(whole)
-				state.heal_character(cid, whole)
-				unit.sync_from_character(state.character(cid), state.character_stats(cid))
-			_heal_accums[cid] = acc
-		else:
-			_heal_accums[cid] = 0.0
+			else:
+				_heal_accums[cid] = 0.0
 
-	# Also tick rapid healing for any reserve characters in Medical Camp beds
-	for bid: String in state.med_bed_ids():
-		if not locked.has(bid):
-			var acc: float = float(_heal_accums.get(bid, 0.0)) + float(state.camp_regen_per_sec(bid)) * delta
-			if acc >= 1.0:
-				var whole := int(acc)
-				acc -= float(whole)
-				state.heal_character(bid, whole)
-			_heal_accums[bid] = acc
+		# Also tick rapid healing for any reserve characters in Medical Camp beds (Town ONLY!)
+		for bid: String in state.med_bed_ids():
+			if not locked.has(bid):
+				var acc: float = float(_heal_accums.get(bid, 0.0)) + float(state.camp_regen_per_sec(bid)) * delta
+				if acc >= 1.0:
+					var whole := int(acc)
+					acc -= float(whole)
+					state.heal_character(bid, whole)
+				_heal_accums[bid] = acc
+	else:
+		_resting_ids.clear()
+		_heal_accums.clear()
 
-	# Tier 2: Manual Anvil Forge (locks lead hero only when not resting)
+	# Tier 2: Manual Anvil Forge (Town HQ ONLY; locks lead hero only when not resting)
 	var forging := false
 	var forge_cid := _forge_actor_id(state)
 	var forge_unit: Node2D = _find_unit(party, forge_cid)
-	if forge_cycles_left > 0 and int(state.data.smithy_stage) >= 1 and forge_unit != null and forge_unit.alive and not locked.has(forge_cid):
+	if state.is_in_town() and forge_cycles_left > 0 and int(state.data.smithy_stage) >= 1 and forge_unit != null and forge_unit.alive and not locked.has(forge_cid):
 		forging = true
 		locked[forge_cid] = true
 		coordinator.release_hero_task(forge_cid)
@@ -246,6 +249,8 @@ func _sync_hud_mode(forging: bool, any_resting: bool, state: RefCounted) -> void
 		mode = "REST"
 	elif str(lead_task.get("kind", "")) == "train":
 		mode = "TRAIN"
+	elif str(lead_task.get("kind", "")) == "stage":
+		mode = "STAGE"
 	else:
 		mode = "PATROL"
 	active_task = "%s:%s" % [str(lead_task.get("kind", "")), str(lead_task.get("target_key", ""))] if not lead_task.is_empty() else ""

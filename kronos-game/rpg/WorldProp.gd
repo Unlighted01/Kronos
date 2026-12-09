@@ -59,6 +59,12 @@ func _item_key() -> String:
 			return "stone_%d" % (1 if (not reduced_motion and (_anim_frame % 6) == 5) else 0)
 		"mine_entrance":
 			return "mine_%d" % (0 if reduced_motion else (_anim_frame % 2))
+		"expedition_portal":
+			return "expedition_portal_%d" % (0 if reduced_motion else (_anim_frame % 2))
+		"return_portal":
+			return "return_portal_%d" % (0 if reduced_motion else (_anim_frame % 2))
+		"monster_portal":
+			return "monster_portal_%d" % (0 if reduced_motion else (_anim_frame % 2))
 		"campfire":
 			return "campfire_%d" % (0 if reduced_motion else (_anim_frame % 4))
 		"herb_cauldron":
@@ -162,6 +168,9 @@ func _frame_period() -> float:
 		"campfire": return 0.22
 		"herb_cauldron": return 0.28
 		"mine_entrance": return 0.55
+		"expedition_portal": return 0.42
+		"return_portal": return 0.42
+		"monster_portal": return 0.36
 		"oak": return 0.95
 		"stone_deposit": return 0.65
 		_: return 0.0
