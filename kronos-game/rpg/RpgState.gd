@@ -6,6 +6,7 @@ extends RefCounted
 const Format = preload("res://core/StateFormat.gd")
 const Balance = preload("res://rpg/RpgBalance.gd")
 const Stats = preload("res://rpg/CharacterStats.gd")
+const Combat = preload("res://rpg/CombatResolver.gd")
 const Gen = preload("res://rpg/CharacterGenerator.gd")
 const ExpCatalog = preload("res://rpg/ExpeditionCatalog.gd")
 
@@ -751,17 +752,30 @@ func camp_regen_per_sec(char_id := "") -> float:
 		return base * Balance.MEDICAL_REGEN_MULT
 	return base
 
-func damage_character(char_id: String, raw: int, damage_type := "physical") -> int:
+func damage_character(char_id: String, raw: int, damage_type := "physical", extra_ctx: Dictionary = {}) -> int:
 	if not data.characters.has(char_id):
 		return 0
 	var c: Dictionary = data.characters[char_id]
 	var st := character_stats(char_id)
-	var mitigation := int(st.mres) if damage_type == "magic" else int(st.armor)
-	var dealt := maxi(1, raw - mitigation)
-	c.hp = maxi(0, int(c.hp) - dealt)
-	if int(c.hp) <= 0:
-		c.status.incapacitated = true
-	state_changed.emit()
+	var ctx := {
+		"raw_override": float(raw),
+		"defender_stats": st,
+		"damage_type": damage_type,
+		"can_crit": false,
+		"skill_coeff": float(extra_ctx.get("skill_coeff", 1.0)),
+		"armor_pen": float(extra_ctx.get("armor_pen", 0.0)),
+		"magic_pen": float(extra_ctx.get("magic_pen", 0.0)),
+		"defender_shield": int(extra_ctx.get("defender_shield", 0)),
+		"defender_immune": bool(extra_ctx.get("defender_immune", false)),
+		"dmg_taken_mult": float(extra_ctx.get("dmg_taken_mult", 1.0))
+	}
+	var res: Dictionary = Combat.resolve_hit(ctx, _rng)
+	var dealt := int(res.final_damage)
+	if dealt > 0:
+		c.hp = maxi(0, int(c.hp) - dealt)
+		if int(c.hp) <= 0:
+			c.status.incapacitated = true
+		state_changed.emit()
 	return dealt
 
 func heal_character(char_id: String, amount: int) -> int:
@@ -812,27 +826,54 @@ func respawn_party_after_wipe() -> bool:
 # =============================================================================
 # INDIVIDUAL COMBAT ROLLS & GOLD MULTIPLIER
 # =============================================================================
-func roll_character_attack(char_id: String, force_crit := -1) -> Dictionary:
+func roll_character_attack(char_id: String, force_crit := -1, skill_coeff := 1.0, damage_type_override := "") -> Dictionary:
 	var c := character(char_id)
 	if c.is_empty():
-		return {"damage": 1, "crit": false, "damage_type": "physical", "magic_pen": 0.0}
+		return {"damage": 1, "raw_post_crit": 1.0, "crit": false, "damage_type": "physical", "armor_pen": 0.0, "magic_pen": 0.0}
 	var st := character_stats(char_id)
 	var is_magic := str(c.class_id) == "mage"
-	var base := int(st.mpow) if is_magic else int(st.patk)
-	var is_crit := false
-	if force_crit == 1:
-		is_crit = true
-	elif force_crit == 0:
-		is_crit = false
-	elif float(st.crit_chance) > 0.0:
-		is_crit = _rng.randf() < float(st.crit_chance)
-	var dmg := int(roundf(float(base) * float(st.crit_dmg))) if is_crit else base
+	var dtype := ("magic" if is_magic else "physical") if damage_type_override.is_empty() else damage_type_override
+	var res: Dictionary = Combat.resolve_hit({
+		"attacker_stats": st,
+		"defender_stats": {"armor": 0, "mres": 0},
+		"damage_type": dtype,
+		"stat_source": "mpow" if is_magic else "patk",
+		"skill_coeff": skill_coeff,
+		"can_crit": true,
+		"force_crit": force_crit
+	}, _rng)
 	return {
-		"damage": maxi(1, dmg),
-		"crit": is_crit,
-		"damage_type": "magic" if is_magic else "physical",
-		"magic_pen": float(st.magic_pen) if is_magic else 0.0
+		"damage": int(res.final_damage),
+		"raw_pre_crit": float(res.raw_pre_crit),
+		"raw_post_crit": float(res.raw_post_crit),
+		"crit": bool(res.crit),
+		"damage_type": str(res.damage_type),
+		"armor_pen": float(st.get("armor_pen", 0.0)) if dtype == "physical" else 0.0,
+		"magic_pen": float(st.get("magic_pen", 0.0)) if dtype == "magic" else 0.0,
+		"skill_coeff": skill_coeff
 	}
+
+func resolve_character_hit(char_id: String, defender_stats: Dictionary, skill_coeff := 1.0, force_crit := -1, damage_type_override := "", extra_ctx: Dictionary = {}) -> Dictionary:
+	var c := character(char_id)
+	if c.is_empty():
+		return Combat.resolve_hit({"raw_override": 1.0, "defender_stats": defender_stats, "can_crit": false}, _rng)
+	var st := character_stats(char_id)
+	var is_magic := str(c.class_id) == "mage"
+	var dtype := ("magic" if is_magic else "physical") if damage_type_override.is_empty() else damage_type_override
+	var ctx := {
+		"attacker_stats": st,
+		"defender_stats": defender_stats,
+		"damage_type": dtype,
+		"stat_source": "mpow" if is_magic else "patk",
+		"skill_coeff": skill_coeff,
+		"can_crit": true,
+		"allow_true_crit": bool(extra_ctx.get("allow_true_crit", false)),
+		"force_crit": force_crit,
+		"defender_shield": int(extra_ctx.get("defender_shield", 0)),
+		"defender_immune": bool(extra_ctx.get("defender_immune", false)),
+		"dmg_taken_mult": float(extra_ctx.get("dmg_taken_mult", 1.0))
+	}
+	return Combat.resolve_hit(ctx, _rng)
 
 func gold_multiplier() -> float:
 	return Balance.TOWN_HALL_GOLD_MULT if int(data.town_hall_stage) >= 1 else 1.0

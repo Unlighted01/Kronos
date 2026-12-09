@@ -225,7 +225,23 @@ func clamp_to_display() -> void:
 
 func set_pinned(value: bool) -> void:
 	pinned = value
-	companion.always_on_top = value
+	if companion != null:
+		var was_visible := companion.visible
+		var prev_pos := companion.position
+		var prev_size := companion.size
+		if was_visible and DisplayServer.get_name() != "headless":
+			# Godot 4.7.2 Win32 quirk: toggling always_on_top on a visible unfocusable
+			# borderless subwindow can silently clear WS_VISIBLE on the native HWND.
+			# Update the flag while hidden, then re-show cleanly at the preserved anchor & scale.
+			companion.hide()
+			companion.always_on_top = value
+			companion.mode = Window.MODE_WINDOWED
+			companion.size = prev_size
+			companion.position = prev_pos
+			clamp_to_display()
+			companion.show()
+		else:
+			companion.always_on_top = value
 	if tray_menu != null:
 		tray_menu.set_item_checked(tray_menu.get_item_index(2), value)
 

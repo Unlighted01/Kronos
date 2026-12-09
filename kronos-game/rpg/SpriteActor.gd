@@ -23,6 +23,8 @@ var _pd_rows := {"back": -1, "armor": -1, "head": -1, "weapon": -1, "offhand": -
 var clip := "idle"
 var frame_index := 0
 var facing_left := false
+var playback_speed := 1.0
+var reduced_motion := false
 var _accum := 0.0
 var _hit_fired := false
 var _finished := false
@@ -185,13 +187,32 @@ func _apply_equip_layer(layer: Sprite2D, item_id: String, slot_sock: Array, fall
 	layer.position = Vector2(roundf(px + _recoil), roundf(sy - ay))
 	layer.visible = true
 
-func play(name: String, force := false) -> bool:
+func set_reduced_motion(value: bool) -> void:
+	reduced_motion = value
+	if reduced_motion:
+		_flash = 0.0
+		_recoil = 0.0
+		_align_sprite()
+		for layer: Sprite2D in [sprite, back_sprite, armor_sprite, head_sprite, weapon_sprite, offhand_sprite]:
+			if layer != null:
+				layer.modulate = Color.WHITE
+
+func cancel_attack() -> void:
+	if clip in ["attack01", "attack02", "attack03"]:
+		_hit_fired = true
+		_finished = true
+		playback_speed = 1.0
+
+func play(name: String, force := false, speed_scale := 1.0) -> bool:
 	var clips: Dictionary = spec.get("clips", {})
 	if not clips.has(name):
 		return false
+	var target_speed := clampf(speed_scale, 0.50, 3.0) if name in ["attack01", "attack02", "attack03"] else 1.0
 	if clip == name and not force and not _finished:
+		playback_speed = target_speed
 		return true
 	clip = name
+	playback_speed = target_speed
 	frame_index = 0
 	_accum = 0.0
 	_hit_fired = false
@@ -199,10 +220,32 @@ func play(name: String, force := false) -> bool:
 	_apply_region()
 	return true
 
+func clip_base_duration(name: String) -> float:
+	var clips: Dictionary = spec.get("clips", {})
+	if not clips.has(name):
+		return 0.50
+	var info: Dictionary = clips[name]
+	var fps := maxf(1.0, float(info.get("fps", 12.0)))
+	var frames := maxi(1, int(info.get("frames", 1)))
+	return float(frames) / fps
+
+func clip_hit_ratio(name: String) -> float:
+	var clips: Dictionary = spec.get("clips", {})
+	if not clips.has(name):
+		return 0.333
+	var info: Dictionary = clips[name]
+	var frames := maxi(1, int(info.get("frames", 6)))
+	var hit_frame := int(info.get("hit_frame", 2))
+	if hit_frame < 0:
+		return 0.333
+	return clampf(float(hit_frame) / float(frames), 0.10, 0.75)
+
 func is_clip_finished() -> bool:
 	return _finished
 
 func flash_hurt(knock_dir: float) -> void:
+	if reduced_motion:
+		return
 	_flash = 0.14
 	_recoil = knock_dir * 4.0
 	_align_sprite()
@@ -254,27 +297,40 @@ func _process(delta: float) -> void:
 	var clips: Dictionary = spec.get("clips", {})
 	if not clips.has(clip) or _finished:
 		return
-	var info: Dictionary = clips[clip]
-	var fps := maxf(1.0, float(info.fps))
+	var active_clip := clip
+	var info: Dictionary = clips[active_clip]
+	var is_attack_clip := active_clip in ["attack01", "attack02", "attack03"]
+	var speed_mult := playback_speed if is_attack_clip else 1.0
+	var fps := maxf(1.0, float(info.fps) * speed_mult)
 	var frames := maxi(1, int(info.frames))
 	var step := 1.0 / fps
 	_accum += delta
 	while _accum >= step:
 		_accum -= step
+		if clip != active_clip or _finished:
+			break
 		var hit_frame := int(info.get("hit_frame", -1))
 		if hit_frame >= 0 and not _hit_fired and frame_index == hit_frame:
 			_hit_fired = true
-			hit_frame_reached.emit(clip)
+			hit_frame_reached.emit(active_clip)
+			if clip != active_clip or _finished:
+				break
 		if frame_index + 1 < frames:
 			frame_index += 1
-			_apply_region()
+			# Reduced-motion preserves exact logical hit/finish timing (100% DPS parity)
+			# while displaying calm key poses (start, hit_frame, end) for rapid attack clips.
+			if not reduced_motion or not is_attack_clip or frame_index == hit_frame or frame_index == frames - 1:
+				_apply_region()
 			if hit_frame >= 0 and not _hit_fired and frame_index == hit_frame:
 				_hit_fired = true
-				hit_frame_reached.emit(clip)
+				hit_frame_reached.emit(active_clip)
+				if clip != active_clip or _finished:
+					break
 		elif bool(info.loop):
 			frame_index = 0
 			_apply_region()
 		else:
 			_finished = true
-			clip_finished.emit(clip)
+			playback_speed = 1.0
+			clip_finished.emit(active_clip)
 			break

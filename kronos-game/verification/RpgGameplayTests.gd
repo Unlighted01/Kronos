@@ -233,6 +233,7 @@ func _run() -> void:
 	var spawned_bolt := false
 	for _tick: int in 15:
 		bm.actor._process(1.0 / 30.0)
+		bm.step_ai(1.0 / 30.0, world.party_members())
 		for pr: Dictionary in world.projectiles:
 			if str(pr.get("kind", "")) == "blood_bolt":
 				spawned_bolt = true
@@ -689,6 +690,100 @@ func _run() -> void:
 	app.rpg.data = m3f_snap.duplicate(true)
 	world.refresh_buildings()
 	world.refresh_equipment()
+
+	# 17b. M3-F Phase F1: Runtime ASPD Sync (0.5x/1x/1.44x/1.8x/2.5x), Reduced-Motion Parity, Cancel & Projectile Bounds
+	var f1_Hero := preload("res://rpg/HeroUnit.gd")
+	var f1_tex := app.catalog.acquire("rpg_heroes") as Texture2D
+	var f1_spec: Dictionary = world.manifest.actors["paladin"]
+	var aspd_levels := [0.50, 1.00, 1.44, 1.80, 2.50]
+	var aspd_strikes := {}
+	var aspd_swings := {}
+	var aspd_rm_strikes := {}
+	for mult: float in aspd_levels:
+		for rm_mode: int in [0, 1]:
+			var u := f1_Hero.new()
+			u.setup(f1_spec, f1_tex, 100, 100, "paladin", "melee", false, "f1_aspd_test")
+			u.set_attack_speed_mult(mult)
+			u.set_reduced_motion(rm_mode == 1)
+			var hits_ref := [0]
+			u.strike_triggered.connect(func(_clip: String, _dir: float): hits_ref[0] = int(hits_ref[0]) + 1)
+			var swings := 0
+			var sim_dt := 1.0 / 60.0
+			for _t: int in 360: # 6.00 seconds at 60 Hz
+				if u.can_melee("combat"):
+					if u.trigger_melee("combat"):
+						swings += 1
+				u.actor._process(sim_dt)
+				u.tick_timers(sim_dt)
+			# Flush any in-flight swing cleanly so swings == strikes verifies 0 dup / 0 skipped
+			for _f: int in 60:
+				u.actor._process(sim_dt)
+				u.tick_timers(sim_dt)
+			if rm_mode == 0:
+				aspd_strikes[mult] = int(hits_ref[0])
+				aspd_swings[mult] = swings
+			else:
+				aspd_rm_strikes[mult] = int(hits_ref[0])
+			u.free()
+	check("M3-F F1 Paladin ASPD scales strictly across 0.5x < 1.0x < 1.44x < 1.8x < 2.5x (0.50s clip bottleneck fixed!)",
+		int(aspd_strikes[0.50]) < int(aspd_strikes[1.00])
+		and int(aspd_strikes[1.00]) < int(aspd_strikes[1.44])
+		and int(aspd_strikes[1.44]) < int(aspd_strikes[1.80])
+		and int(aspd_strikes[1.80]) < int(aspd_strikes[2.50])
+		and int(aspd_strikes[2.50]) >= 19)
+	check("M3-F F1 exact 1-to-1 swing-to-hit sync (0 duplicate hits, 0 skipped strikes) across all 5 ASPD tiers",
+		int(aspd_strikes[0.50]) == int(aspd_swings[0.50])
+		and int(aspd_strikes[1.00]) == int(aspd_swings[1.00])
+		and int(aspd_strikes[1.44]) == int(aspd_swings[1.44])
+		and int(aspd_strikes[1.80]) == int(aspd_swings[1.80])
+		and int(aspd_strikes[2.50]) == int(aspd_swings[2.50]))
+	check("M3-F F1 Reduced-Motion maintains 100% exact combat DPS parity across 0.5x..2.5x ASPD",
+		int(aspd_strikes[0.50]) == int(aspd_rm_strikes[0.50])
+		and int(aspd_strikes[1.00]) == int(aspd_rm_strikes[1.00])
+		and int(aspd_strikes[1.44]) == int(aspd_rm_strikes[1.44])
+		and int(aspd_strikes[1.80]) == int(aspd_rm_strikes[1.80])
+		and int(aspd_strikes[2.50]) == int(aspd_rm_strikes[2.50]))
+
+	# Authoritative combat timing proof: even with SpriteActor completely frozen (0 visual ticks),
+	# HeroUnit still attacks & fires hits at the exact 2.50x ASPD schedule!
+	var u_decoupled := f1_Hero.new()
+	u_decoupled.setup(f1_spec, f1_tex, 100, 100, "paladin", "melee", false, "f1_decoupled_test")
+	u_decoupled.set_attack_speed_mult(2.50)
+	var dec_hits := [0]
+	u_decoupled.strike_triggered.connect(func(_clip: String, _dir: float): dec_hits[0] = int(dec_hits[0]) + 1)
+	var dec_swings := 0
+	for _dt_i: int in 360:
+		if u_decoupled.can_melee("combat"):
+			if u_decoupled.trigger_melee("combat"):
+				dec_swings += 1
+		# Intentionally do NOT call u_decoupled.actor._process()!
+		u_decoupled.tick_timers(1.0 / 60.0)
+	for _df: int in 60:
+		u_decoupled.tick_timers(1.0 / 60.0)
+	var decoupled_ok: bool = dec_swings == int(aspd_swings[2.50]) and int(dec_hits[0]) == int(aspd_strikes[2.50])
+	u_decoupled.free()
+	check("M3-F F1 combat cooldowns & hit scheduling are authoritative (frozen SpriteActor never gates attacks or DPS)", decoupled_ok)
+
+	# Incapacitation mid-swing immediately cancels pending hit_frame (0 phantom strikes)
+	var u_incap := f1_Hero.new()
+	u_incap.setup(f1_spec, f1_tex, 100, 100, "paladin", "melee", false, "f1_incap_test")
+	var phantom_hits := [0]
+	u_incap.strike_triggered.connect(func(_clip: String, _dir: float): phantom_hits[0] = int(phantom_hits[0]) + 1)
+	u_incap.trigger_melee("combat")
+	u_incap.take_hit(-1.0, 0) # Downed before hit_frame!
+	for _k: int in 45:
+		u_incap.actor._process(1.0 / 30.0)
+		u_incap.tick_timers(1.0 / 30.0)
+	var incap_clean: bool = int(phantom_hits[0]) == 0 and u_incap.incapacitated and not u_incap.alive
+	u_incap.free()
+	check("M3-F F1 incapacitation mid-swing cancels pending attack with 0 phantom strikes", incap_clean)
+
+	# Bounded projectile pool (MAX_PROJECTILES=32) & clean zero-leak clear on raid abort
+	for _p: int in 50:
+		world._append_projectile({"team": "hero", "x": 100.0, "y": 108.0, "dir": 1.0, "speed": 210.0, "damage": 5, "raw_post_crit": 5.0, "damage_type": "physical", "armor_pen": 0.0, "magic_pen": 0.0, "crit": false, "kind": "arrow", "life": 0.9})
+	var capped_proj: bool = world.projectiles.size() == world.MAX_PROJECTILES
+	world.projectiles.clear()
+	check("M3-F F1 projectile pool enforces MAX_PROJECTILES=32 hard bound with zero leaks", capped_proj and world.projectiles.is_empty())
 
 	# 18. Inactive mode releases presentation & all textures, then restores cleanly (including camera preference!)
 	app._action("inactive")

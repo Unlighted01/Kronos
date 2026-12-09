@@ -4,6 +4,7 @@ extends Node2D
 ## readable backline specials (Blood Bolt & Hellfire Shockwave), party-wipe defeat rule,
 ## building-click management signals, dungeon-cycle nodes, and Hero Follow / Free / Combat Camera.
 const Balance = preload("res://rpg/RpgBalance.gd")
+const Combat = preload("res://rpg/CombatResolver.gd")
 const Format = preload("res://core/StateFormat.gd")
 const ExpCatalog = preload("res://rpg/ExpeditionCatalog.gd")
 const Prop = preload("res://rpg/WorldProp.gd")
@@ -20,6 +21,7 @@ const FORE_Y := 120.0
 const MAX_POPUPS := 14
 const MAX_SPARKS := 24
 const MAX_VFX := 18
+const MAX_PROJECTILES := 32
 const HERO_CLASSES := ["paladin", "ranger", "mage", "civilian"]
 const FORGE_ARC_DEG := [-56.0, -72.0, -86.0, -94.0, -96.0, -60.0, -32.0, -30.0, -36.0, -44.0, -50.0, -54.0, -55.0, -55.0, -54.0, -54.0, -55.0, -56.0]
 
@@ -373,6 +375,7 @@ func _build_party() -> void:
 		unit.position = Vector2(clampf(lead_x + off, 24.0, _active_world_width() - 40.0), FORE_Y)
 		unit.z_index = int(z_order[i]) if i < z_order.size() else 4
 		unit.setup(manifest.actors[actor_key], heroes_tex, int(c.hp), int(c.max_hp), cls_id, str(cls_spec.combat_role), true, cid)
+		unit.set_reduced_motion(reduced_motion)
 		unit.strike_triggered.connect(_on_unit_strike.bind(unit))
 		unit.death_finished.connect(_on_hero_death_finished)
 		_world_layer.add_child(unit)
@@ -734,6 +737,8 @@ func abort_dungeon_raid() -> bool:
 	_clear_enemies()
 	_dungeon_queue.clear()
 	projectiles.clear()
+	for u: Hero in party_members():
+		u.cancel_action()
 	brain.clear_priority()
 	brain.clear_safe_tasks()
 	_sync_party_stats()
@@ -753,6 +758,8 @@ func _spawn_next_from_queue(at_x := ExpCatalog.MONSTER_SPAWN_X) -> void:
 	unit.position = Vector2(at_x, FORE_Y)
 	unit.z_index = 4
 	unit.setup(kind, spec, manifest.actors[actor_id], tex)
+	if unit.actor != null:
+		unit.actor.set_reduced_motion(reduced_motion)
 	var mob_weapon := Balance.enemy_weapon_for_spawn(kind, _enemy_spawn_serial)
 	_enemy_spawn_serial += 1
 	unit.set_visual_equipment(_equip_tex, manifest.get("equipment", {}), mob_weapon, "")
@@ -780,6 +787,11 @@ func set_view_mode(mode: String) -> void:
 
 func set_reduced_motion(value: bool) -> void:
 	reduced_motion = value
+	for u: Hero in party_members():
+		u.set_reduced_motion(value)
+	for e: Node2D in enemies:
+		if is_instance_valid(e) and e.actor != null:
+			e.actor.set_reduced_motion(value)
 	if reduced_motion:
 		sparks.clear()
 		vfx_fx.clear()
@@ -904,6 +916,11 @@ func _step_spawner(delta: float) -> void:
 			_spawn_next_from_queue(ExpCatalog.MONSTER_SPAWN_X - float(living) * 14.0)
 			_spawn_timer = _dungeon_spawn_interval
 
+func _append_projectile(proj: Dictionary) -> void:
+	projectiles.append(proj)
+	while projectiles.size() > MAX_PROJECTILES:
+		projectiles.pop_front()
+
 func _step_projectiles(delta: float) -> void:
 	var party := party_members()
 	for i: int in range(projectiles.size() - 1, -1, -1):
@@ -926,7 +943,16 @@ func _step_projectiles(delta: float) -> void:
 		else:
 			for enemy: Node2D in enemies:
 				if is_instance_valid(enemy) and enemy.alive and absf(enemy.position.x - float(proj.x)) <= 14.0:
-					var dealt: int = enemy.take_damage(int(proj.damage), float(proj.dir), str(proj.get("damage_type", "physical")), float(proj.get("penetration_pct", 0.0)))
+					var dtype := str(proj.get("damage_type", "physical"))
+					var hit_res: Dictionary = Combat.resolve_hit({
+						"raw_override": float(proj.get("raw_post_crit", float(proj.damage))),
+						"defender_stats": enemy.stats,
+						"damage_type": dtype,
+						"armor_pen": float(proj.get("armor_pen", 0.0)),
+						"magic_pen": float(proj.get("magic_pen", 0.0)),
+						"can_crit": false
+					})
+					var dealt: int = enemy.apply_resolved_damage(int(hit_res.final_damage), float(proj.dir))
 					var is_crit := bool(proj.get("crit", false))
 					var pkind := str(proj.get("kind", "arrow"))
 					if pkind == "arcane":
@@ -1005,17 +1031,19 @@ func _on_unit_strike(clip_name: String, facing_dir: float, unit: Hero) -> void:
 	if ctx.begins_with("ranged") or clip_name == "attack03":
 		if not unit.is_ranged_role():
 			return
-		var roll: Dictionary = state.roll_character_attack(cid)
+		var roll: Dictionary = state.roll_character_attack(cid, -1, 1.0)
 		var is_magic := str(roll.damage_type) == "magic"
-		projectiles.append({
+		_append_projectile({
 			"team": "hero",
 			"x": unit.position.x + facing_dir * 10.0,
 			"y": FORE_Y - 12.0,
 			"dir": facing_dir,
 			"speed": 210.0,
 			"damage": int(roll.damage),
+			"raw_post_crit": float(roll.get("raw_post_crit", float(roll.damage))),
 			"damage_type": str(roll.damage_type),
-			"penetration_pct": float(roll.magic_pen),
+			"armor_pen": float(roll.get("armor_pen", 0.0)),
+			"magic_pen": float(roll.get("magic_pen", 0.0)),
 			"crit": bool(roll.crit),
 			"kind": "arcane" if is_magic else "arrow",
 			"life": 0.90
@@ -1071,10 +1099,10 @@ func _on_unit_strike(clip_name: String, facing_dir: float, unit: Hero) -> void:
 				best_dist = d
 				target = enemy
 	if target != null:
-		var roll: Dictionary = state.roll_character_attack(cid)
-		var dmg := int(roll.damage) + (2 if clip_name == "attack02" else 0)
-		var dealt: int = target.take_damage(dmg, facing_dir, "physical", 0.0)
-		var is_crit := bool(roll.crit)
+		var coeff := Combat.paladin_melee_coeff(clip_name)
+		var hit_res: Dictionary = state.resolve_character_hit(cid, target.stats, coeff)
+		var dealt: int = target.apply_resolved_damage(int(hit_res.final_damage), facing_dir)
+		var is_crit := bool(hit_res.crit)
 		if is_crit or clip_name == "attack02":
 			_spawn_vfx("crit_impact", target.position + Vector2(0, -14), false, Color("ffe89e"))
 		else:
@@ -1120,8 +1148,8 @@ func _on_enemy_special(enemy: Node2D, special_kind: String, target: Node2D, raw_
 		return
 	if special_kind == "blood_bolt" and target is Hero and is_instance_valid(target) and target.alive:
 		var dir := -1.0 if target.position.x < enemy.position.x else 1.0
-		var bolt_dmg := maxi(1, int(roundf(float(raw_damage) * 0.65)))
-		projectiles.append({
+		var bolt_dmg := maxi(1, int(roundf(float(raw_damage) * Combat.BLOOD_BOLT_COEFF)))
+		_append_projectile({
 			"team": "enemy",
 			"target_cid": str(target.char_id),
 			"x": enemy.position.x + dir * 10.0,
@@ -1134,7 +1162,7 @@ func _on_enemy_special(enemy: Node2D, special_kind: String, target: Node2D, raw_
 			"life": 1.15
 		})
 	elif special_kind == "hellfire_wave":
-		var wave_dmg := maxi(1, int(roundf(float(raw_damage) * 0.55)))
+		var wave_dmg := maxi(1, int(roundf(float(raw_damage) * Combat.HELLFIRE_WAVE_COEFF)))
 		_spawn_vfx("lightning_strike", enemy.position + Vector2(-28, 0), false, Color("ff8068"))
 		for u: Hero in party_members():
 			if u.alive and absf(u.position.x - enemy.position.x) <= 135.0:

@@ -1,0 +1,144 @@
+extends RefCounted
+## Authoritative M3-F (Phase F1) RPG Combat Mathematics Pipeline.
+## Pure deterministic static resolver — zero scene-tree dependencies.
+## Pipeline:
+##   1. Attacker derived stats -> 2. Skill/attack coefficient -> 3. Damage type tag ->
+##   4. Seeded critical-hit roll -> 5. Isolated penetration & effective defense ->
+##   6. K=100 hyperbolic mitigation -> 7. Immunity, temp damage multipliers & shields ->
+##   8. Final integer rounding -> 9. Telemetry result dict.
+
+const DEFENSE_K := 100.0
+const PENETRATION_CAP := 0.50
+const CRIT_CHANCE_CAP := 0.65
+const CRIT_DMG_BASE := 1.50
+const CRIT_DMG_MIN := 1.25
+const CRIT_DMG_MAX := 2.50
+const ATTACK_SPEED_MIN := 0.50
+const ATTACK_SPEED_MAX := 2.50
+
+const PALADIN_ATTACK01_COEFF := 1.00
+const PALADIN_ATTACK02_COEFF := 1.08
+const BLOOD_BOLT_COEFF := 0.65
+const HELLFIRE_WAVE_COEFF := 0.55
+
+static func clamp_penetration(pen: float) -> float:
+	return clampf(pen, 0.0, PENETRATION_CAP)
+
+static func clamp_crit_chance(chance: float) -> float:
+	return clampf(chance, 0.0, CRIT_CHANCE_CAP)
+
+static func clamp_crit_dmg(mult: float) -> float:
+	return clampf(mult, CRIT_DMG_MIN, CRIT_DMG_MAX)
+
+static func clamp_attack_speed(mult: float) -> float:
+	return clampf(mult, ATTACK_SPEED_MIN, ATTACK_SPEED_MAX)
+
+static func effective_defense(base_defense: float, penetration_pct: float) -> float:
+	var d := maxf(0.0, base_defense)
+	var p := clamp_penetration(penetration_pct)
+	return maxf(0.0, d * (1.0 - p))
+
+static func mitigation_multiplier(eff_def: float) -> float:
+	return DEFENSE_K / (DEFENSE_K + maxf(0.0, eff_def))
+
+static func mitigation_ratio(eff_def: float) -> float:
+	return 1.0 - mitigation_multiplier(eff_def)
+
+static func attack_cooldown(base_cd: float, attack_speed_mult: float) -> float:
+	return maxf(0.05, base_cd) / clamp_attack_speed(attack_speed_mult)
+
+static func expected_hit_damage(normal_hit: float, crit_chance: float, crit_dmg: float) -> float:
+	var c := clamp_crit_chance(crit_chance)
+	var cm := clamp_crit_dmg(crit_dmg)
+	return maxf(0.0, normal_hit) * (1.0 + c * (cm - 1.0))
+
+static func paladin_melee_coeff(clip_name: String) -> float:
+	return PALADIN_ATTACK02_COEFF if clip_name == "attack02" else PALADIN_ATTACK01_COEFF
+
+static func resolve_hit(ctx: Dictionary, rng: RandomNumberGenerator = null) -> Dictionary:
+	var atk: Dictionary = ctx.get("attacker_stats", {})
+	var def_st: Dictionary = ctx.get("defender_stats", {})
+	var damage_type := str(ctx.get("damage_type", "physical"))
+	if not (damage_type in ["physical", "magic", "true"]):
+		damage_type = "physical"
+
+	# Step 1-2: Base offensive stat + attack/skill coefficient + optional flat bonus
+	var coeff := maxf(0.0, float(ctx.get("skill_coeff", 1.0)))
+	var flat_bonus := float(ctx.get("flat_bonus", 0.0))
+	var raw_pre_crit := 0.0
+	if ctx.has("raw_override"):
+		raw_pre_crit = maxf(0.0, float(ctx.get("raw_override", 0.0)) * coeff + flat_bonus)
+	else:
+		var stat_source := str(ctx.get("stat_source", "mpow" if damage_type == "magic" else "patk"))
+		var base_off := 0.0
+		if stat_source == "mpow":
+			base_off = float(atk.get("mpow", 0.0))
+		elif stat_source == "flat":
+			base_off = 0.0
+		else:
+			base_off = float(atk.get("patk", atk.get("atk", 0.0)))
+		raw_pre_crit = maxf(0.0, base_off * coeff + flat_bonus)
+
+	# Step 3-4: Critical-hit calculation (ordinary physical/magic may crit; true requires explicit authorization)
+	var can_crit := bool(ctx.get("can_crit", true))
+	var allow_true_crit := bool(ctx.get("allow_true_crit", false))
+	var crit_permitted := can_crit and (damage_type != "true" or allow_true_crit)
+	var crit_chance := clamp_crit_chance(float(atk.get("crit_chance", 0.0)))
+	var crit_dmg := clamp_crit_dmg(float(atk.get("crit_dmg", CRIT_DMG_BASE)))
+	var is_crit := false
+	if crit_permitted:
+		var force_crit := int(ctx.get("force_crit", -1))
+		if force_crit == 1:
+			is_crit = true
+		elif force_crit == 0:
+			is_crit = false
+		elif crit_chance > 0.0:
+			var roll := rng.randf() if rng != null else randf()
+			is_crit = roll < crit_chance
+	var raw_post_crit := raw_pre_crit * crit_dmg if is_crit else raw_pre_crit
+
+	# Step 5-6: Strictly isolated penetration & K=100 hyperbolic defense mitigation
+	var pen_used := 0.0
+	var eff_def := 0.0
+	var mit_mult := 1.0
+	if damage_type == "magic":
+		var mres := maxf(0.0, float(def_st.get("mres", 0.0)))
+		pen_used = clamp_penetration(float(ctx.get("magic_pen", atk.get("magic_pen", 0.0))))
+		eff_def = effective_defense(mres, pen_used)
+		mit_mult = mitigation_multiplier(eff_def)
+	elif damage_type == "physical":
+		var armor := maxf(0.0, float(def_st.get("armor", def_st.get("def", 0.0))))
+		pen_used = clamp_penetration(float(ctx.get("armor_pen", atk.get("armor_pen", 0.0))))
+		eff_def = effective_defense(armor, pen_used)
+		mit_mult = mitigation_multiplier(eff_def)
+	# True damage leaves eff_def = 0.0, pen_used = 0.0, mit_mult = 1.0
+
+	# Step 7-8: Explicit immunity, temporary damage modifiers, shields & final integer rounding
+	var shield := maxi(0, int(ctx.get("defender_shield", 0)))
+	var immune := bool(ctx.get("defender_immune", false))
+	var dmg_taken_mult := maxf(0.0, float(ctx.get("dmg_taken_mult", 1.0)))
+	var shield_absorbed := 0
+	var remaining_shield := shield
+	var final_damage := 0
+
+	if not immune and raw_post_crit > 0.0 and dmg_taken_mult > 0.0:
+		var mitigated := raw_post_crit * mit_mult * dmg_taken_mult
+		var pre_shield := maxi(1, int(roundf(mitigated)))
+		shield_absorbed = mini(shield, pre_shield)
+		remaining_shield = shield - shield_absorbed
+		final_damage = pre_shield - shield_absorbed
+
+	return {
+		"raw_pre_crit": raw_pre_crit,
+		"crit": is_crit,
+		"crit_multiplier": crit_dmg if is_crit else 1.0,
+		"raw_post_crit": raw_post_crit,
+		"damage_type": damage_type,
+		"penetration_used": pen_used,
+		"effective_defense": eff_def,
+		"mitigation_pct": 1.0 - mit_mult,
+		"shield_absorbed": shield_absorbed,
+		"remaining_shield": remaining_shield,
+		"immune": immune,
+		"final_damage": final_damage
+	}

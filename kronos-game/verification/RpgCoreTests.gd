@@ -8,6 +8,7 @@ const Shell = preload("res://desktop/DesktopShell.gd")
 const RpgState = preload("res://rpg/RpgState.gd")
 const Balance = preload("res://rpg/RpgBalance.gd")
 const Stats = preload("res://rpg/CharacterStats.gd")
+const Combat = preload("res://rpg/CombatResolver.gd")
 const Gen = preload("res://rpg/CharacterGenerator.gd")
 const Enemy = preload("res://rpg/EnemyUnit.gd")
 
@@ -249,10 +250,10 @@ func _run() -> void:
 		str(alden.name) == "ALDEN" and "hardy" in alden.traits
 		and str(lyra.name) == "LYRA" and "precise" in lyra.traits
 		and str(soren.name) == "SOREN" and "arcane_gifted" in soren.traits)
-	check("M3-D CharacterStats reflects Hardy (+10% HP), Precise (+6% crit -> 20%), Arcane Gifted (+10% MPOW -> 11)",
+	check("M3-D CharacterStats reflects Hardy (+10% HP), Precise (+6% crit -> 20%), Arcane Gifted (+10% MPOW -> 11) & K=100 MRes",
 		int(st_alden.max_hp) == 110 and int(st_alden.patk) == 12
 		and is_equal_approx(float(st_lyra.crit_chance), 0.20) and int(st_lyra.max_hp) == 68
-		and int(st_soren.mpow) == 11 and int(st_soren.mres) == 4)
+		and int(st_soren.mpow) == 11 and int(st_soren.mres) == (14 + int(Balance.F1_TEMP_ARMOR_BRIDGE.mage.mres)))
 
 	# Equal active-party XP, 0 XP to reserve character, Barracks +15% catch-up (additive +30% with quick_learner), ends at parity!
 	var xp_test := RpgState.new()
@@ -285,9 +286,10 @@ func _run() -> void:
 	var med_test := RpgState.new()
 	med_test._apply_completed_building(med_test.data, "medical_camp", "plot_4")
 	med_test._stats_cache.clear()
-	var soren_phys := med_test.damage_character("founder_mage", 20, "physical") # armor=1 -> 19
-	var soren_mag := med_test.damage_character("founder_mage", 20, "magic") # mres=4 -> 16
-	check("M3-D individual hero defense separates Physical Armor from Magic Resistance", soren_phys == 19 and soren_mag == 16)
+	var soren_phys := med_test.damage_character("founder_mage", 20, "physical") # K=100: arm=14 -> round(20*100/114)=18
+	var soren_mag := med_test.damage_character("founder_mage", 20, "magic") # K=100: mres=30 -> round(20*100/130)=15
+	check("M3-D/F1 individual hero defense separates Physical Armor from Magic Resistance under K=100",
+		soren_phys == 18 and soren_mag == 15 and soren_phys > soren_mag)
 	med_test.damage_character("founder_paladin", 500, "physical")
 	med_test.damage_character("founder_ranger", 30, "physical")
 	check("M3-D downing Paladin marks only Paladin incapacitated while party remains alive",
@@ -461,36 +463,37 @@ func _run() -> void:
 	var pal_arm0 := int(shop.character_stats("founder_paladin").armor)
 	var rng_atk0 := int(shop.character_stats("founder_ranger").patk)
 	var mag_mp0 := int(shop.character_stats("founder_mage").mpow)
-	check("M3-D Sunforged Mace purchase spends 150G, auto-equips Alden (+8 PATK / +5 ARM)",
+	check("M3-D/F1 Sunforged Mace purchase spends 150G, auto-equips Alden (+8 PATK / +18 K=100 ARM)",
 		shop.buy_item("sunforged_mace") and not shop.buy_item("sunforged_mace")
 		and int(shop.data.resources.gold) == 350
 		and int(shop.character_stats("founder_paladin").patk) == pal_atk0 + 8
-		and int(shop.character_stats("founder_paladin").armor) == pal_arm0 + 5)
+		and int(shop.character_stats("founder_paladin").armor) == pal_arm0 + 18)
 	check("M3-D toggle_equip unequips and re-equips cleanly",
 		shop.toggle_equip("sunforged_mace") and int(shop.character_stats("founder_paladin").patk) == pal_atk0
 		and shop.toggle_equip("sunforged_mace") and int(shop.character_stats("founder_paladin").patk) == pal_atk0 + 8)
-	check("M3-D Whisperwood Bow equips Lyra (+6 PATK, +15% ASPD)",
+	check("M3-D/F1 Whisperwood Bow equips Lyra (+6 PATK, +15% ASPD, +8% APEN)",
 		shop.buy_item("whisperwood_bow")
 		and int(shop.character_stats("founder_ranger").patk) == rng_atk0 + 6
-		and is_equal_approx(float(shop.character_stats("founder_ranger").attack_speed), 1.15))
-	check("M3-D Azure Focus Staff equips Soren (+10 MPOW, 5% MPEN)",
+		and is_equal_approx(float(shop.character_stats("founder_ranger").attack_speed), 1.15)
+		and is_equal_approx(float(shop.character_stats("founder_ranger").armor_pen), 0.08))
+	check("M3-D/F1 Azure Focus Staff equips Soren (+10 MPOW, 10% MPEN)",
 		shop.buy_item("azure_focus_staff")
 		and int(shop.character_stats("founder_mage").mpow) == mag_mp0 + 10
-		and is_equal_approx(float(shop.character_stats("founder_mage").magic_pen), 0.05))
+		and is_equal_approx(float(shop.character_stats("founder_mage").magic_pen), 0.10))
 
-	# Verify physical DEF vs magic MRES separation directly on EnemyUnit
+	# Verify K=100 physical Armor vs magic MRes separation & isolated penetration directly on EnemyUnit
 	var dummy_boss := Enemy.new()
-	dummy_boss.stats = Balance.ENEMY_TABLE["demon_boss"].duplicate(true) # def=7, mres=10
+	dummy_boss.stats = Balance.ENEMY_TABLE["demon_boss"].duplicate(true) # K=100: def=55, mres=70
 	dummy_boss.hp = 500
 	dummy_boss.max_hp = 500
 	dummy_boss.alive = true
-	var phys_dealt := dummy_boss.take_damage(20, 1.0, "physical", 0.0) # 20 - 7 = 13
-	var magic_no_pen := dummy_boss.take_damage(20, 1.0, "magic", 0.0) # 20 - 10 = 10
-	var magic_with_pen := dummy_boss.take_damage(20, 1.0, "magic", 0.05) # 20 - floor(10*0.95)=20-9=11
-	var phys_with_pen := dummy_boss.take_damage(20, 1.0, "physical", 0.05) # physical ignores magic pen -> still 13!
+	var phys_dealt := dummy_boss.take_damage(100, 1.0, "physical", 0.0) # round(100*100/155)=65
+	var magic_no_pen := dummy_boss.take_damage(100, 1.0, "magic", 0.0) # round(100*100/170)=59
+	var magic_with_pen := dummy_boss.take_damage(100, 1.0, "magic", 0.25) # eff=52.5 -> round(100*100/152.5)=66
+	var phys_with_pen := dummy_boss.take_damage(100, 1.0, "physical", 0.25) # eff=41.25 -> round(100*100/141.25)=71
 	dummy_boss.free()
-	check("M3-C/D Physical Armor (def) and Magic Resistance (mres) are strictly separate & Staff 5% pen affects mres only",
-		phys_dealt == 13 and magic_no_pen == 10 and magic_with_pen == 11 and phys_with_pen == 13)
+	check("M3-F F1 EnemyUnit routes K=100 Armor/MRes & penetration cleanly through CombatResolver",
+		phys_dealt == 65 and magic_no_pen == 59 and magic_with_pen == 66 and phys_with_pen == 71)
 
 	# Abort dungeon returns to safe keeping dungeon_clears & unlocks
 	var r_abort := rpg.start_dungeon()
@@ -579,13 +582,14 @@ func _run() -> void:
 		lv50_pal[rar] = Stats.compute(cp, {})
 		lv50_rng[rar] = Stats.compute(cr, {})
 		lv50_mag[rar] = Stats.compute(cm, {})
-	check("M3-D D2 Lv50 rarity signature growth matches approved v2 table (Pal HP 762..828, Rng PATK 86..94, Mag MPOW 103..112)",
+	var mag_br := int(Balance.F1_TEMP_ARMOR_BRIDGE.mage.mres) if Balance.F1_TEMP_ARMOR_BRIDGE_ENABLED else 0
+	check("M3-D/F1 Lv50 rarity signature growth matches approved v2/K=100 table (Pal HP 762..828, Rng PATK 86..94, Mag MPOW 103..112)",
 		int(lv50_pal.normal.max_hp) == 762 and int(lv50_pal.rare.max_hp) == 781 and int(lv50_pal.epic.max_hp) == 795 and int(lv50_pal.legendary.max_hp) == 814 and int(lv50_pal.unique.max_hp) == 828
 		and int(lv50_pal.normal.patk) == 120 and int(lv50_pal.legendary.patk) == 120
 		and int(lv50_rng.normal.patk) == 86 and int(lv50_rng.rare.patk) == 89 and int(lv50_rng.epic.patk) == 90 and int(lv50_rng.legendary.patk) == 93 and int(lv50_rng.unique.patk) == 94
 		and int(lv50_rng.normal.max_hp) == 489 and int(lv50_rng.legendary.max_hp) == 489
 		and int(lv50_mag.normal.mpow) == 103 and int(lv50_mag.rare.mpow) == 106 and int(lv50_mag.epic.mpow) == 108 and int(lv50_mag.legendary.mpow) == 111 and int(lv50_mag.unique.mpow) == 112
-		and int(lv50_mag.normal.mres) == 31 and int(lv50_mag.legendary.mres) == 33)
+		and int(lv50_mag.normal.mres) == (122 + mag_br) and int(lv50_mag.legendary.mres) == (130 + mag_br))
 
 	# 6. Economy-safe Industrious & rate-clamp anti-exploit verification
 	var ind_rpg := RpgState.new()
@@ -990,6 +994,106 @@ func _run() -> void:
 	var bad_c := Format.fresh(6200)
 	bad_c.rpg.expedition_cargo = {"wood": 15, "stone": 10}
 	check("M3-E v7 validator rejects expedition_cargo exceeding 20-unit cap", not Format.valid(bad_c))
+
+	# =========================================================================
+	# M3-F PHASE F1: AUTHORITATIVE COMBAT MATHEMATICS (K=100, PEN, CRIT, TRUE, ASPD)
+	# =========================================================================
+	# 1. K=100 Hyperbolic Armor & Magic Resistance mitigation curve + negative defense floor
+	var r_d0 := Combat.resolve_hit({"raw_override": 100.0, "defender_stats": {"armor": 0}, "damage_type": "physical", "can_crit": false})
+	var r_d25 := Combat.resolve_hit({"raw_override": 100.0, "defender_stats": {"armor": 25}, "damage_type": "physical", "can_crit": false})
+	var r_d100 := Combat.resolve_hit({"raw_override": 100.0, "defender_stats": {"armor": 100}, "damage_type": "physical", "can_crit": false})
+	var r_d200 := Combat.resolve_hit({"raw_override": 100.0, "defender_stats": {"mres": 200}, "damage_type": "magic", "can_crit": false})
+	var r_dneg := Combat.resolve_hit({"raw_override": 100.0, "defender_stats": {"armor": -50}, "damage_type": "physical", "can_crit": false})
+	check("M3-F F1 K=100 hyperbolic Armor/MRes curve (0->100, 25->80, 100->50, 200->33) & negative def floored at 0",
+		int(r_d0.final_damage) == 100 and int(r_d25.final_damage) == 80 and int(r_d100.final_damage) == 50
+		and int(r_d200.final_damage) == 33 and int(r_dneg.final_damage) == 100 and is_equal_approx(float(r_dneg.effective_defense), 0.0))
+
+	# 2. Physical & Magic Penetration strict isolation & 50% hard cap
+	var r_phys_iso := Combat.resolve_hit({
+		"attacker_stats": {"patk": 100, "armor_pen": 0.0, "magic_pen": 0.50},
+		"defender_stats": {"armor": 100, "mres": 100},
+		"damage_type": "physical", "can_crit": false
+	})
+	var r_mag_iso := Combat.resolve_hit({
+		"attacker_stats": {"mpow": 100, "armor_pen": 0.50, "magic_pen": 0.0},
+		"defender_stats": {"armor": 100, "mres": 100},
+		"damage_type": "magic", "can_crit": false
+	})
+	var r_pen_cap := Combat.resolve_hit({
+		"attacker_stats": {"patk": 100, "armor_pen": 0.90},
+		"defender_stats": {"armor": 100},
+		"damage_type": "physical", "can_crit": false
+	})
+	check("M3-F F1 Physical/Magic Penetration strictly isolated & capped at 50% (100 def w/ 90% pen -> eff 50 -> 67 dmg)",
+		int(r_phys_iso.final_damage) == 50 and is_equal_approx(float(r_phys_iso.effective_defense), 100.0)
+		and int(r_mag_iso.final_damage) == 50 and is_equal_approx(float(r_mag_iso.effective_defense), 100.0)
+		and int(r_pen_cap.final_damage) == 67 and is_equal_approx(float(r_pen_cap.penetration_used), 0.50))
+
+	# 3. True Damage ignores Armor/MRes, respects Shields & Immunity, blocks Crits unless allow_true_crit=true
+	var r_true_plain := Combat.resolve_hit({
+		"attacker_stats": {"patk": 100, "crit_chance": 0.65, "crit_dmg": 2.0},
+		"defender_stats": {"armor": 300, "mres": 300},
+		"damage_type": "true", "force_crit": 1
+	})
+	var r_true_shield := Combat.resolve_hit({
+		"raw_override": 80.0, "defender_stats": {"armor": 200, "mres": 200},
+		"damage_type": "true", "defender_shield": 50
+	})
+	var r_true_immune := Combat.resolve_hit({
+		"raw_override": 80.0, "defender_stats": {"armor": 0, "mres": 0},
+		"damage_type": "true", "defender_immune": true, "defender_shield": 50
+	})
+	var r_true_auth_crit := Combat.resolve_hit({
+		"attacker_stats": {"patk": 100, "crit_chance": 0.65, "crit_dmg": 1.50},
+		"defender_stats": {"armor": 200},
+		"damage_type": "true", "allow_true_crit": true, "force_crit": 1
+	})
+	check("M3-F F1 True Damage ignores def, blocks unauthorized crits, respects shields/immunity & permits authorized true crits",
+		int(r_true_plain.final_damage) == 100 and not bool(r_true_plain.crit)
+		and int(r_true_shield.final_damage) == 30 and int(r_true_shield.shield_absorbed) == 50 and int(r_true_shield.remaining_shield) == 0
+		and int(r_true_immune.final_damage) == 0 and int(r_true_immune.remaining_shield) == 50
+		and int(r_true_auth_crit.final_damage) == 150 and bool(r_true_auth_crit.crit))
+
+	# 4. Crit Chance (65% cap) & Crit Damage (150% base, 250% max) boundaries + seeded RNG determinism + Expected Hit
+	var rng_a := RandomNumberGenerator.new()
+	rng_a.seed = 9001
+	var rng_b := RandomNumberGenerator.new()
+	rng_b.seed = 9001
+	var crits_a := 0
+	var crits_b := 0
+	for _ci: int in 1000:
+		var ra := Combat.resolve_hit({"attacker_stats": {"patk": 100, "crit_chance": 0.99, "crit_dmg": 3.50}, "defender_stats": {"armor": 0}, "damage_type": "physical"}, rng_a)
+		var rb := Combat.resolve_hit({"attacker_stats": {"patk": 100, "crit_chance": 0.99, "crit_dmg": 3.50}, "defender_stats": {"armor": 0}, "damage_type": "physical"}, rng_b)
+		if bool(ra.crit):
+			crits_a += 1
+		if bool(rb.crit):
+			crits_b += 1
+	var r_crit_max := Combat.resolve_hit({"attacker_stats": {"mpow": 100, "crit_chance": 0.99, "crit_dmg": 4.0}, "defender_stats": {"mres": 0}, "damage_type": "magic", "force_crit": 1})
+	var r_crit_base := Combat.resolve_hit({"attacker_stats": {"mpow": 100}, "defender_stats": {"mres": 0}, "damage_type": "magic", "force_crit": 1})
+	var exp_hit := Combat.expected_hit_damage(100.0, 0.50, 1.50) # 100 * (1 + 0.5*0.5) = 125.0
+	check("M3-F F1 Crit Chance capped at 65%, Crit Dmg base 150%/max 250%, magic can crit, seeded RNG deterministic & expected_hit exact",
+		crits_a == crits_b and crits_a >= 600 and crits_a <= 700
+		and int(r_crit_max.final_damage) == 250 and int(r_crit_base.final_damage) == 150
+		and is_equal_approx(exp_hit, 125.0))
+
+	# 5. Attack Speed cooldown clamp (0.5x..2.5x) & Paladin combo coefficients (attack01=1.00x, attack02=1.08x)
+	var pal_c1 := Combat.resolve_hit({"attacker_stats": {"patk": 100}, "defender_stats": {"armor": 0}, "damage_type": "physical", "skill_coeff": Combat.paladin_melee_coeff("attack01"), "force_crit": 0})
+	var pal_c2 := Combat.resolve_hit({"attacker_stats": {"patk": 100}, "defender_stats": {"armor": 0}, "damage_type": "physical", "skill_coeff": Combat.paladin_melee_coeff("attack02"), "force_crit": 0})
+	check("M3-F F1 ASPD cooldown clamps 0.5x..2.5x accurately & Paladin combo uses 1.00x / 1.08x (no hidden +2)",
+		is_equal_approx(Combat.attack_cooldown(0.72, 0.10), 1.44)
+		and is_equal_approx(Combat.attack_cooldown(0.72, 1.00), 0.72)
+		and is_equal_approx(Combat.attack_cooldown(0.72, 2.50), 0.288)
+		and is_equal_approx(Combat.attack_cooldown(0.72, 5.00), 0.288)
+		and int(pal_c1.final_damage) == 100 and int(pal_c2.final_damage) == 108)
+
+	# 6. Explicit isolated F1 temporary armor bridge applies ONLY when armor slot is empty
+	var br_char := Format.make_character("f1_br", "TEST", "paladin", "normal", [], "recruit", "reserve", -1, 1, 0, 0)
+	var st_empty_arm := Stats.compute(br_char, {})
+	br_char.equipment.armor = "placeholder_f2_armor"
+	var st_has_arm := Stats.compute(br_char, {})
+	check("M3-F F1 temporary armor bridge is isolated and automatically deactivates when armor slot is populated",
+		bool(st_empty_arm.f1_armor_bridge_active) and not bool(st_has_arm.f1_armor_bridge_active)
+		and int(st_empty_arm.armor) == int(st_has_arm.armor) + int(Balance.F1_TEMP_ARMOR_BRIDGE.paladin.armor))
 
 	# Catalog, bounds & lease
 	var catalog := Catalog.new()

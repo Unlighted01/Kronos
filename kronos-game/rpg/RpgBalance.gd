@@ -102,40 +102,50 @@ const PLOT_SPECS := {
 	"plot_8": {"label": "P8", "x": 1240.0, "stand_x": 1264.0, "cottage_only": false, "span": [-58.0, 116.0]}
 }
 
-# Individual Class Baselines & Per-Level Growth (rebalanced for M3-C parity without generic Barracks ATK/Crit!)
+# Individual Class Baselines & Per-Level Growth (M3-F Phase F1: K=100 Hyperbolic Defense Calibration)
 const CLASS_SPECS := {
 	"civilian": {
 		"label": "CIVILIAN", "short": "CIV", "combat_role": "melee", "accent": Color("c4ccd4"),
-		"base_hp": 50.0, "base_patk": 4.0, "base_mpow": 0.0, "base_armor": 0.0, "base_mres": 0.0,
-		"grow_hp": 5.0, "grow_patk": 0.5, "grow_mpow": 0.0, "grow_armor": 0.10, "grow_mres": 0.10,
+		"base_hp": 50.0, "base_patk": 4.0, "base_mpow": 0.0, "base_armor": 2.0, "base_mres": 2.0,
+		"grow_hp": 5.0, "grow_patk": 0.5, "grow_mpow": 0.0, "grow_armor": 0.40, "grow_mres": 0.40,
 		"base_crit": 0.0, "base_cdmg": 1.50, "base_aspd": 1.0, "base_cd": 1.50, "walk_speed": 54.0,
 		"sig_stats": [],
 		"default_weapon": "civilian_tool", "default_offhand": ""
 	},
 	"paladin": {
 		"label": "PALADIN", "short": "PAL", "combat_role": "melee", "accent": Color("ffe082"),
-		"base_hp": 100.0, "base_patk": 12.0, "base_mpow": 0.0, "base_armor": 3.0, "base_mres": 2.0,
-		"grow_hp": 13.5, "grow_patk": 2.2, "grow_mpow": 0.0, "grow_armor": 0.60, "grow_mres": 0.35,
+		"base_hp": 100.0, "base_patk": 12.0, "base_mpow": 0.0, "base_armor": 12.0, "base_mres": 8.0,
+		"grow_hp": 13.5, "grow_patk": 2.2, "grow_mpow": 0.0, "grow_armor": 2.40, "grow_mres": 1.40,
 		"base_crit": 0.08, "base_cdmg": 1.50, "base_aspd": 1.0, "base_cd": 0.72, "walk_speed": 56.0,
 		"sig_stats": ["hp", "armor"],
 		"default_weapon": "starter_mace", "default_offhand": "paladin_sunshield"
 	},
 	"ranger": {
 		"label": "RANGER", "short": "RNG", "combat_role": "ranged_bow", "accent": Color("9ee69a"),
-		"base_hp": 72.0, "base_patk": 8.0, "base_mpow": 0.0, "base_armor": 1.0, "base_mres": 2.0,
-		"grow_hp": 8.5, "grow_patk": 1.6, "grow_mpow": 0.0, "grow_armor": 0.25, "grow_mres": 0.30,
+		"base_hp": 72.0, "base_patk": 8.0, "base_mpow": 0.0, "base_armor": 5.0, "base_mres": 8.0,
+		"grow_hp": 8.5, "grow_patk": 1.6, "grow_mpow": 0.0, "grow_armor": 1.10, "grow_mres": 1.20,
 		"base_crit": 0.14, "base_cdmg": 1.55, "base_aspd": 1.0, "base_cd": 1.55, "walk_speed": 58.0,
 		"sig_stats": ["patk"],
 		"default_weapon": "starter_bow", "default_offhand": ""
 	},
 	"mage": {
 		"label": "MAGE", "short": "MAG", "combat_role": "ranged_magic", "accent": Color("8ce8ff"),
-		"base_hp": 62.0, "base_patk": 3.0, "base_mpow": 10.0, "base_armor": 1.0, "base_mres": 4.0,
-		"grow_hp": 7.5, "grow_patk": 0.3, "grow_mpow": 1.9, "grow_armor": 0.20, "grow_mres": 0.55,
+		"base_hp": 62.0, "base_patk": 3.0, "base_mpow": 10.0, "base_armor": 4.0, "base_mres": 14.0,
+		"grow_hp": 7.5, "grow_patk": 0.3, "grow_mpow": 1.9, "grow_armor": 0.90, "grow_mres": 2.20,
 		"base_crit": 0.08, "base_cdmg": 1.55, "base_aspd": 1.0, "base_cd": 2.05, "walk_speed": 55.0,
 		"sig_stats": ["mpow", "mres"],
 		"default_weapon": "starter_staff", "default_offhand": ""
 	}
+}
+
+## TEMPORARY F1 DEFENSIVE BRIDGE — EXPLICIT, ISOLATED, REMOVABLE WHEN F2 ARMOR ITEMS LAUNCH!
+## Applied inside CharacterStats.compute() ONLY while character.equipment.armor is empty,
+## preventing unfair early/mid-game wipes under K=100 before F2 Armor slot items exist.
+const F1_TEMP_ARMOR_BRIDGE_ENABLED := true
+const F1_TEMP_ARMOR_BRIDGE := {
+	"paladin": {"armor": 28, "mres": 16},
+	"ranger": {"armor": 12, "mres": 10},
+	"mage": {"armor": 10, "mres": 16}
 }
 
 # Approved v2 Rarity Targets (signature stat growth bonus only; permanent natural rarity)
@@ -206,11 +216,12 @@ const ITEM_CATALOG := {
 		"price": 150,
 		"placeholder_price": true,
 		"phys_atk": 8,
-		"armor": 5,
+		"armor": 18,
 		"attack_speed_pct": 0.0,
 		"magic_power": 0,
+		"armor_pen_pct": 0.0,
 		"magic_pen_pct": 0.0,
-		"summary": "+8 ATK +5 ARM",
+		"summary": "+8 ATK +18 ARM",
 		"icon": "sword",
 		"tint": Color("ffe27a")
 	},
@@ -227,8 +238,9 @@ const ITEM_CATALOG := {
 		"armor": 0,
 		"attack_speed_pct": 0.15,
 		"magic_power": 0,
+		"armor_pen_pct": 0.08,
 		"magic_pen_pct": 0.0,
-		"summary": "+6 ATK +15%SPD",
+		"summary": "+6 ATK +15%SPD 8%APEN",
 		"icon": "sword",
 		"tint": Color("9ef098")
 	},
@@ -245,8 +257,9 @@ const ITEM_CATALOG := {
 		"armor": 0,
 		"attack_speed_pct": 0.0,
 		"magic_power": 10,
-		"magic_pen_pct": 0.05,
-		"summary": "+10 MAG 5%PEN",
+		"armor_pen_pct": 0.0,
+		"magic_pen_pct": 0.10,
+		"summary": "+10 MAG 10%MPEN",
 		"icon": "star",
 		"tint": Color("7be8ff")
 	}
@@ -258,40 +271,40 @@ const TOWN_HALL_GOLD_MULT := 1.25
 const MEDICAL_MAX_HP_BONUS := 30
 const MAX_STAGE_ID := 99
 
-# Distinct Physical Armor (def) vs Magic Resistance (mres) + limited backline special tags
+# Distinct Physical Armor (def) vs Magic Resistance (mres) calibrated for K=100 hyperbolic defense
 const ENEMY_TABLE := {
 	"goblin": {
 		"label": "GOBLIN", "actor": "goblin", "kill_key": "goblin",
 		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale": 1.0,
-		"max_hp": 72, "atk": 6, "def": 0, "mres": 0, "xp": 12, "gold": 5, "speed": 40.0, "reach": 22.0,
+		"max_hp": 72, "atk": 6, "def": 5, "mres": 0, "xp": 12, "gold": 5, "speed": 40.0, "reach": 22.0,
 		"special": "",
 		"weapons": ["goblin_dagger", "goblin_club"]
 	},
 	"orc": {
 		"label": "ORC", "actor": "orc", "kill_key": "orc",
 		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale": 1.0,
-		"max_hp": 142, "atk": 10, "def": 3, "mres": 1, "xp": 20, "gold": 9, "speed": 35.0, "reach": 24.0,
+		"max_hp": 142, "atk": 10, "def": 24, "mres": 8, "xp": 20, "gold": 9, "speed": 35.0, "reach": 24.0,
 		"special": "",
 		"weapons": ["orc_axe", "orc_cleaver"]
 	},
 	"blood_monster": {
 		"label": "BLOOD", "actor": "blood_monster", "kill_key": "blood_monster",
 		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale": 1.0,
-		"max_hp": 240, "atk": 15, "def": 4, "mres": 5, "xp": 36, "gold": 16, "speed": 38.0, "reach": 25.0,
+		"max_hp": 240, "atk": 15, "def": 30, "mres": 36, "xp": 36, "gold": 16, "speed": 38.0, "reach": 25.0,
 		"special": "blood_bolt",
 		"weapons": ["blood_scythe"]
 	},
 	"demon": {
 		"label": "DEMON", "actor": "demon", "kill_key": "demon",
 		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale": 1.0,
-		"max_hp": 390, "atk": 19, "def": 5, "mres": 6, "xp": 65, "gold": 28, "speed": 32.0, "reach": 28.0,
+		"max_hp": 390, "atk": 19, "def": 42, "mres": 48, "xp": 65, "gold": 28, "speed": 32.0, "reach": 28.0,
 		"special": "",
 		"weapons": ["demon_greatsword"]
 	},
 	"demon_boss": {
 		"label": "OVERLORD", "actor": "demon", "kill_key": "demon",
 		"tint": Color(1.22, 0.78, 0.78, 1.0), "scale": 1.18,
-		"max_hp": 1080, "atk": 22, "def": 7, "mres": 10, "xp": 140, "gold": 65, "speed": 30.0, "reach": 30.0,
+		"max_hp": 1080, "atk": 22, "def": 55, "mres": 70, "xp": 140, "gold": 65, "speed": 30.0, "reach": 30.0,
 		"special": "hellfire_wave",
 		"weapons": ["demon_boss_blade"]
 	}

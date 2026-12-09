@@ -3,6 +3,7 @@ extends RefCounted
 ## Layers: Class Base -> Start Potential -> Level Growth (+Rarity sig) -> Additive Trait Sum ->
 ## Equipment + Per-Hero Forge + Town HP Passives -> Rate Clamps.
 const Balance = preload("res://rpg/RpgBalance.gd")
+const Combat = preload("res://rpg/CombatResolver.gd")
 
 static func compute(char_dict: Dictionary, rpg_data: Dictionary = {}) -> Dictionary:
 	var cls_id := str(char_dict.get("class_id", "paladin"))
@@ -46,31 +47,46 @@ static func compute(char_dict: Dictionary, rpg_data: Dictionary = {}) -> Diction
 		gather_delta += int(mods.get("gather_hits_delta", 0))
 		build_delta += int(mods.get("build_swings_delta", 0))
 
-	# Equipment bonuses (weapon slot active in D1; armor/accessory slots reserved)
+	# Equipment bonuses (weapon slot active in F1; armor/accessory slots launch in F2)
 	var eq_dict: Dictionary = char_dict.get("equipment", {})
+	var eq_hp := 0
 	var eq_patk := 0
 	var eq_mpow := 0
 	var eq_arm := 0
 	var eq_mres := 0
 	var eq_aspd := 0.0
+	var eq_apen := 0.0
 	var eq_mpen := 0.0
 	var eq_crit := 0.0
+	var eq_cdmg := 0.0
 	for slot_key: String in ["weapon", "armor", "accessory"]:
 		var item_id := str(eq_dict.get(slot_key, ""))
 		if not item_id.is_empty() and Balance.ITEM_CATALOG.has(item_id):
 			var it: Dictionary = Balance.ITEM_CATALOG[item_id]
+			eq_hp += int(it.get("max_hp", 0))
 			eq_patk += int(it.get("phys_atk", 0))
 			eq_mpow += int(it.get("magic_power", 0))
 			eq_arm += int(it.get("armor", 0))
 			eq_mres += int(it.get("mres", 0))
 			eq_aspd += float(it.get("attack_speed_pct", 0.0))
+			eq_apen += float(it.get("armor_pen_pct", 0.0))
 			eq_mpen += float(it.get("magic_pen_pct", 0.0))
 			eq_crit += float(it.get("crit_add", 0.0))
+			eq_cdmg += float(it.get("crit_dmg_add", 0.0))
 
-	# Per-hero Forge Tier (+2 Primary Offense per tier; +1 Primary Defense every 2nd tier)
+	# Explicit, isolated F1 temporary defensive bridge (ONLY when armor slot is empty; remove in F2!)
+	var bridge_arm := 0
+	var bridge_mres := 0
+	var armor_slot_empty := str(eq_dict.get("armor", "")).is_empty()
+	if Balance.F1_TEMP_ARMOR_BRIDGE_ENABLED and armor_slot_empty and Balance.F1_TEMP_ARMOR_BRIDGE.has(cls_id):
+		var br: Dictionary = Balance.F1_TEMP_ARMOR_BRIDGE[cls_id]
+		bridge_arm = int(br.get("armor", 0))
+		bridge_mres = int(br.get("mres", 0))
+
+	# Per-hero Forge Tier (+2 Primary Offense per tier; +3 Primary Defense per tier under K=100 until F4 retirement)
 	var ft := maxi(0, int(char_dict.get("forge_tier", 0)))
 	var forge_off := ft * 2
-	var forge_def := int((ft + 1) / 2)
+	var forge_def := ft * 3
 	var is_magic_cls := cls_id == "mage"
 
 	# Town passive HP bonuses (Cottage +15/stage, Medical Camp +30; Barracks generic ATK/Crit REMOVED!)
@@ -79,17 +95,18 @@ static func compute(char_dict: Dictionary, rpg_data: Dictionary = {}) -> Diction
 	var town_hp := cot_st * 15 + (Balance.MEDICAL_MAX_HP_BONUS if med_st >= 1 else 0)
 
 	# Core 5 stats through strict bounded pipeline
-	var max_hp := maxi(1, int(roundf(_layer_stat(float(cls.base_hp), float(cls.grow_hp), lv, float(pot.get("start_hp", 0.0)), float(pot.get("growth_hp", 0.0)), r_sig if "hp" in sig_stats else 0.0, t_hp))) + town_hp)
+	var max_hp := maxi(1, int(roundf(_layer_stat(float(cls.base_hp), float(cls.grow_hp), lv, float(pot.get("start_hp", 0.0)), float(pot.get("growth_hp", 0.0)), r_sig if "hp" in sig_stats else 0.0, t_hp))) + eq_hp + town_hp)
 	var patk := maxi(1, int(roundf(_layer_stat(float(cls.base_patk), float(cls.grow_patk), lv, float(pot.get("start_patk", 0.0)), float(pot.get("growth_patk", 0.0)), r_sig if "patk" in sig_stats else 0.0, t_patk))) + eq_patk + (0 if is_magic_cls else forge_off))
 	var mpow := maxi(0, int(roundf(_layer_stat(float(cls.base_mpow), float(cls.grow_mpow), lv, float(pot.get("start_mpow", 0.0)), float(pot.get("growth_mpow", 0.0)), r_sig if "mpow" in sig_stats else 0.0, t_mpow))) + eq_mpow + (forge_off if is_magic_cls else 0))
-	var armor := maxi(0, int(roundf(_layer_stat(float(cls.base_armor), float(cls.grow_armor), lv, float(pot.get("start_armor", 0.0)), float(pot.get("growth_armor", 0.0)), r_sig if "armor" in sig_stats else 0.0, t_arm))) + eq_arm + (0 if is_magic_cls else forge_def))
-	var mres := maxi(0, int(roundf(_layer_stat(float(cls.base_mres), float(cls.grow_mres), lv, float(pot.get("start_mres", 0.0)), float(pot.get("growth_mres", 0.0)), r_sig if "mres" in sig_stats else 0.0, t_mres))) + eq_mres + (forge_def if is_magic_cls else 0))
+	var armor := maxi(0, int(roundf(_layer_stat(float(cls.base_armor), float(cls.grow_armor), lv, float(pot.get("start_armor", 0.0)), float(pot.get("growth_armor", 0.0)), r_sig if "armor" in sig_stats else 0.0, t_arm))) + eq_arm + bridge_arm + (0 if is_magic_cls else forge_def))
+	var mres := maxi(0, int(roundf(_layer_stat(float(cls.base_mres), float(cls.grow_mres), lv, float(pot.get("start_mres", 0.0)), float(pot.get("growth_mres", 0.0)), r_sig if "mres" in sig_stats else 0.0, t_mres))) + eq_mres + bridge_mres + (forge_def if is_magic_cls else 0))
 
-	# Additive capped rate stats
-	var crit_chance := clampf(float(cls.base_crit) + t_crit + eq_crit, 0.0, 0.65)
-	var crit_dmg := clampf(float(cls.base_cdmg), 1.25, 2.50)
-	var attack_speed := clampf(float(cls.base_aspd) + t_aspd + eq_aspd, 0.50, 2.50)
-	var magic_pen := clampf(eq_mpen, 0.0, 0.50)
+	# Additive capped rate stats (caps owned authoritatively by CombatResolver)
+	var crit_chance := Combat.clamp_crit_chance(float(cls.base_crit) + t_crit + eq_crit)
+	var crit_dmg := Combat.clamp_crit_dmg(float(cls.base_cdmg) + eq_cdmg)
+	var attack_speed := Combat.clamp_attack_speed(float(cls.base_aspd) + t_aspd + eq_aspd)
+	var armor_pen := Combat.clamp_penetration(eq_apen)
+	var magic_pen := Combat.clamp_penetration(eq_mpen)
 	var walk_speed := clampf(float(cls.walk_speed) * (1.0 + t_move), 30.0, 96.0)
 	var safe_walk_speed := clampf(walk_speed * (1.0 + t_safe_move), 30.0, 110.0)
 
@@ -110,7 +127,9 @@ static func compute(char_dict: Dictionary, rpg_data: Dictionary = {}) -> Diction
 		"crit_chance": crit_chance,
 		"crit_dmg": crit_dmg,
 		"attack_speed": attack_speed,
+		"armor_pen": armor_pen,
 		"magic_pen": magic_pen,
+		"f1_armor_bridge_active": bridge_arm > 0 or bridge_mres > 0,
 		"walk_speed": walk_speed,
 		"safe_walk_speed": safe_walk_speed,
 		"xp_mult": xp_mult,

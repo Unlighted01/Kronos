@@ -3,6 +3,7 @@ extends Node2D
 ## Phase D1: targets nearest living active hero, with readable limited backline specials on
 ## Blood Monster (every 3rd attack fires Blood Bolt at backline) & Demon Boss (Hellfire Shockwave AoE).
 const Actor = preload("res://rpg/SpriteActor.gd")
+const Combat = preload("res://rpg/CombatResolver.gd")
 
 signal strike_hero(enemy: Node2D, target: Node2D, raw_damage: int, knock_dir: float)
 signal special_triggered(enemy: Node2D, special_kind: String, target: Node2D, raw_damage: int)
@@ -21,6 +22,9 @@ var patrol_max := 1175.0
 var patrol_dir := -1.0
 var _attack_cd := 0.0
 var _hurt_lock := 0.0
+var _swing_lock_timer := 0.0
+var _pending_strike := false
+var _pending_strike_timer := 0.0
 var _death_timer := -1.0
 var _combo := 0
 var _attack_count := 0
@@ -43,7 +47,7 @@ func setup(enemy_kind: String, enemy_stats: Dictionary, actor_spec: Dictionary, 
 	var sc := float(stats.get("scale", 1.0))
 	if sc != 1.0:
 		actor.scale = Vector2(sc, sc)
-	actor.hit_frame_reached.connect(_on_hit_frame)
+	# Combat hit scheduling is authoritative in EnemyUnit.step_ai(); SpriteActor follows visually only.
 	actor.clip_finished.connect(_on_clip_finished)
 
 func set_visual_equipment(equip_tex: Texture2D, equip_meta: Dictionary, new_weapon_id: String, new_offhand_id := "") -> void:
@@ -76,18 +80,27 @@ func _pick_farthest_living(party: Array) -> Node2D:
 
 func step_ai(delta: float, party: Array) -> void:
 	if not alive:
+		_pending_strike = false
+		_pending_strike_timer = 0.0
 		if _death_timer >= 0.0:
 			_death_timer -= delta
 			if _death_timer <= 0.0:
 				died.emit(self)
 		return
 	_attack_cd = maxf(0.0, _attack_cd - delta)
+	_swing_lock_timer = maxf(0.0, _swing_lock_timer - delta)
 	if _hurt_lock > 0.0:
 		_hurt_lock = maxf(0.0, _hurt_lock - delta)
 		if _hurt_lock <= 0.0 and actor != null and actor.clip == "hurt":
 			actor.play("idle")
 		return
-	if actor != null and actor.clip in ["attack01", "attack02"] and not actor.is_clip_finished():
+	if _pending_strike:
+		_pending_strike_timer -= delta
+		if _pending_strike_timer <= 0.0:
+			_pending_strike = false
+			_pending_strike_timer = 0.0
+			_emit_scheduled_strike()
+	if _swing_lock_timer > 0.0:
 		return
 
 	var target := _pick_nearest_living(party)
@@ -100,30 +113,27 @@ func step_ai(delta: float, party: Array) -> void:
 		actor.set_facing(dist < 0.0)
 
 		# Limited backline Blood Bolt every 3rd attack if Blood Monster is within 165px
-		if special == "blood_bolt" and _attack_cd <= 0.0 and ((_attack_count + 1) % 3 == 0) and abs_dist <= 165.0:
+		if special == "blood_bolt" and _attack_cd <= 0.0 and not _pending_strike and ((_attack_count + 1) % 3 == 0) and abs_dist <= 165.0:
 			var back := _pick_farthest_living(party)
 			if back != null and absf(back.position.x - position.x) <= 175.0:
 				_attack_count += 1
 				_pending_target = back
 				_pending_special = "blood_bolt"
 				actor.set_facing(back.position.x < position.x)
-				actor.play("attack02", true)
-				_attack_cd = 1.60
+				_schedule_attack("attack02", 1.60)
 				return
 
 		if abs_dist <= reach:
-			if _attack_cd <= 0.0:
+			if _attack_cd <= 0.0 and not _pending_strike:
 				_attack_count += 1
 				_pending_target = target
 				if special == "hellfire_wave" and (_attack_count % 3 == 0):
 					_pending_special = "hellfire_wave"
-					actor.play("attack02", true)
-					_attack_cd = 1.75
+					_schedule_attack("attack02", 1.75)
 				else:
 					_pending_special = ""
 					_combo = (_combo + 1) % 2
-					actor.play("attack01" if _combo == 0 else "attack02", true)
-					_attack_cd = 1.45
+					_schedule_attack("attack01" if _combo == 0 else "attack02", 1.45)
 			else:
 				actor.play("idle")
 		else:
@@ -140,34 +150,72 @@ func step_ai(delta: float, party: Array) -> void:
 		actor.set_facing(patrol_dir < 0.0)
 		actor.play("walk")
 
-func take_damage(raw: int, knock_dir: float, damage_type := "physical", penetration_pct := 0.0) -> int:
+func _schedule_attack(clip_name: String, cooldown: float) -> void:
+	var clip_dur := actor.clip_base_duration(clip_name) if actor != null else 0.50
+	var hit_ratio := actor.clip_hit_ratio(clip_name) if actor != null else 0.333
+	_attack_cd = cooldown
+	_pending_strike = true
+	_pending_strike_timer = clampf(clip_dur * hit_ratio, 0.04, cooldown * 0.45)
+	_swing_lock_timer = minf(cooldown * 0.85, clip_dur)
+	if actor != null:
+		actor.play(clip_name, true, 1.0)
+
+func _emit_scheduled_strike() -> void:
+	if not alive:
+		return
+	if not _pending_special.is_empty():
+		var sp := _pending_special
+		_pending_special = ""
+		special_triggered.emit(self, sp, _pending_target, int(stats.atk))
+		return
+	var dir := -1.0 if (actor != null and actor.facing_left) else 1.0
+	strike_hero.emit(self, _pending_target, int(stats.atk), dir)
+
+func apply_resolved_damage(dealt: int, knock_dir: float) -> int:
 	if not alive:
 		return 0
-	var mitigation := 0
-	if damage_type == "magic":
-		var base_mres := int(stats.get("mres", 0))
-		mitigation = maxi(0, int(floor(float(base_mres) * clampf(1.0 - penetration_pct, 0.0, 1.0))))
-	else:
-		mitigation = int(stats.get("def", 0))
-	var dealt := maxi(1, raw - mitigation)
-	hp = maxi(0, hp - dealt)
+	var dmg := maxi(0, dealt)
+	hp = maxi(0, hp - dmg)
 	if actor != null:
 		actor.flash_hurt(knock_dir)
 	position.x = clampf(position.x + knock_dir * 4.0, 690.0, 1220.0)
 	queue_redraw()
 	if hp <= 0:
 		alive = false
+		_pending_strike = false
+		_pending_strike_timer = 0.0
+		_swing_lock_timer = 0.0
+		_pending_target = null
+		_pending_special = ""
 		_death_timer = 0.65
 		if actor != null:
-			actor.play("death", true)
-	else:
-		var mid_attack := actor != null and actor.clip in ["attack01", "attack02"] and not actor.is_clip_finished()
+			actor.cancel_attack()
+			actor.play("death", true, 1.0)
+	elif dmg > 0:
+		var mid_attack := _pending_strike or _swing_lock_timer > 0.0
 		var is_boss := kind == "demon_boss"
 		if not mid_attack and not is_boss:
 			_hurt_lock = 0.24
 			if actor != null:
-				actor.play("hurt", true)
-	return dealt
+				actor.play("hurt", true, 1.0)
+	return dmg
+
+func take_damage(raw: int, knock_dir: float, damage_type := "physical", penetration_pct := 0.0, extra_ctx: Dictionary = {}) -> int:
+	if not alive:
+		return 0
+	var ctx := {
+		"raw_override": float(raw),
+		"defender_stats": stats,
+		"damage_type": damage_type,
+		"can_crit": false,
+		"armor_pen": penetration_pct if damage_type == "physical" else 0.0,
+		"magic_pen": penetration_pct if damage_type == "magic" else 0.0,
+		"defender_shield": int(extra_ctx.get("defender_shield", 0)),
+		"defender_immune": bool(extra_ctx.get("defender_immune", false)),
+		"dmg_taken_mult": float(extra_ctx.get("dmg_taken_mult", 1.0))
+	}
+	var res: Dictionary = Combat.resolve_hit(ctx)
+	return apply_resolved_damage(int(res.final_damage), knock_dir)
 
 func _on_hit_frame(clip_name: String) -> void:
 	if not alive or not (clip_name in ["attack01", "attack02"]):
