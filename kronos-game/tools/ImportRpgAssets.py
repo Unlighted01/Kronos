@@ -19,6 +19,7 @@ OUT = REPO / "kronos-game" / "content" / "rpg"
 sys.path.insert(0, str(HERE))
 from GenerateWorldArt import build_props_atlas, build_world_layers_atlas
 from GenerateUnifiedCast import build_all_unified_actors, build_equipment_atlas, render_showcase
+from GenerateHeroicPaperDoll import build_heroic_paperdoll_atlas
 
 
 def pack_icons() -> dict:
@@ -176,7 +177,7 @@ def main() -> None:
 
     built_actors = build_all_unified_actors(bake_equipment=False)
     actors_meta: dict[str, dict] = {}
-    actors_meta.update(pack_combined_atlas("heroes.png", ["paladin", "ranger", "mage"], built_actors))
+    actors_meta.update(build_heroic_paperdoll_atlas(actors_dir / "heroes.png"))
     actors_meta.update(pack_combined_atlas("mobs.png", ["goblin", "orc", "blood_monster", "demon"], built_actors))
 
     equip_img, equip_meta = build_equipment_atlas()
@@ -192,11 +193,21 @@ def main() -> None:
     layers_img, layers_meta = build_world_layers_atlas()
     layers_img.save(OUT / "world_layers.png")
 
+    existing_manifest_path = OUT / "manifest.json"
+    existing_vfx = None
+    if existing_manifest_path.exists():
+        try:
+            existing_vfx = json.loads(existing_manifest_path.read_text(encoding="utf-8")).get("vfx")
+        except Exception:
+            existing_vfx = None
+    vfx_meta = pack_vfx_atlas() if VFX_ZIP.exists() else existing_vfx
+    assert vfx_meta is not None, "vfx.png metadata missing and VFX_ZIP not found"
+
     manifest = {
         "version": 5,
         "actors": actors_meta,
         "equipment": equip_meta,
-        "vfx": pack_vfx_atlas(),
+        "vfx": vfx_meta,
         "props": props_meta,
         "world_layers": layers_meta,
         "icons": pack_icons(),

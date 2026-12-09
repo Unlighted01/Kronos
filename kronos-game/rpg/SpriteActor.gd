@@ -1,17 +1,25 @@
 extends Node2D
-## Ground-aligned 100x100 sprite sheet animator with hit-frame signals, hurt recoil,
-## and modular paper-doll weapon/offhand layers tracked via per-frame sockets.
+## Ground-aligned sprite sheet animator with hit-frame signals, hurt recoil,
+## supporting BOTH:
+##  1. Legacy 100x100 socket paper-doll mode (mobs: weapon/offhand tracked via per-frame sockets)
+##  2. Sculpted 64x56 6-layer paper-doll mode (heroes: back -> base -> armor -> head -> weapon -> offhand
+##     composited from the single heroes.png atlas with zero extra ContentCatalog slots).
 signal hit_frame_reached(clip_name: String)
 signal clip_finished(clip_name: String)
 
 var actor_id := "soldier"
 var spec: Dictionary = {}
+var _is_paperdoll6 := false
 var sprite: Sprite2D
+var back_sprite: Sprite2D
+var armor_sprite: Sprite2D
+var head_sprite: Sprite2D
 var weapon_sprite: Sprite2D
 var offhand_sprite: Sprite2D
 var equip_meta: Dictionary = {}
 var weapon_id := ""
 var offhand_id := ""
+var _pd_rows := {"back": -1, "armor": -1, "head": -1, "weapon": -1, "offhand": -1}
 var clip := "idle"
 var frame_index := 0
 var facing_left := false
@@ -21,41 +29,71 @@ var _finished := false
 var _flash := 0.0
 var _recoil := 0.0
 
+func _make_layer(z_ord: int, start_visible := false) -> Sprite2D:
+	var s := Sprite2D.new()
+	s.centered = false
+	s.region_enabled = true
+	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	s.z_index = z_ord
+	s.visible = start_visible
+	add_child(s)
+	return s
+
 func setup(id: String, actor_spec: Dictionary, texture: Texture2D) -> void:
 	actor_id = id
 	spec = actor_spec
+	_is_paperdoll6 = str(spec.get("mode", "")) == "paperdoll_6layer"
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	if back_sprite == null:
+		back_sprite = _make_layer(-1, false)
 	if sprite == null:
-		sprite = Sprite2D.new()
-		sprite.centered = false
-		sprite.region_enabled = true
-		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		sprite.z_index = 0
-		add_child(sprite)
-	if offhand_sprite == null:
-		offhand_sprite = Sprite2D.new()
-		offhand_sprite.centered = false
-		offhand_sprite.region_enabled = true
-		offhand_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		offhand_sprite.z_index = 1
-		offhand_sprite.visible = false
-		add_child(offhand_sprite)
+		sprite = _make_layer(0, true)
+	if armor_sprite == null:
+		armor_sprite = _make_layer(1, false)
+	if head_sprite == null:
+		head_sprite = _make_layer(2, false)
 	if weapon_sprite == null:
-		weapon_sprite = Sprite2D.new()
-		weapon_sprite.centered = false
-		weapon_sprite.region_enabled = true
-		weapon_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		weapon_sprite.z_index = 1
-		weapon_sprite.visible = false
-		add_child(weapon_sprite)
+		weapon_sprite = _make_layer(3 if _is_paperdoll6 else 1, false)
+	if offhand_sprite == null:
+		offhand_sprite = _make_layer(4 if _is_paperdoll6 else 1, false)
+	weapon_sprite.z_index = 3 if _is_paperdoll6 else 1
+	offhand_sprite.z_index = 4 if _is_paperdoll6 else 1
 	sprite.texture = texture
+	if _is_paperdoll6:
+		back_sprite.texture = texture
+		armor_sprite.texture = texture
+		head_sprite.texture = texture
+		weapon_sprite.texture = texture
+		offhand_sprite.texture = texture
+	else:
+		back_sprite.visible = false
+		armor_sprite.visible = false
+		head_sprite.visible = false
 	_align_sprite()
 	play("idle", true)
+
+func is_paperdoll_6layer() -> bool:
+	return _is_paperdoll6
+
+func set_paperdoll_loadout(back_key: String, armor_key: String, head_key: String, weapon_key: String, offhand_key: String, logical_weapon_id: String, logical_offhand_id := "") -> void:
+	weapon_id = logical_weapon_id
+	offhand_id = logical_offhand_id
+	if not _is_paperdoll6:
+		return
+	var rows: Dictionary = spec.get("rows", {})
+	_pd_rows["back"] = int(rows.get("back:" + back_key, -1)) if not back_key.is_empty() else -1
+	_pd_rows["armor"] = int(rows.get("armor:" + armor_key, -1)) if not armor_key.is_empty() else -1
+	_pd_rows["head"] = int(rows.get("head:" + head_key, -1)) if not head_key.is_empty() else -1
+	_pd_rows["weapon"] = int(rows.get("weapon:" + weapon_key, -1)) if not weapon_key.is_empty() else -1
+	_pd_rows["offhand"] = int(rows.get("offhand:" + offhand_key, -1)) if not offhand_key.is_empty() else -1
+	_apply_region()
 
 func set_equipment(equip_tex: Texture2D, equipment_manifest: Dictionary, new_weapon_id: String, new_offhand_id := "") -> void:
 	equip_meta = equipment_manifest
 	weapon_id = new_weapon_id
 	offhand_id = new_offhand_id
+	if _is_paperdoll6:
+		return
 	if weapon_sprite != null:
 		weapon_sprite.texture = equip_tex
 	if offhand_sprite != null:
@@ -81,12 +119,21 @@ func _align_sprite() -> void:
 	var cell_w := float(cell[0])
 	var center_x := float(spec.center_x)
 	var foot_y := float(spec.foot_y)
-	sprite.flip_h = facing_left
 	var base_x := -(cell_w - center_x) if facing_left else -center_x
-	sprite.position = Vector2(roundf(base_x + _recoil), -foot_y)
-	_sync_equipment_layers()
+	var aligned_pos := Vector2(roundf(base_x + _recoil), -foot_y)
+	sprite.flip_h = facing_left
+	sprite.position = aligned_pos
+	if _is_paperdoll6:
+		for layer: Sprite2D in [back_sprite, armor_sprite, head_sprite, weapon_sprite, offhand_sprite]:
+			if layer != null:
+				layer.flip_h = facing_left
+				layer.position = aligned_pos
+	else:
+		_sync_equipment_layers()
 
 func _sync_equipment_layers() -> void:
+	if _is_paperdoll6:
+		return
 	if weapon_sprite == null or offhand_sprite == null:
 		return
 	var clips: Dictionary = spec.get("clips", {})
@@ -170,8 +217,27 @@ func _apply_region() -> void:
 	var cell: Array = spec.cell
 	var w := int(cell[0])
 	var h := int(cell[1])
+	if _is_paperdoll6:
+		var col := int(info.get("col_start", 0)) + frame_index
+		var base_row := int(spec.get("base_row", 0))
+		sprite.region_rect = Rect2(col * w, base_row * h, w, h)
+		_apply_pd_layer(back_sprite, int(_pd_rows["back"]), col, w, h)
+		_apply_pd_layer(armor_sprite, int(_pd_rows["armor"]), col, w, h)
+		_apply_pd_layer(head_sprite, int(_pd_rows["head"]), col, w, h)
+		_apply_pd_layer(weapon_sprite, int(_pd_rows["weapon"]), col, w, h)
+		_apply_pd_layer(offhand_sprite, int(_pd_rows["offhand"]), col, w, h)
+		return
 	sprite.region_rect = Rect2(frame_index * w, int(info.row) * h, w, h)
 	_sync_equipment_layers()
+
+func _apply_pd_layer(layer: Sprite2D, row_idx: int, col: int, w: int, h: int) -> void:
+	if layer == null:
+		return
+	if row_idx < 0:
+		layer.visible = false
+		return
+	layer.region_rect = Rect2(col * w, row_idx * h, w, h)
+	layer.visible = true
 
 func _process(delta: float) -> void:
 	if spec.is_empty() or sprite == null:
@@ -179,11 +245,9 @@ func _process(delta: float) -> void:
 	if _flash > 0.0:
 		_flash = maxf(0.0, _flash - delta)
 		var mod := Color(1.7, 0.85, 0.85) if _flash > 0.0 else Color.WHITE
-		sprite.modulate = mod
-		if weapon_sprite != null:
-			weapon_sprite.modulate = mod
-		if offhand_sprite != null:
-			offhand_sprite.modulate = mod
+		for layer: Sprite2D in [sprite, back_sprite, armor_sprite, head_sprite, weapon_sprite, offhand_sprite]:
+			if layer != null:
+				layer.modulate = mod
 	if absf(_recoil) > 0.05:
 		_recoil = move_toward(_recoil, 0.0, delta * 28.0)
 		_align_sprite()

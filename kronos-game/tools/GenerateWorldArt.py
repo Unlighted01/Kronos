@@ -6,7 +6,15 @@ from __future__ import annotations
 import math
 from pathlib import Path
 from PIL import Image, ImageDraw
-from GenerateHeroBuildings import draw_enhanced_blacksmith_frame, draw_redesigned_tavern_frame
+from GenerateHeroBuildings import (
+    draw_enhanced_blacksmith_frame,
+    draw_redesigned_tavern_frame,
+    draw_enhanced_town_hall_frame,
+    draw_enhanced_barracks_frame,
+    draw_enhanced_medical_camp_frame,
+    draw_enhanced_cottage,
+    draw_upgraded_portal_frame,
+)
 
 INK = "#383039"
 DEEP = "#1f1a1a"
@@ -1190,17 +1198,17 @@ def draw_portal_frame(frame: int = 0, variant: str = "expedition") -> Image.Imag
 
 
 def build_props_atlas() -> tuple[Image.Image, dict]:
-    """Pack town, woodland, mine, portal, enhanced Blacksmith & 2-story Tudor Tavern art into one shared prop texture."""
-    atlas = Image.new("RGBA", (1024, 804), (0, 0, 0, 0))
+    """Pack all 6 upgraded Town HQ buildings (idle + active/hover frames), woodland, mine & 8-frame portal art into one shared atlas."""
+    atlas = Image.new("RGBA", (1024, 1578), (0, 0, 0, 0))
     items: dict[str, dict] = {}
 
     def put(name: str, img: Image.Image, x: int, y: int, anchor: list[int]) -> None:
         atlas.paste(img, (x, y))
         items[name] = {"rect": [x, y, img.width, img.height], "anchor": anchor}
 
-    # Row 0 (y = 0)
-    for idx, st in enumerate(build_cottage_stages()):
-        put(f"cottage_{idx}", st, idx * 96, 0, [47, 70])
+    # Row 0 (y = 0): Upgraded Golden-Thatch Cottage 0..4 (96x86) + Oaks, Mines, Stones, Signpost, Fence
+    for idx in range(5):
+        put(f"cottage_{idx}", draw_enhanced_cottage(idx, 0, False), idx * 96, 0, [48, 83])
     put("oak_0", draw_oak(0), 480, 0, [36, 74])
     put("oak_1", draw_oak(1), 558, 0, [36, 74])
     put("mine_0", draw_mine_entrance(True), 636, 0, [45, 54])
@@ -1210,50 +1218,62 @@ def build_props_atlas() -> tuple[Image.Image, dict]:
     put("signpost", draw_signpost(), 924, 0, [6, 17])
     put("fence", draw_fence_segment(), 944, 0, [0, 11])
 
-    # Row 1 (y = 80): Smithy construction site + Town stations
-    put("smithy_site", draw_smithy_site(), 0, 80, [46, 68])
+    # Row 1 (y = 88): Smithy site, Tavern site + Town auxiliary stations
+    put("smithy_site", draw_smithy_site(), 0, 88, [46, 68])
+    put("tavern_site", draw_building_site(104, 86, "#d97852"), 100, 88, [52, 82])
     for f in range(4):
-        put(f"campfire_{f}", draw_campfire(f), 660 + f * 32, 80, [15, 24])
-    put("anvil_0", draw_anvil(False), 790, 80, [14, 22])
-    put("anvil_1", draw_anvil(True), 820, 80, [14, 22])
-    put("barrel_0", draw_quench_barrel(False), 852, 80, [9, 18])
-    put("barrel_1", draw_quench_barrel(True), 872, 80, [9, 18])
-    put("weapon_rack", draw_weapon_rack(), 894, 80, [15, 26])
-    put("notice_board", draw_town_hall_notice_board(), 928, 80, [11, 24])
-    put("training_dummy_0", draw_training_dummy(0), 954, 80, [11, 26])
-    put("training_dummy_1", draw_training_dummy(1), 978, 80, [11, 26])
+        put(f"campfire_{f}", draw_campfire(f), 660 + f * 32, 88, [15, 24])
+    put("anvil_0", draw_anvil(False), 790, 88, [14, 22])
+    put("anvil_1", draw_anvil(True), 820, 88, [14, 22])
+    put("barrel_0", draw_quench_barrel(False), 852, 88, [9, 18])
+    put("barrel_1", draw_quench_barrel(True), 872, 88, [9, 18])
+    put("weapon_rack", draw_weapon_rack(), 894, 88, [15, 26])
+    put("notice_board", draw_town_hall_notice_board(), 928, 88, [11, 24])
+    put("training_dummy_0", draw_training_dummy(0), 954, 88, [11, 26])
+    put("training_dummy_1", draw_training_dummy(1), 978, 88, [11, 26])
 
-    # Row 2 (y = 160): Town Hall (116x86) + Medical Camp animated frames (96x74)
-    put("town_hall_site", draw_building_site(116, 86, ROYAL_LT), 0, 160, [58, 82])
+    # Row 2 (y = 176): Guild Construction Sites + Herbal Cauldron
+    put("town_hall_site", draw_building_site(116, 86, ROYAL_LT), 0, 176, [58, 82])
+    put("barracks_site", draw_building_site(104, 82, CRIM_LT), 118, 176, [52, 78])
+    put("medical_camp_site", draw_building_site(96, 74, POTION_G), 224, 176, [48, 68])
     for f in range(4):
-        put(f"town_hall_{f}", draw_town_hall_frame(f), 118 + f * 118, 160, [58, 82])
-    for f in range(4):
-        put(f"medical_camp_{f}", draw_medical_camp_frame(f), 592 + f * 98, 160, [48, 68])
+        put(f"herb_cauldron_{f}", draw_herb_cauldron(f), 324 + f * 22, 176, [10, 20])
 
-    # Row 3 (y = 252): Barracks (104x82) + Medical Camp site + Herbal Cauldron + Portals
-    put("barracks_site", draw_building_site(104, 82, CRIM_LT), 0, 252, [52, 78])
-    for f in range(4):
-        put(f"barracks_{f}", draw_barracks_frame(f), 106 + f * 106, 252, [52, 78])
-    put("medical_camp_site", draw_building_site(96, 74, POTION_G), 532, 252, [48, 68])
-    for f in range(4):
-        put(f"herb_cauldron_{f}", draw_herb_cauldron(f), 632 + f * 22, 252, [10, 20])
-    for f in range(2):
-        put(f"expedition_portal_{f}", draw_portal_frame(f, "expedition"), 728 + f * 60, 268, [29, 60])
-        put(f"return_portal_{f}", draw_portal_frame(f, "return"), 852 + f * 60, 268, [29, 60])
-        put(f"monster_portal_{f}", draw_portal_frame(f, "monster"), f * 60, 342, [29, 60])
-
-    # Row 4 (y = 342): Tavern construction site right beside Monster Portal
-    put("tavern_site", draw_building_site(104, 86, "#d97852"), 124, 342, [52, 82])
-
-    # Rows 5-6 (y = 432, 522): Enhanced Blacksmith (8 idle + 8 active forge surge @ 92x87)
+    # Rows 3-4 (y = 264, 354): Enhanced Blacksmith (8 idle + 8 active forge surge @ 92x87)
     for f in range(8):
-        put(f"smithy_{f}", draw_enhanced_blacksmith_frame(f, False), f * 92, 432, [46, 85])
-        put(f"smithy_active_{f}", draw_enhanced_blacksmith_frame(f, True), f * 92, 522, [46, 85])
+        put(f"smithy_{f}", draw_enhanced_blacksmith_frame(f, False), f * 92, 264, [46, 85])
+        put(f"smithy_active_{f}", draw_enhanced_blacksmith_frame(f, True), f * 92, 354, [46, 85])
 
-    # Rows 7-8 (y = 612, 706): Redesigned 2-Story Tudor Tavern (8 idle + 8 lively open @ 104x92)
+    # Rows 5-6 (y = 444, 538): Redesigned 2-Story Tudor Tavern (8 idle + 8 lively open @ 104x92)
     for f in range(8):
-        put(f"tavern_{f}", draw_redesigned_tavern_frame(f, False), f * 104, 612, [52, 89])
-        put(f"tavern_open_{f}", draw_redesigned_tavern_frame(f, True), f * 104, 706, [52, 89])
+        put(f"tavern_{f}", draw_redesigned_tavern_frame(f, False), f * 104, 444, [52, 89])
+        put(f"tavern_open_{f}", draw_redesigned_tavern_frame(f, True), f * 104, 538, [52, 89])
+
+    # Rows 7-8 (y = 632, 726): Upgraded Royal Cobalt-Slate Town Hall (8 idle + 8 lively open @ 116x92)
+    for f in range(8):
+        put(f"town_hall_{f}", draw_enhanced_town_hall_frame(f, False), f * 116, 632, [58, 89])
+        put(f"town_hall_open_{f}", draw_enhanced_town_hall_frame(f, True), f * 116, 726, [58, 89])
+
+    # Rows 9-10 (y = 820, 912): Upgraded Stone Fortress Barracks (8 idle + 8 active training @ 108x90)
+    for f in range(8):
+        put(f"barracks_{f}", draw_enhanced_barracks_frame(f, False), f * 108, 820, [54, 87])
+        put(f"barracks_active_{f}", draw_enhanced_barracks_frame(f, True), f * 108, 912, [54, 87])
+
+    # Rows 11-12 (y = 1004, 1088): Upgraded Ivory & Crimson Medical Camp (8 idle + 8 active healing @ 98x82)
+    for f in range(8):
+        put(f"medical_camp_{f}", draw_enhanced_medical_camp_frame(f, False), f * 98, 1004, [49, 79])
+        put(f"medical_camp_active_{f}", draw_enhanced_medical_camp_frame(f, True), f * 98, 1088, [49, 79])
+
+    # Rows 13-14 (y = 1172, 1260): Master Stage 4 Cottage (8 idle + 8 open-door hover @ 96x86)
+    for f in range(8):
+        put(f"cottage_4_{f}", draw_enhanced_cottage(4, f, False), f * 96, 1172, [48, 83])
+        put(f"cottage_4_open_{f}", draw_enhanced_cottage(4, f, True), f * 96, 1260, [48, 83])
+
+    # Rows 15-17 (y = 1348, 1424, 1500): All 3 High-Detail 8-Frame Portals (68x74, anchor [34, 70])
+    for f in range(8):
+        put(f"expedition_portal_{f}", draw_upgraded_portal_frame(f, "expedition"), f * 68, 1348, [34, 70])
+        put(f"return_portal_{f}", draw_upgraded_portal_frame(f, "return"), f * 68, 1424, [34, 70])
+        put(f"monster_portal_{f}", draw_upgraded_portal_frame(f, "monster"), f * 68, 1500, [34, 70])
 
     return atlas, {"texture": "res://content/rpg/props.png", "items": items}
 

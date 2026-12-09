@@ -52,18 +52,30 @@ func set_active_state(value: bool) -> void:
 func _item_key() -> String:
 	match kind:
 		"cottage":
+			if stage >= 4:
+				var cf := 0 if reduced_motion else (_anim_frame % 8)
+				return ("cottage_4_open_%d" if is_lively() else "cottage_4_%d") % cf
 			return "cottage_%d" % clampi(stage, 0, 4)
 		"smithy":
 			if stage <= 0:
 				return "smithy_site"
-			var f := 0 if reduced_motion else (_anim_frame % 8)
-			return ("smithy_active_%d" if is_lively() else "smithy_%d") % f
+			var sf := 0 if reduced_motion else (_anim_frame % 8)
+			return ("smithy_active_%d" if is_lively() else "smithy_%d") % sf
 		"town_hall":
-			return "town_hall_site" if stage <= 0 else "town_hall_%d" % (0 if reduced_motion else (_anim_frame % 4))
+			if stage <= 0:
+				return "town_hall_site"
+			var thf := 0 if reduced_motion else (_anim_frame % 8)
+			return ("town_hall_open_%d" if is_lively() else "town_hall_%d") % thf
 		"barracks":
-			return "barracks_site" if stage <= 0 else "barracks_%d" % (0 if reduced_motion else (_anim_frame % 4))
+			if stage <= 0:
+				return "barracks_site"
+			var bf := 0 if reduced_motion else (_anim_frame % 8)
+			return ("barracks_active_%d" if is_lively() else "barracks_%d") % bf
 		"medical_camp":
-			return "medical_camp_site" if stage <= 0 else "medical_camp_%d" % (0 if reduced_motion else (_anim_frame % 4))
+			if stage <= 0:
+				return "medical_camp_site"
+			var mf := 0 if reduced_motion else (_anim_frame % 8)
+			return ("medical_camp_active_%d" if is_lively() else "medical_camp_%d") % mf
 		"tavern":
 			if stage <= 0:
 				return "tavern_site"
@@ -76,11 +88,11 @@ func _item_key() -> String:
 		"mine_entrance":
 			return "mine_%d" % (0 if reduced_motion else (_anim_frame % 2))
 		"expedition_portal":
-			return "expedition_portal_%d" % (0 if reduced_motion else (_anim_frame % 2))
+			return "expedition_portal_%d" % (0 if reduced_motion else (_anim_frame % 8))
 		"return_portal":
-			return "return_portal_%d" % (0 if reduced_motion else (_anim_frame % 2))
+			return "return_portal_%d" % (0 if reduced_motion else (_anim_frame % 8))
 		"monster_portal":
-			return "monster_portal_%d" % (0 if reduced_motion else (_anim_frame % 2))
+			return "monster_portal_%d" % (0 if reduced_motion else (_anim_frame % 8))
 		"campfire":
 			return "campfire_%d" % (0 if reduced_motion else (_anim_frame % 4))
 		"herb_cauldron":
@@ -187,17 +199,18 @@ func hit_rect() -> Rect2:
 
 func _frame_period() -> float:
 	match kind:
+		"cottage": return 0.24 if stage >= 4 else 0.0
 		"smithy": return 0.15 if is_lively() else 0.22
-		"town_hall": return 0.34
-		"barracks": return 0.26
-		"medical_camp": return 0.32
+		"town_hall": return 0.24
+		"barracks": return 0.18 if is_lively() else 0.22
+		"medical_camp": return 0.22
 		"tavern": return 0.22
 		"campfire": return 0.22
 		"herb_cauldron": return 0.28
 		"mine_entrance": return 0.55
-		"expedition_portal": return 0.42
-		"return_portal": return 0.42
-		"monster_portal": return 0.36
+		"expedition_portal": return 0.15
+		"return_portal": return 0.15
+		"monster_portal": return 0.13
 		"oak": return 0.95
 		"stone_deposit": return 0.65
 		_: return 0.0

@@ -67,6 +67,10 @@ func set_visual_equipment(equip_tex: Texture2D, equip_meta: Dictionary, weapon_i
 	if actor != null:
 		actor.set_equipment(equip_tex, equip_meta, weapon_id, offhand_id)
 
+func set_paperdoll_loadout(back_key: String, armor_key: String, head_key: String, weapon_key: String, offhand_key: String, logical_weapon_id: String, logical_offhand_id := "") -> void:
+	if actor != null:
+		actor.set_paperdoll_loadout(back_key, armor_key, head_key, weapon_key, offhand_key, logical_weapon_id, logical_offhand_id)
+
 func is_melee_role() -> bool:
 	return combat_role == "melee"
 
@@ -202,6 +206,6 @@ func _draw() -> void:
 	if alive and not incapacitated and hp >= max_hp:
 		return
 	var ratio := clampf(float(hp) / float(maxi(1, max_hp)), 0.0, 1.0)
-	draw_rect(Rect2(-11, -30, 22, 4), Color(0.10, 0.11, 0.14, 0.92))
+	draw_rect(Rect2(-11, -31, 22, 4), Color(0.10, 0.11, 0.14, 0.92))
 	var fill_col := Color("6e747c") if incapacitated else (Color("79b86b") if ratio > 0.35 else Color("e07b42"))
-	draw_rect(Rect2(-10, -29, int(roundf(20.0 * ratio)), 2), fill_col)
+	draw_rect(Rect2(-10, -30, int(roundf(20.0 * ratio)), 2), fill_col)

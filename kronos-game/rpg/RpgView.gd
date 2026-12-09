@@ -146,7 +146,7 @@ func _process(delta: float) -> void:
 	var point := display.get_local_mouse_position()
 	var over_world := _pointer_in_window and display.get_rect().size.x > 0 and Rect2(Vector2.ZERO, display.size).has_point(point)
 	var allow_hover := over_world and not _world_panning and not _win_dragging and not hud.captures_point(point)
-	for hkey: String in ["tavern", "smithy"]:
+	for hkey: String in ["cottage", "tavern", "smithy", "town_hall", "barracks", "medical_camp"]:
 		var bprop := world.props.get(hkey) as Node2D
 		if is_instance_valid(bprop) and bprop.visible:
 			bprop.set_hover_pointer(point, allow_hover)

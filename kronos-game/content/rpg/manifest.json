@@ -3,1759 +3,405 @@
   "actors": {
     "paladin": {
       "texture": "res://content/rpg/actors/heroes.png",
+      "mode": "paperdoll_6layer",
       "cell": [
-        100,
-        100
+        52,
+        48
       ],
-      "foot_y": 60,
-      "center_x": 50,
+      "foot_y": 44,
+      "center_x": 24,
+      "base_row": 0,
+      "rows": {
+        "base:alden": 0,
+        "base:lyra": 1,
+        "base:soren": 2,
+        "back:crimson_cape": 3,
+        "back:royal_mantle": 4,
+        "back:oak_quiver": 5,
+        "back:leaf_cloak": 6,
+        "back:shadow_mantle": 7,
+        "back:arcane_stole": 8,
+        "back:sage_cloak": 9,
+        "armor:paladin_t1": 10,
+        "armor:paladin_t2": 11,
+        "armor:paladin_t3": 12,
+        "armor:ranger_t1": 13,
+        "armor:ranger_t2": 14,
+        "armor:ranger_t3": 15,
+        "armor:mage_t1": 16,
+        "armor:mage_t2": 17,
+        "armor:mage_t3": 18,
+        "head:paladin_t1": 19,
+        "head:paladin_t2": 20,
+        "head:paladin_t3": 21,
+        "head:ranger_t1": 22,
+        "head:ranger_t2": 23,
+        "head:ranger_t3": 24,
+        "head:mage_t1": 25,
+        "head:mage_t2": 26,
+        "head:mage_t3": 27,
+        "weapon:iron_mace": 28,
+        "weapon:sunblade": 29,
+        "weapon:runehammer": 30,
+        "weapon:oak_bow": 31,
+        "weapon:elven_bow": 32,
+        "weapon:void_bow": 33,
+        "weapon:sapphire_staff": 34,
+        "weapon:star_staff": 35,
+        "weapon:astral_staff": 36,
+        "offhand:sunshield": 37,
+        "offhand:radiant_kite": 38,
+        "offhand:aegis_tower": 39,
+        "offhand:floating_tome": 40
+      },
       "clips": {
         "idle": {
-          "row": 0,
+          "col_start": 0,
           "frames": 6,
-          "fps": 8,
-          "loop": true,
-          "sockets": [
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -8
-              ],
-              "o": [
-                "idle",
-                -6,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -8
-              ],
-              "o": [
-                "idle",
-                -6,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -8
-              ],
-              "o": [
-                "idle",
-                -6,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            }
-          ]
+          "fps": 7,
+          "loop": true
         },
         "walk": {
-          "row": 1,
-          "frames": 8,
+          "col_start": 6,
+          "frames": 6,
           "fps": 10,
-          "loop": true,
-          "sockets": [
-            {
-              "w": [
-                "rest",
-                4,
-                -10
-              ],
-              "o": [
-                "idle",
-                -5,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                4,
-                -11
-              ],
-              "o": [
-                "idle",
-                -5,
-                -9
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -12
-              ],
-              "o": [
-                "idle",
-                -6,
-                -9
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                6,
-                -8
-              ],
-              "o": [
-                "idle",
-                -7,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                6,
-                -10
-              ],
-              "o": [
-                "idle",
-                -7,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                6,
-                -12
-              ],
-              "o": [
-                "idle",
-                -7,
-                -9
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                5,
-                -12
-              ],
-              "o": [
-                "idle",
-                -6,
-                -9
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                4,
-                -8
-              ],
-              "o": [
-                "idle",
-                -5,
-                -6
-              ]
-            }
-          ]
+          "loop": true
         },
         "attack01": {
-          "row": 2,
+          "col_start": 12,
           "frames": 6,
           "fps": 12,
           "loop": false,
-          "sockets": [
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "raised",
-                4,
-                -12
-              ],
-              "o": [
-                "raised",
-                -8,
-                -8
-              ]
-            },
-            {
-              "w": [
-                "cocked",
-                3,
-                -13
-              ],
-              "o": [
-                "raised",
-                -9,
-                -8
-              ]
-            },
-            {
-              "w": [
-                "",
-                7,
-                -9
-              ],
-              "o": [
-                "fwd",
-                -5,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "follow",
-                7,
-                -9
-              ],
-              "o": [
-                "idle",
-                -5,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "follow",
-                7,
-                -10
-              ],
-              "o": [
-                "idle",
-                -5,
-                -7
-              ]
-            }
-          ],
-          "hit_frame": 3
+          "hit_frame": 2
         },
         "attack02": {
-          "row": 3,
+          "col_start": 18,
           "frames": 6,
           "fps": 12,
           "loop": false,
-          "sockets": [
-            {
-              "w": [
-                "dip",
-                5,
-                -9
-              ],
-              "o": [
-                "idle",
-                -6,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "raised",
-                5,
-                -17
-              ],
-              "o": [
-                "raised",
-                -6,
-                -13
-              ]
-            },
-            {
-              "w": [
-                "cocked",
-                6,
-                -20
-              ],
-              "o": [
-                "raised",
-                -5,
-                -15
-              ]
-            },
-            {
-              "w": [
-                "plant",
-                7,
-                -9
-              ],
-              "o": [
-                "fwd",
-                -5,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "plant",
-                7,
-                -9
-              ],
-              "o": [
-                "idle",
-                -4,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                7,
-                -10
-              ],
-              "o": [
-                "idle",
-                -5,
-                -7
-              ]
-            }
-          ],
-          "hit_frame": 3
+          "hit_frame": 2
         },
         "attack03": {
-          "row": 4,
-          "frames": 9,
-          "fps": 12,
+          "col_start": 24,
+          "frames": 6,
+          "fps": 11,
           "loop": false,
-          "sockets": [
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "cast",
-                4,
-                -12
-              ],
-              "o": [
-                "raised",
-                -7,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "cast",
-                4,
-                -12
-              ],
-              "o": [
-                "raised",
-                -7,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "cast",
-                2,
-                -12
-              ],
-              "o": [
-                "raised",
-                -8,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "cast",
-                2,
-                -12
-              ],
-              "o": [
-                "raised",
-                -8,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "cast",
-                5,
-                -9
-              ],
-              "o": [
-                "fwd",
-                -7,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "cast",
-                10,
-                -10
-              ],
-              "o": [
-                "fwd",
-                -5,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                8,
-                -10
-              ],
-              "o": [
-                "idle",
-                -5,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            }
-          ],
-          "hit_frame": 6
+          "hit_frame": 2
         },
         "hurt": {
-          "row": 5,
+          "col_start": 30,
           "frames": 4,
-          "fps": 10,
-          "loop": false,
-          "sockets": [
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                2,
-                -10
-              ],
-              "o": [
-                "raised",
-                -9,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                4,
-                -9
-              ],
-              "o": [
-                "idle",
-                -7,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            }
-          ]
+          "fps": 11,
+          "loop": false
         },
         "death": {
-          "row": 6,
+          "col_start": 34,
           "frames": 4,
           "fps": 8,
-          "loop": false,
-          "sockets": [
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                6,
-                -7
-              ],
-              "o": [
-                "idle",
-                -5,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "",
-                0,
-                0
-              ],
-              "o": [
-                "",
-                0,
-                0
-              ]
-            },
-            {
-              "w": [
-                "",
-                0,
-                0
-              ],
-              "o": [
-                "",
-                0,
-                0
-              ]
-            }
-          ]
+          "loop": false
         }
       }
     },
     "ranger": {
       "texture": "res://content/rpg/actors/heroes.png",
+      "mode": "paperdoll_6layer",
       "cell": [
-        100,
-        100
+        52,
+        48
       ],
-      "foot_y": 60,
-      "center_x": 50,
+      "foot_y": 44,
+      "center_x": 24,
+      "base_row": 1,
+      "rows": {
+        "base:alden": 0,
+        "base:lyra": 1,
+        "base:soren": 2,
+        "back:crimson_cape": 3,
+        "back:royal_mantle": 4,
+        "back:oak_quiver": 5,
+        "back:leaf_cloak": 6,
+        "back:shadow_mantle": 7,
+        "back:arcane_stole": 8,
+        "back:sage_cloak": 9,
+        "armor:paladin_t1": 10,
+        "armor:paladin_t2": 11,
+        "armor:paladin_t3": 12,
+        "armor:ranger_t1": 13,
+        "armor:ranger_t2": 14,
+        "armor:ranger_t3": 15,
+        "armor:mage_t1": 16,
+        "armor:mage_t2": 17,
+        "armor:mage_t3": 18,
+        "head:paladin_t1": 19,
+        "head:paladin_t2": 20,
+        "head:paladin_t3": 21,
+        "head:ranger_t1": 22,
+        "head:ranger_t2": 23,
+        "head:ranger_t3": 24,
+        "head:mage_t1": 25,
+        "head:mage_t2": 26,
+        "head:mage_t3": 27,
+        "weapon:iron_mace": 28,
+        "weapon:sunblade": 29,
+        "weapon:runehammer": 30,
+        "weapon:oak_bow": 31,
+        "weapon:elven_bow": 32,
+        "weapon:void_bow": 33,
+        "weapon:sapphire_staff": 34,
+        "weapon:star_staff": 35,
+        "weapon:astral_staff": 36,
+        "offhand:sunshield": 37,
+        "offhand:radiant_kite": 38,
+        "offhand:aegis_tower": 39,
+        "offhand:floating_tome": 40
+      },
       "clips": {
         "idle": {
-          "row": 7,
+          "col_start": 0,
           "frames": 6,
-          "fps": 8,
-          "loop": true,
-          "sockets": [
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -8
-              ],
-              "o": [
-                "idle",
-                -6,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -8
-              ],
-              "o": [
-                "idle",
-                -6,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -8
-              ],
-              "o": [
-                "idle",
-                -6,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            }
-          ]
+          "fps": 7,
+          "loop": true
         },
         "walk": {
-          "row": 8,
-          "frames": 8,
+          "col_start": 6,
+          "frames": 6,
           "fps": 10,
-          "loop": true,
-          "sockets": [
-            {
-              "w": [
-                "rest",
-                4,
-                -10
-              ],
-              "o": [
-                "idle",
-                -5,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                4,
-                -11
-              ],
-              "o": [
-                "idle",
-                -5,
-                -9
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -12
-              ],
-              "o": [
-                "idle",
-                -6,
-                -9
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                6,
-                -8
-              ],
-              "o": [
-                "idle",
-                -7,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                6,
-                -10
-              ],
-              "o": [
-                "idle",
-                -7,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                6,
-                -12
-              ],
-              "o": [
-                "idle",
-                -7,
-                -9
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                5,
-                -12
-              ],
-              "o": [
-                "idle",
-                -6,
-                -9
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                4,
-                -8
-              ],
-              "o": [
-                "idle",
-                -5,
-                -6
-              ]
-            }
-          ]
+          "loop": true
         },
         "attack01": {
-          "row": 9,
+          "col_start": 12,
           "frames": 6,
           "fps": 12,
           "loop": false,
-          "sockets": [
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "raised",
-                4,
-                -12
-              ],
-              "o": [
-                "raised",
-                -8,
-                -8
-              ]
-            },
-            {
-              "w": [
-                "cocked",
-                3,
-                -13
-              ],
-              "o": [
-                "raised",
-                -9,
-                -8
-              ]
-            },
-            {
-              "w": [
-                "",
-                7,
-                -9
-              ],
-              "o": [
-                "fwd",
-                -5,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "follow",
-                7,
-                -9
-              ],
-              "o": [
-                "idle",
-                -5,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "follow",
-                7,
-                -10
-              ],
-              "o": [
-                "idle",
-                -5,
-                -7
-              ]
-            }
-          ],
-          "hit_frame": 3
+          "hit_frame": 2
         },
         "attack02": {
-          "row": 10,
+          "col_start": 18,
           "frames": 6,
           "fps": 12,
           "loop": false,
-          "sockets": [
-            {
-              "w": [
-                "dip",
-                5,
-                -9
-              ],
-              "o": [
-                "idle",
-                -6,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "raised",
-                5,
-                -17
-              ],
-              "o": [
-                "raised",
-                -6,
-                -13
-              ]
-            },
-            {
-              "w": [
-                "cocked",
-                6,
-                -20
-              ],
-              "o": [
-                "raised",
-                -5,
-                -15
-              ]
-            },
-            {
-              "w": [
-                "plant",
-                7,
-                -9
-              ],
-              "o": [
-                "fwd",
-                -5,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "plant",
-                7,
-                -9
-              ],
-              "o": [
-                "idle",
-                -4,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                7,
-                -10
-              ],
-              "o": [
-                "idle",
-                -5,
-                -7
-              ]
-            }
-          ],
-          "hit_frame": 3
+          "hit_frame": 2
         },
         "attack03": {
-          "row": 11,
-          "frames": 9,
-          "fps": 12,
+          "col_start": 24,
+          "frames": 6,
+          "fps": 11,
           "loop": false,
-          "sockets": [
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "cast",
-                4,
-                -12
-              ],
-              "o": [
-                "raised",
-                -7,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "cast",
-                4,
-                -12
-              ],
-              "o": [
-                "raised",
-                -7,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "cast",
-                2,
-                -12
-              ],
-              "o": [
-                "raised",
-                -8,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "cast",
-                2,
-                -12
-              ],
-              "o": [
-                "raised",
-                -8,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "cast",
-                5,
-                -9
-              ],
-              "o": [
-                "fwd",
-                -7,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "cast",
-                10,
-                -10
-              ],
-              "o": [
-                "fwd",
-                -5,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                8,
-                -10
-              ],
-              "o": [
-                "idle",
-                -5,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            }
-          ],
-          "hit_frame": 6
+          "hit_frame": 2
         },
         "hurt": {
-          "row": 12,
+          "col_start": 30,
           "frames": 4,
-          "fps": 10,
-          "loop": false,
-          "sockets": [
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                2,
-                -10
-              ],
-              "o": [
-                "raised",
-                -9,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                4,
-                -9
-              ],
-              "o": [
-                "idle",
-                -7,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            }
-          ]
+          "fps": 11,
+          "loop": false
         },
         "death": {
-          "row": 13,
+          "col_start": 34,
           "frames": 4,
           "fps": 8,
-          "loop": false,
-          "sockets": [
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                6,
-                -7
-              ],
-              "o": [
-                "idle",
-                -5,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "",
-                0,
-                0
-              ],
-              "o": [
-                "",
-                0,
-                0
-              ]
-            },
-            {
-              "w": [
-                "",
-                0,
-                0
-              ],
-              "o": [
-                "",
-                0,
-                0
-              ]
-            }
-          ]
+          "loop": false
         }
       }
     },
     "mage": {
       "texture": "res://content/rpg/actors/heroes.png",
+      "mode": "paperdoll_6layer",
       "cell": [
-        100,
-        100
+        52,
+        48
       ],
-      "foot_y": 60,
-      "center_x": 50,
+      "foot_y": 44,
+      "center_x": 24,
+      "base_row": 2,
+      "rows": {
+        "base:alden": 0,
+        "base:lyra": 1,
+        "base:soren": 2,
+        "back:crimson_cape": 3,
+        "back:royal_mantle": 4,
+        "back:oak_quiver": 5,
+        "back:leaf_cloak": 6,
+        "back:shadow_mantle": 7,
+        "back:arcane_stole": 8,
+        "back:sage_cloak": 9,
+        "armor:paladin_t1": 10,
+        "armor:paladin_t2": 11,
+        "armor:paladin_t3": 12,
+        "armor:ranger_t1": 13,
+        "armor:ranger_t2": 14,
+        "armor:ranger_t3": 15,
+        "armor:mage_t1": 16,
+        "armor:mage_t2": 17,
+        "armor:mage_t3": 18,
+        "head:paladin_t1": 19,
+        "head:paladin_t2": 20,
+        "head:paladin_t3": 21,
+        "head:ranger_t1": 22,
+        "head:ranger_t2": 23,
+        "head:ranger_t3": 24,
+        "head:mage_t1": 25,
+        "head:mage_t2": 26,
+        "head:mage_t3": 27,
+        "weapon:iron_mace": 28,
+        "weapon:sunblade": 29,
+        "weapon:runehammer": 30,
+        "weapon:oak_bow": 31,
+        "weapon:elven_bow": 32,
+        "weapon:void_bow": 33,
+        "weapon:sapphire_staff": 34,
+        "weapon:star_staff": 35,
+        "weapon:astral_staff": 36,
+        "offhand:sunshield": 37,
+        "offhand:radiant_kite": 38,
+        "offhand:aegis_tower": 39,
+        "offhand:floating_tome": 40
+      },
       "clips": {
         "idle": {
-          "row": 14,
+          "col_start": 0,
           "frames": 6,
-          "fps": 8,
-          "loop": true,
-          "sockets": [
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -8
-              ],
-              "o": [
-                "idle",
-                -6,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -8
-              ],
-              "o": [
-                "idle",
-                -6,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -8
-              ],
-              "o": [
-                "idle",
-                -6,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            }
-          ]
+          "fps": 7,
+          "loop": true
         },
         "walk": {
-          "row": 15,
-          "frames": 8,
+          "col_start": 6,
+          "frames": 6,
           "fps": 10,
-          "loop": true,
-          "sockets": [
-            {
-              "w": [
-                "rest",
-                4,
-                -10
-              ],
-              "o": [
-                "idle",
-                -5,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                4,
-                -11
-              ],
-              "o": [
-                "idle",
-                -5,
-                -9
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -12
-              ],
-              "o": [
-                "idle",
-                -6,
-                -9
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                6,
-                -8
-              ],
-              "o": [
-                "idle",
-                -7,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                6,
-                -10
-              ],
-              "o": [
-                "idle",
-                -7,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                6,
-                -12
-              ],
-              "o": [
-                "idle",
-                -7,
-                -9
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                5,
-                -12
-              ],
-              "o": [
-                "idle",
-                -6,
-                -9
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                4,
-                -8
-              ],
-              "o": [
-                "idle",
-                -5,
-                -6
-              ]
-            }
-          ]
+          "loop": true
         },
         "attack01": {
-          "row": 16,
+          "col_start": 12,
           "frames": 6,
           "fps": 12,
           "loop": false,
-          "sockets": [
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "raised",
-                4,
-                -12
-              ],
-              "o": [
-                "raised",
-                -8,
-                -8
-              ]
-            },
-            {
-              "w": [
-                "cocked",
-                3,
-                -13
-              ],
-              "o": [
-                "raised",
-                -9,
-                -8
-              ]
-            },
-            {
-              "w": [
-                "",
-                7,
-                -9
-              ],
-              "o": [
-                "fwd",
-                -5,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "follow",
-                7,
-                -9
-              ],
-              "o": [
-                "idle",
-                -5,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "follow",
-                7,
-                -10
-              ],
-              "o": [
-                "idle",
-                -5,
-                -7
-              ]
-            }
-          ],
-          "hit_frame": 3
+          "hit_frame": 2
         },
         "attack02": {
-          "row": 17,
+          "col_start": 18,
           "frames": 6,
           "fps": 12,
           "loop": false,
-          "sockets": [
-            {
-              "w": [
-                "dip",
-                5,
-                -9
-              ],
-              "o": [
-                "idle",
-                -6,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "raised",
-                5,
-                -17
-              ],
-              "o": [
-                "raised",
-                -6,
-                -13
-              ]
-            },
-            {
-              "w": [
-                "cocked",
-                6,
-                -20
-              ],
-              "o": [
-                "raised",
-                -5,
-                -15
-              ]
-            },
-            {
-              "w": [
-                "plant",
-                7,
-                -9
-              ],
-              "o": [
-                "fwd",
-                -5,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "plant",
-                7,
-                -9
-              ],
-              "o": [
-                "idle",
-                -4,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                7,
-                -10
-              ],
-              "o": [
-                "idle",
-                -5,
-                -7
-              ]
-            }
-          ],
-          "hit_frame": 3
+          "hit_frame": 2
         },
         "attack03": {
-          "row": 18,
-          "frames": 9,
-          "fps": 12,
+          "col_start": 24,
+          "frames": 6,
+          "fps": 11,
           "loop": false,
-          "sockets": [
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "cast",
-                4,
-                -12
-              ],
-              "o": [
-                "raised",
-                -7,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "cast",
-                4,
-                -12
-              ],
-              "o": [
-                "raised",
-                -7,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "cast",
-                2,
-                -12
-              ],
-              "o": [
-                "raised",
-                -8,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "cast",
-                2,
-                -12
-              ],
-              "o": [
-                "raised",
-                -8,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "cast",
-                5,
-                -9
-              ],
-              "o": [
-                "fwd",
-                -7,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "cast",
-                10,
-                -10
-              ],
-              "o": [
-                "fwd",
-                -5,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                8,
-                -10
-              ],
-              "o": [
-                "idle",
-                -5,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            }
-          ],
-          "hit_frame": 6
+          "hit_frame": 2
         },
         "hurt": {
-          "row": 19,
+          "col_start": 30,
           "frames": 4,
-          "fps": 10,
-          "loop": false,
-          "sockets": [
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                2,
-                -10
-              ],
-              "o": [
-                "raised",
-                -9,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                4,
-                -9
-              ],
-              "o": [
-                "idle",
-                -7,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            }
-          ]
+          "fps": 11,
+          "loop": false
         },
         "death": {
-          "row": 20,
+          "col_start": 34,
           "frames": 4,
           "fps": 8,
+          "loop": false
+        }
+      }
+    },
+    "civilian": {
+      "texture": "res://content/rpg/actors/heroes.png",
+      "mode": "paperdoll_6layer",
+      "cell": [
+        52,
+        48
+      ],
+      "foot_y": 44,
+      "center_x": 24,
+      "base_row": 0,
+      "rows": {
+        "base:alden": 0,
+        "base:lyra": 1,
+        "base:soren": 2,
+        "back:crimson_cape": 3,
+        "back:royal_mantle": 4,
+        "back:oak_quiver": 5,
+        "back:leaf_cloak": 6,
+        "back:shadow_mantle": 7,
+        "back:arcane_stole": 8,
+        "back:sage_cloak": 9,
+        "armor:paladin_t1": 10,
+        "armor:paladin_t2": 11,
+        "armor:paladin_t3": 12,
+        "armor:ranger_t1": 13,
+        "armor:ranger_t2": 14,
+        "armor:ranger_t3": 15,
+        "armor:mage_t1": 16,
+        "armor:mage_t2": 17,
+        "armor:mage_t3": 18,
+        "head:paladin_t1": 19,
+        "head:paladin_t2": 20,
+        "head:paladin_t3": 21,
+        "head:ranger_t1": 22,
+        "head:ranger_t2": 23,
+        "head:ranger_t3": 24,
+        "head:mage_t1": 25,
+        "head:mage_t2": 26,
+        "head:mage_t3": 27,
+        "weapon:iron_mace": 28,
+        "weapon:sunblade": 29,
+        "weapon:runehammer": 30,
+        "weapon:oak_bow": 31,
+        "weapon:elven_bow": 32,
+        "weapon:void_bow": 33,
+        "weapon:sapphire_staff": 34,
+        "weapon:star_staff": 35,
+        "weapon:astral_staff": 36,
+        "offhand:sunshield": 37,
+        "offhand:radiant_kite": 38,
+        "offhand:aegis_tower": 39,
+        "offhand:floating_tome": 40
+      },
+      "clips": {
+        "idle": {
+          "col_start": 0,
+          "frames": 6,
+          "fps": 7,
+          "loop": true
+        },
+        "walk": {
+          "col_start": 6,
+          "frames": 6,
+          "fps": 10,
+          "loop": true
+        },
+        "attack01": {
+          "col_start": 12,
+          "frames": 6,
+          "fps": 12,
           "loop": false,
-          "sockets": [
-            {
-              "w": [
-                "rest",
-                5,
-                -10
-              ],
-              "o": [
-                "idle",
-                -6,
-                -7
-              ]
-            },
-            {
-              "w": [
-                "dip",
-                6,
-                -7
-              ],
-              "o": [
-                "idle",
-                -5,
-                -6
-              ]
-            },
-            {
-              "w": [
-                "",
-                0,
-                0
-              ],
-              "o": [
-                "",
-                0,
-                0
-              ]
-            },
-            {
-              "w": [
-                "",
-                0,
-                0
-              ],
-              "o": [
-                "",
-                0,
-                0
-              ]
-            }
-          ]
+          "hit_frame": 2
+        },
+        "attack02": {
+          "col_start": 18,
+          "frames": 6,
+          "fps": 12,
+          "loop": false,
+          "hit_frame": 2
+        },
+        "attack03": {
+          "col_start": 24,
+          "frames": 6,
+          "fps": 11,
+          "loop": false,
+          "hit_frame": 2
+        },
+        "hurt": {
+          "col_start": 30,
+          "frames": 4,
+          "fps": 11,
+          "loop": false
+        },
+        "death": {
+          "col_start": 34,
+          "frames": 4,
+          "fps": 8,
+          "loop": false
         }
       }
     },
@@ -4730,60 +3376,60 @@
         "rect": [
           0,
           0,
-          94,
-          76
+          96,
+          86
         ],
         "anchor": [
-          47,
-          70
+          48,
+          83
         ]
       },
       "cottage_1": {
         "rect": [
           96,
           0,
-          94,
-          76
+          96,
+          86
         ],
         "anchor": [
-          47,
-          70
+          48,
+          83
         ]
       },
       "cottage_2": {
         "rect": [
           192,
           0,
-          94,
-          76
+          96,
+          86
         ],
         "anchor": [
-          47,
-          70
+          48,
+          83
         ]
       },
       "cottage_3": {
         "rect": [
           288,
           0,
-          94,
-          76
+          96,
+          86
         ],
         "anchor": [
-          47,
-          70
+          48,
+          83
         ]
       },
       "cottage_4": {
         "rect": [
           384,
           0,
-          94,
-          76
+          96,
+          86
         ],
         "anchor": [
-          47,
-          70
+          48,
+          83
         ]
       },
       "oak_0": {
@@ -4885,7 +3531,7 @@
       "smithy_site": {
         "rect": [
           0,
-          80,
+          88,
           92,
           74
         ],
@@ -4894,10 +3540,22 @@
           68
         ]
       },
+      "tavern_site": {
+        "rect": [
+          100,
+          88,
+          104,
+          86
+        ],
+        "anchor": [
+          52,
+          82
+        ]
+      },
       "campfire_0": {
         "rect": [
           660,
-          80,
+          88,
           30,
           26
         ],
@@ -4909,7 +3567,7 @@
       "campfire_1": {
         "rect": [
           692,
-          80,
+          88,
           30,
           26
         ],
@@ -4921,7 +3579,7 @@
       "campfire_2": {
         "rect": [
           724,
-          80,
+          88,
           30,
           26
         ],
@@ -4933,7 +3591,7 @@
       "campfire_3": {
         "rect": [
           756,
-          80,
+          88,
           30,
           26
         ],
@@ -4945,7 +3603,7 @@
       "anvil_0": {
         "rect": [
           790,
-          80,
+          88,
           28,
           24
         ],
@@ -4957,7 +3615,7 @@
       "anvil_1": {
         "rect": [
           820,
-          80,
+          88,
           28,
           24
         ],
@@ -4969,7 +3627,7 @@
       "barrel_0": {
         "rect": [
           852,
-          80,
+          88,
           18,
           20
         ],
@@ -4981,7 +3639,7 @@
       "barrel_1": {
         "rect": [
           872,
-          80,
+          88,
           18,
           20
         ],
@@ -4993,7 +3651,7 @@
       "weapon_rack": {
         "rect": [
           894,
-          80,
+          88,
           30,
           28
         ],
@@ -5005,7 +3663,7 @@
       "notice_board": {
         "rect": [
           928,
-          80,
+          88,
           22,
           26
         ],
@@ -5017,7 +3675,7 @@
       "training_dummy_0": {
         "rect": [
           954,
-          80,
+          88,
           22,
           28
         ],
@@ -5029,7 +3687,7 @@
       "training_dummy_1": {
         "rect": [
           978,
-          80,
+          88,
           22,
           28
         ],
@@ -5041,163 +3699,19 @@
       "town_hall_site": {
         "rect": [
           0,
-          160,
+          176,
           116,
           86
         ],
         "anchor": [
           58,
           82
-        ]
-      },
-      "town_hall_0": {
-        "rect": [
-          118,
-          160,
-          116,
-          86
-        ],
-        "anchor": [
-          58,
-          82
-        ]
-      },
-      "town_hall_1": {
-        "rect": [
-          236,
-          160,
-          116,
-          86
-        ],
-        "anchor": [
-          58,
-          82
-        ]
-      },
-      "town_hall_2": {
-        "rect": [
-          354,
-          160,
-          116,
-          86
-        ],
-        "anchor": [
-          58,
-          82
-        ]
-      },
-      "town_hall_3": {
-        "rect": [
-          472,
-          160,
-          116,
-          86
-        ],
-        "anchor": [
-          58,
-          82
-        ]
-      },
-      "medical_camp_0": {
-        "rect": [
-          592,
-          160,
-          96,
-          74
-        ],
-        "anchor": [
-          48,
-          68
-        ]
-      },
-      "medical_camp_1": {
-        "rect": [
-          690,
-          160,
-          96,
-          74
-        ],
-        "anchor": [
-          48,
-          68
-        ]
-      },
-      "medical_camp_2": {
-        "rect": [
-          788,
-          160,
-          96,
-          74
-        ],
-        "anchor": [
-          48,
-          68
-        ]
-      },
-      "medical_camp_3": {
-        "rect": [
-          886,
-          160,
-          96,
-          74
-        ],
-        "anchor": [
-          48,
-          68
         ]
       },
       "barracks_site": {
         "rect": [
-          0,
-          252,
-          104,
-          82
-        ],
-        "anchor": [
-          52,
-          78
-        ]
-      },
-      "barracks_0": {
-        "rect": [
-          106,
-          252,
-          104,
-          82
-        ],
-        "anchor": [
-          52,
-          78
-        ]
-      },
-      "barracks_1": {
-        "rect": [
-          212,
-          252,
-          104,
-          82
-        ],
-        "anchor": [
-          52,
-          78
-        ]
-      },
-      "barracks_2": {
-        "rect": [
-          318,
-          252,
-          104,
-          82
-        ],
-        "anchor": [
-          52,
-          78
-        ]
-      },
-      "barracks_3": {
-        "rect": [
-          424,
-          252,
+          118,
+          176,
           104,
           82
         ],
@@ -5208,8 +3722,8 @@
       },
       "medical_camp_site": {
         "rect": [
-          532,
-          252,
+          224,
+          176,
           96,
           74
         ],
@@ -5220,8 +3734,8 @@
       },
       "herb_cauldron_0": {
         "rect": [
-          632,
-          252,
+          324,
+          176,
           20,
           22
         ],
@@ -5232,8 +3746,8 @@
       },
       "herb_cauldron_1": {
         "rect": [
-          654,
-          252,
+          346,
+          176,
           20,
           22
         ],
@@ -5244,8 +3758,8 @@
       },
       "herb_cauldron_2": {
         "rect": [
-          676,
-          252,
+          368,
+          176,
           20,
           22
         ],
@@ -5256,8 +3770,8 @@
       },
       "herb_cauldron_3": {
         "rect": [
-          698,
-          252,
+          390,
+          176,
           20,
           22
         ],
@@ -5266,94 +3780,10 @@
           20
         ]
       },
-      "expedition_portal_0": {
-        "rect": [
-          728,
-          268,
-          58,
-          64
-        ],
-        "anchor": [
-          29,
-          60
-        ]
-      },
-      "return_portal_0": {
-        "rect": [
-          852,
-          268,
-          58,
-          64
-        ],
-        "anchor": [
-          29,
-          60
-        ]
-      },
-      "monster_portal_0": {
-        "rect": [
-          0,
-          342,
-          58,
-          64
-        ],
-        "anchor": [
-          29,
-          60
-        ]
-      },
-      "expedition_portal_1": {
-        "rect": [
-          788,
-          268,
-          58,
-          64
-        ],
-        "anchor": [
-          29,
-          60
-        ]
-      },
-      "return_portal_1": {
-        "rect": [
-          912,
-          268,
-          58,
-          64
-        ],
-        "anchor": [
-          29,
-          60
-        ]
-      },
-      "monster_portal_1": {
-        "rect": [
-          60,
-          342,
-          58,
-          64
-        ],
-        "anchor": [
-          29,
-          60
-        ]
-      },
-      "tavern_site": {
-        "rect": [
-          124,
-          342,
-          104,
-          86
-        ],
-        "anchor": [
-          52,
-          82
-        ]
-      },
       "smithy_0": {
         "rect": [
           0,
-          432,
+          264,
           92,
           87
         ],
@@ -5365,7 +3795,7 @@
       "smithy_active_0": {
         "rect": [
           0,
-          522,
+          354,
           92,
           87
         ],
@@ -5377,7 +3807,7 @@
       "smithy_1": {
         "rect": [
           92,
-          432,
+          264,
           92,
           87
         ],
@@ -5389,7 +3819,7 @@
       "smithy_active_1": {
         "rect": [
           92,
-          522,
+          354,
           92,
           87
         ],
@@ -5401,7 +3831,7 @@
       "smithy_2": {
         "rect": [
           184,
-          432,
+          264,
           92,
           87
         ],
@@ -5413,7 +3843,7 @@
       "smithy_active_2": {
         "rect": [
           184,
-          522,
+          354,
           92,
           87
         ],
@@ -5425,7 +3855,7 @@
       "smithy_3": {
         "rect": [
           276,
-          432,
+          264,
           92,
           87
         ],
@@ -5437,7 +3867,7 @@
       "smithy_active_3": {
         "rect": [
           276,
-          522,
+          354,
           92,
           87
         ],
@@ -5449,7 +3879,7 @@
       "smithy_4": {
         "rect": [
           368,
-          432,
+          264,
           92,
           87
         ],
@@ -5461,7 +3891,7 @@
       "smithy_active_4": {
         "rect": [
           368,
-          522,
+          354,
           92,
           87
         ],
@@ -5473,7 +3903,7 @@
       "smithy_5": {
         "rect": [
           460,
-          432,
+          264,
           92,
           87
         ],
@@ -5485,7 +3915,7 @@
       "smithy_active_5": {
         "rect": [
           460,
-          522,
+          354,
           92,
           87
         ],
@@ -5497,7 +3927,7 @@
       "smithy_6": {
         "rect": [
           552,
-          432,
+          264,
           92,
           87
         ],
@@ -5509,7 +3939,7 @@
       "smithy_active_6": {
         "rect": [
           552,
-          522,
+          354,
           92,
           87
         ],
@@ -5521,7 +3951,7 @@
       "smithy_7": {
         "rect": [
           644,
-          432,
+          264,
           92,
           87
         ],
@@ -5533,7 +3963,7 @@
       "smithy_active_7": {
         "rect": [
           644,
-          522,
+          354,
           92,
           87
         ],
@@ -5545,7 +3975,7 @@
       "tavern_0": {
         "rect": [
           0,
-          612,
+          444,
           104,
           92
         ],
@@ -5557,7 +3987,7 @@
       "tavern_open_0": {
         "rect": [
           0,
-          706,
+          538,
           104,
           92
         ],
@@ -5569,7 +3999,7 @@
       "tavern_1": {
         "rect": [
           104,
-          612,
+          444,
           104,
           92
         ],
@@ -5581,7 +4011,7 @@
       "tavern_open_1": {
         "rect": [
           104,
-          706,
+          538,
           104,
           92
         ],
@@ -5593,7 +4023,7 @@
       "tavern_2": {
         "rect": [
           208,
-          612,
+          444,
           104,
           92
         ],
@@ -5605,7 +4035,7 @@
       "tavern_open_2": {
         "rect": [
           208,
-          706,
+          538,
           104,
           92
         ],
@@ -5617,7 +4047,7 @@
       "tavern_3": {
         "rect": [
           312,
-          612,
+          444,
           104,
           92
         ],
@@ -5629,7 +4059,7 @@
       "tavern_open_3": {
         "rect": [
           312,
-          706,
+          538,
           104,
           92
         ],
@@ -5641,7 +4071,7 @@
       "tavern_4": {
         "rect": [
           416,
-          612,
+          444,
           104,
           92
         ],
@@ -5653,7 +4083,7 @@
       "tavern_open_4": {
         "rect": [
           416,
-          706,
+          538,
           104,
           92
         ],
@@ -5665,7 +4095,7 @@
       "tavern_5": {
         "rect": [
           520,
-          612,
+          444,
           104,
           92
         ],
@@ -5677,7 +4107,7 @@
       "tavern_open_5": {
         "rect": [
           520,
-          706,
+          538,
           104,
           92
         ],
@@ -5689,7 +4119,7 @@
       "tavern_6": {
         "rect": [
           624,
-          612,
+          444,
           104,
           92
         ],
@@ -5701,7 +4131,7 @@
       "tavern_open_6": {
         "rect": [
           624,
-          706,
+          538,
           104,
           92
         ],
@@ -5713,7 +4143,7 @@
       "tavern_7": {
         "rect": [
           728,
-          612,
+          444,
           104,
           92
         ],
@@ -5725,13 +4155,1069 @@
       "tavern_open_7": {
         "rect": [
           728,
-          706,
+          538,
           104,
           92
         ],
         "anchor": [
           52,
           89
+        ]
+      },
+      "town_hall_0": {
+        "rect": [
+          0,
+          632,
+          116,
+          92
+        ],
+        "anchor": [
+          58,
+          89
+        ]
+      },
+      "town_hall_open_0": {
+        "rect": [
+          0,
+          726,
+          116,
+          92
+        ],
+        "anchor": [
+          58,
+          89
+        ]
+      },
+      "town_hall_1": {
+        "rect": [
+          116,
+          632,
+          116,
+          92
+        ],
+        "anchor": [
+          58,
+          89
+        ]
+      },
+      "town_hall_open_1": {
+        "rect": [
+          116,
+          726,
+          116,
+          92
+        ],
+        "anchor": [
+          58,
+          89
+        ]
+      },
+      "town_hall_2": {
+        "rect": [
+          232,
+          632,
+          116,
+          92
+        ],
+        "anchor": [
+          58,
+          89
+        ]
+      },
+      "town_hall_open_2": {
+        "rect": [
+          232,
+          726,
+          116,
+          92
+        ],
+        "anchor": [
+          58,
+          89
+        ]
+      },
+      "town_hall_3": {
+        "rect": [
+          348,
+          632,
+          116,
+          92
+        ],
+        "anchor": [
+          58,
+          89
+        ]
+      },
+      "town_hall_open_3": {
+        "rect": [
+          348,
+          726,
+          116,
+          92
+        ],
+        "anchor": [
+          58,
+          89
+        ]
+      },
+      "town_hall_4": {
+        "rect": [
+          464,
+          632,
+          116,
+          92
+        ],
+        "anchor": [
+          58,
+          89
+        ]
+      },
+      "town_hall_open_4": {
+        "rect": [
+          464,
+          726,
+          116,
+          92
+        ],
+        "anchor": [
+          58,
+          89
+        ]
+      },
+      "town_hall_5": {
+        "rect": [
+          580,
+          632,
+          116,
+          92
+        ],
+        "anchor": [
+          58,
+          89
+        ]
+      },
+      "town_hall_open_5": {
+        "rect": [
+          580,
+          726,
+          116,
+          92
+        ],
+        "anchor": [
+          58,
+          89
+        ]
+      },
+      "town_hall_6": {
+        "rect": [
+          696,
+          632,
+          116,
+          92
+        ],
+        "anchor": [
+          58,
+          89
+        ]
+      },
+      "town_hall_open_6": {
+        "rect": [
+          696,
+          726,
+          116,
+          92
+        ],
+        "anchor": [
+          58,
+          89
+        ]
+      },
+      "town_hall_7": {
+        "rect": [
+          812,
+          632,
+          116,
+          92
+        ],
+        "anchor": [
+          58,
+          89
+        ]
+      },
+      "town_hall_open_7": {
+        "rect": [
+          812,
+          726,
+          116,
+          92
+        ],
+        "anchor": [
+          58,
+          89
+        ]
+      },
+      "barracks_0": {
+        "rect": [
+          0,
+          820,
+          108,
+          90
+        ],
+        "anchor": [
+          54,
+          87
+        ]
+      },
+      "barracks_active_0": {
+        "rect": [
+          0,
+          912,
+          108,
+          90
+        ],
+        "anchor": [
+          54,
+          87
+        ]
+      },
+      "barracks_1": {
+        "rect": [
+          108,
+          820,
+          108,
+          90
+        ],
+        "anchor": [
+          54,
+          87
+        ]
+      },
+      "barracks_active_1": {
+        "rect": [
+          108,
+          912,
+          108,
+          90
+        ],
+        "anchor": [
+          54,
+          87
+        ]
+      },
+      "barracks_2": {
+        "rect": [
+          216,
+          820,
+          108,
+          90
+        ],
+        "anchor": [
+          54,
+          87
+        ]
+      },
+      "barracks_active_2": {
+        "rect": [
+          216,
+          912,
+          108,
+          90
+        ],
+        "anchor": [
+          54,
+          87
+        ]
+      },
+      "barracks_3": {
+        "rect": [
+          324,
+          820,
+          108,
+          90
+        ],
+        "anchor": [
+          54,
+          87
+        ]
+      },
+      "barracks_active_3": {
+        "rect": [
+          324,
+          912,
+          108,
+          90
+        ],
+        "anchor": [
+          54,
+          87
+        ]
+      },
+      "barracks_4": {
+        "rect": [
+          432,
+          820,
+          108,
+          90
+        ],
+        "anchor": [
+          54,
+          87
+        ]
+      },
+      "barracks_active_4": {
+        "rect": [
+          432,
+          912,
+          108,
+          90
+        ],
+        "anchor": [
+          54,
+          87
+        ]
+      },
+      "barracks_5": {
+        "rect": [
+          540,
+          820,
+          108,
+          90
+        ],
+        "anchor": [
+          54,
+          87
+        ]
+      },
+      "barracks_active_5": {
+        "rect": [
+          540,
+          912,
+          108,
+          90
+        ],
+        "anchor": [
+          54,
+          87
+        ]
+      },
+      "barracks_6": {
+        "rect": [
+          648,
+          820,
+          108,
+          90
+        ],
+        "anchor": [
+          54,
+          87
+        ]
+      },
+      "barracks_active_6": {
+        "rect": [
+          648,
+          912,
+          108,
+          90
+        ],
+        "anchor": [
+          54,
+          87
+        ]
+      },
+      "barracks_7": {
+        "rect": [
+          756,
+          820,
+          108,
+          90
+        ],
+        "anchor": [
+          54,
+          87
+        ]
+      },
+      "barracks_active_7": {
+        "rect": [
+          756,
+          912,
+          108,
+          90
+        ],
+        "anchor": [
+          54,
+          87
+        ]
+      },
+      "medical_camp_0": {
+        "rect": [
+          0,
+          1004,
+          98,
+          82
+        ],
+        "anchor": [
+          49,
+          79
+        ]
+      },
+      "medical_camp_active_0": {
+        "rect": [
+          0,
+          1088,
+          98,
+          82
+        ],
+        "anchor": [
+          49,
+          79
+        ]
+      },
+      "medical_camp_1": {
+        "rect": [
+          98,
+          1004,
+          98,
+          82
+        ],
+        "anchor": [
+          49,
+          79
+        ]
+      },
+      "medical_camp_active_1": {
+        "rect": [
+          98,
+          1088,
+          98,
+          82
+        ],
+        "anchor": [
+          49,
+          79
+        ]
+      },
+      "medical_camp_2": {
+        "rect": [
+          196,
+          1004,
+          98,
+          82
+        ],
+        "anchor": [
+          49,
+          79
+        ]
+      },
+      "medical_camp_active_2": {
+        "rect": [
+          196,
+          1088,
+          98,
+          82
+        ],
+        "anchor": [
+          49,
+          79
+        ]
+      },
+      "medical_camp_3": {
+        "rect": [
+          294,
+          1004,
+          98,
+          82
+        ],
+        "anchor": [
+          49,
+          79
+        ]
+      },
+      "medical_camp_active_3": {
+        "rect": [
+          294,
+          1088,
+          98,
+          82
+        ],
+        "anchor": [
+          49,
+          79
+        ]
+      },
+      "medical_camp_4": {
+        "rect": [
+          392,
+          1004,
+          98,
+          82
+        ],
+        "anchor": [
+          49,
+          79
+        ]
+      },
+      "medical_camp_active_4": {
+        "rect": [
+          392,
+          1088,
+          98,
+          82
+        ],
+        "anchor": [
+          49,
+          79
+        ]
+      },
+      "medical_camp_5": {
+        "rect": [
+          490,
+          1004,
+          98,
+          82
+        ],
+        "anchor": [
+          49,
+          79
+        ]
+      },
+      "medical_camp_active_5": {
+        "rect": [
+          490,
+          1088,
+          98,
+          82
+        ],
+        "anchor": [
+          49,
+          79
+        ]
+      },
+      "medical_camp_6": {
+        "rect": [
+          588,
+          1004,
+          98,
+          82
+        ],
+        "anchor": [
+          49,
+          79
+        ]
+      },
+      "medical_camp_active_6": {
+        "rect": [
+          588,
+          1088,
+          98,
+          82
+        ],
+        "anchor": [
+          49,
+          79
+        ]
+      },
+      "medical_camp_7": {
+        "rect": [
+          686,
+          1004,
+          98,
+          82
+        ],
+        "anchor": [
+          49,
+          79
+        ]
+      },
+      "medical_camp_active_7": {
+        "rect": [
+          686,
+          1088,
+          98,
+          82
+        ],
+        "anchor": [
+          49,
+          79
+        ]
+      },
+      "cottage_4_0": {
+        "rect": [
+          0,
+          1172,
+          96,
+          86
+        ],
+        "anchor": [
+          48,
+          83
+        ]
+      },
+      "cottage_4_open_0": {
+        "rect": [
+          0,
+          1260,
+          96,
+          86
+        ],
+        "anchor": [
+          48,
+          83
+        ]
+      },
+      "cottage_4_1": {
+        "rect": [
+          96,
+          1172,
+          96,
+          86
+        ],
+        "anchor": [
+          48,
+          83
+        ]
+      },
+      "cottage_4_open_1": {
+        "rect": [
+          96,
+          1260,
+          96,
+          86
+        ],
+        "anchor": [
+          48,
+          83
+        ]
+      },
+      "cottage_4_2": {
+        "rect": [
+          192,
+          1172,
+          96,
+          86
+        ],
+        "anchor": [
+          48,
+          83
+        ]
+      },
+      "cottage_4_open_2": {
+        "rect": [
+          192,
+          1260,
+          96,
+          86
+        ],
+        "anchor": [
+          48,
+          83
+        ]
+      },
+      "cottage_4_3": {
+        "rect": [
+          288,
+          1172,
+          96,
+          86
+        ],
+        "anchor": [
+          48,
+          83
+        ]
+      },
+      "cottage_4_open_3": {
+        "rect": [
+          288,
+          1260,
+          96,
+          86
+        ],
+        "anchor": [
+          48,
+          83
+        ]
+      },
+      "cottage_4_4": {
+        "rect": [
+          384,
+          1172,
+          96,
+          86
+        ],
+        "anchor": [
+          48,
+          83
+        ]
+      },
+      "cottage_4_open_4": {
+        "rect": [
+          384,
+          1260,
+          96,
+          86
+        ],
+        "anchor": [
+          48,
+          83
+        ]
+      },
+      "cottage_4_5": {
+        "rect": [
+          480,
+          1172,
+          96,
+          86
+        ],
+        "anchor": [
+          48,
+          83
+        ]
+      },
+      "cottage_4_open_5": {
+        "rect": [
+          480,
+          1260,
+          96,
+          86
+        ],
+        "anchor": [
+          48,
+          83
+        ]
+      },
+      "cottage_4_6": {
+        "rect": [
+          576,
+          1172,
+          96,
+          86
+        ],
+        "anchor": [
+          48,
+          83
+        ]
+      },
+      "cottage_4_open_6": {
+        "rect": [
+          576,
+          1260,
+          96,
+          86
+        ],
+        "anchor": [
+          48,
+          83
+        ]
+      },
+      "cottage_4_7": {
+        "rect": [
+          672,
+          1172,
+          96,
+          86
+        ],
+        "anchor": [
+          48,
+          83
+        ]
+      },
+      "cottage_4_open_7": {
+        "rect": [
+          672,
+          1260,
+          96,
+          86
+        ],
+        "anchor": [
+          48,
+          83
+        ]
+      },
+      "expedition_portal_0": {
+        "rect": [
+          0,
+          1348,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "return_portal_0": {
+        "rect": [
+          0,
+          1424,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "monster_portal_0": {
+        "rect": [
+          0,
+          1500,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "expedition_portal_1": {
+        "rect": [
+          68,
+          1348,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "return_portal_1": {
+        "rect": [
+          68,
+          1424,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "monster_portal_1": {
+        "rect": [
+          68,
+          1500,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "expedition_portal_2": {
+        "rect": [
+          136,
+          1348,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "return_portal_2": {
+        "rect": [
+          136,
+          1424,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "monster_portal_2": {
+        "rect": [
+          136,
+          1500,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "expedition_portal_3": {
+        "rect": [
+          204,
+          1348,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "return_portal_3": {
+        "rect": [
+          204,
+          1424,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "monster_portal_3": {
+        "rect": [
+          204,
+          1500,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "expedition_portal_4": {
+        "rect": [
+          272,
+          1348,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "return_portal_4": {
+        "rect": [
+          272,
+          1424,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "monster_portal_4": {
+        "rect": [
+          272,
+          1500,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "expedition_portal_5": {
+        "rect": [
+          340,
+          1348,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "return_portal_5": {
+        "rect": [
+          340,
+          1424,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "monster_portal_5": {
+        "rect": [
+          340,
+          1500,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "expedition_portal_6": {
+        "rect": [
+          408,
+          1348,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "return_portal_6": {
+        "rect": [
+          408,
+          1424,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "monster_portal_6": {
+        "rect": [
+          408,
+          1500,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "expedition_portal_7": {
+        "rect": [
+          476,
+          1348,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "return_portal_7": {
+        "rect": [
+          476,
+          1424,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
+        ]
+      },
+      "monster_portal_7": {
+        "rect": [
+          476,
+          1500,
+          68,
+          74
+        ],
+        "anchor": [
+          34,
+          70
         ]
       }
     }

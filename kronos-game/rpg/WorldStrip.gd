@@ -257,16 +257,19 @@ func _sync_building_props() -> void:
 					props["weapon_rack"].visible = built
 			elif bkey == "town_hall":
 				if props.has("notice_board"):
-					props["notice_board"].position.x = px + 38.0
+					props["notice_board"].position.x = px + 58.0
 					props["notice_board"].visible = st >= 1
+				props[bkey].set_active_state(st >= 1 and not state.data.projects.is_empty())
 			elif bkey == "barracks":
 				if props.has("training_dummy"):
-					props["training_dummy"].position.x = px + 34.0
+					props["training_dummy"].position.x = px + 56.0
 					props["training_dummy"].visible = st >= 1
+				props[bkey].set_active_state(st >= 1 and not state.training_character_ids().is_empty())
 			elif bkey == "medical_camp":
 				if props.has("herb_cauldron"):
-					props["herb_cauldron"].position.x = px + 32.0
+					props["herb_cauldron"].position.x = px + 46.0
 					props["herb_cauldron"].visible = st >= 1
+				props[bkey].set_active_state(st >= 1 and not state.med_bed_ids().is_empty())
 			elif bkey == "tavern":
 				props[bkey].set_active_state(st >= 1 and state.tavern_visitors().size() > 0)
 			if bkey == "smithy":
@@ -331,7 +334,52 @@ func _sync_party_stats() -> void:
 		var equipped_w := str(c.get("equipment", {}).get("weapon", ""))
 		var vis_weapon := equipped_w if (not equipped_w.is_empty() and equip_items.has(equipped_w)) else Balance.default_weapon_for_class(unit.class_id)
 		var vis_offhand := Balance.default_offhand_for_class(unit.class_id)
-		unit.set_visual_equipment(_equip_tex, equip_meta, vis_weapon, vis_offhand)
+		if unit.actor != null and unit.actor.is_paperdoll_6layer():
+			var pd := _hero_paperdoll_layers(c, unit.class_id, vis_weapon)
+			unit.set_paperdoll_loadout(
+				str(pd.back), str(pd.armor), str(pd.head), str(pd.weapon), str(pd.offhand),
+				vis_weapon, vis_offhand
+			)
+		else:
+			unit.set_visual_equipment(_equip_tex, equip_meta, vis_weapon, vis_offhand)
+
+func _hero_paperdoll_layers(c: Dictionary, class_id: String, logical_weapon: String) -> Dictionary:
+	var ft := int(c.get("forge_tier", 0))
+	var tier := 3 if ft >= 4 else (2 if ft >= 2 else 1)
+	if class_id == "civilian":
+		return {"back": "", "armor": "", "head": "", "weapon": "", "offhand": ""}
+	if class_id == "paladin":
+		var back := "" if tier == 1 else ("crimson_cape" if tier == 2 else "royal_mantle")
+		var offh := "sunshield" if tier == 1 else ("radiant_kite" if tier == 2 else "aegis_tower")
+		var weap := "iron_mace"
+		if logical_weapon == "sunforged_mace":
+			weap = "runehammer" if ft >= 4 else "sunblade"
+		elif ft >= 5:
+			weap = "runehammer"
+		elif ft >= 2:
+			weap = "sunblade"
+		return {"back": back, "armor": "paladin_t%d" % tier, "head": "paladin_t%d" % tier, "weapon": weap, "offhand": offh}
+	if class_id == "ranger":
+		var back := "oak_quiver" if tier == 1 else ("leaf_cloak" if tier == 2 else "shadow_mantle")
+		var weap := "oak_bow"
+		if logical_weapon == "whisperwood_bow":
+			weap = "void_bow" if ft >= 4 else "elven_bow"
+		elif ft >= 5:
+			weap = "void_bow"
+		elif ft >= 2:
+			weap = "elven_bow"
+		return {"back": back, "armor": "ranger_t%d" % tier, "head": "ranger_t%d" % tier, "weapon": weap, "offhand": ""}
+	# Mage
+	var m_back := "" if tier == 1 else ("arcane_stole" if tier == 2 else "sage_cloak")
+	var m_offh := "floating_tome" if tier >= 3 else ""
+	var m_weap := "sapphire_staff"
+	if logical_weapon == "azure_focus_staff":
+		m_weap = "astral_staff" if ft >= 4 else "star_staff"
+	elif ft >= 5:
+		m_weap = "astral_staff"
+	elif ft >= 2:
+		m_weap = "star_staff"
+	return {"back": m_back, "armor": "mage_t%d" % tier, "head": "mage_t%d" % tier, "weapon": m_weap, "offhand": m_offh}
 
 func refresh_buildings() -> void:
 	_sync_building_props()
@@ -725,6 +773,12 @@ func step_simulation(delta: float) -> void:
 	if state.is_in_town():
 		if props.has("smithy") and props["smithy"].visible:
 			props["smithy"].set_active_state(int(state.data.smithy_stage) >= 1 and brain.is_forging_active())
+		if props.has("town_hall") and props["town_hall"].visible:
+			props["town_hall"].set_active_state(int(state.data.town_hall_stage) >= 1 and not state.data.projects.is_empty())
+		if props.has("barracks") and props["barracks"].visible:
+			props["barracks"].set_active_state(int(state.data.barracks_stage) >= 1 and not state.training_character_ids().is_empty())
+		if props.has("medical_camp") and props["medical_camp"].visible:
+			props["medical_camp"].set_active_state(int(state.data.medical_camp_stage) >= 1 and not state.med_bed_ids().is_empty())
 		if props.has("tavern") and props["tavern"].visible:
 			props["tavern"].set_active_state(int(state.data.tavern_stage) >= 1 and state.tavern_visitors().size() > 0)
 	if is_transitioning():
@@ -892,7 +946,7 @@ func _on_unit_strike(clip_name: String, facing_dir: float, unit: Hero) -> void:
 		projectiles.append({
 			"team": "hero",
 			"x": unit.position.x + facing_dir * 10.0,
-			"y": FORE_Y - 13.0,
+			"y": FORE_Y - 12.0,
 			"dir": facing_dir,
 			"speed": 210.0,
 			"damage": int(roll.damage),
@@ -1221,9 +1275,9 @@ func _draw_building_shadows() -> void:
 		"barracks": [-43.0, 88.0],
 		"medical_camp": [-38.0, 76.0],
 		"tavern": [-42.0, 84.0],
-		"expedition_portal": [-26.0, 52.0],
-		"return_portal": [-26.0, 52.0],
-		"monster_portal": [-26.0, 52.0],
+		"expedition_portal": [-31.0, 62.0],
+		"return_portal": [-31.0, 62.0],
+		"monster_portal": [-31.0, 62.0],
 		"mine_entrance": [-41.0, 82.0]
 	}
 	for key: String in building_spans:
@@ -1350,7 +1404,7 @@ func _draw_fx() -> void:
 			var pbadge := "PORTAL"
 			var pbw := float(Type.width(pbadge)) + 6.0
 			var pbx := roundf(props["expedition_portal"].position.x - pbw * 0.5)
-			var pby := REAR_Y - 72.0
+			var pby := REAR_Y - 84.0
 			_fx_layer.draw_rect(Rect2(pbx, pby, pbw, 10.0), Color(0.08, 0.14, 0.20, 0.90))
 			_fx_layer.draw_rect(Rect2(pbx, pby, pbw, 10.0), Color("58c8f0"), false, 1.0)
 			Type.text(_fx_layer, pbadge, Vector2(pbx + 3.0, pby + 2.0), Color("9ef0ff"), 1)
@@ -1360,7 +1414,7 @@ func _draw_fx() -> void:
 			var rbadge := "TOWN"
 			var rbw := float(Type.width(rbadge)) + 6.0
 			var rbx := roundf(props["return_portal"].position.x - rbw * 0.5)
-			var rby := REAR_Y - 72.0
+			var rby := REAR_Y - 84.0
 			_fx_layer.draw_rect(Rect2(rbx, rby, rbw, 10.0), Color(0.08, 0.16, 0.12, 0.90))
 			_fx_layer.draw_rect(Rect2(rbx, rby, rbw, 10.0), Color("79c88a"), false, 1.0)
 			Type.text(_fx_layer, rbadge, Vector2(rbx + 3.0, rby + 2.0), Color("b8f4c4"), 1)
@@ -1368,7 +1422,7 @@ func _draw_fx() -> void:
 			var mbadge := "RIFT"
 			var mbw := float(Type.width(mbadge)) + 6.0
 			var mbx := roundf(props["monster_portal"].position.x - mbw * 0.5)
-			var mby := REAR_Y - 72.0
+			var mby := REAR_Y - 84.0
 			_fx_layer.draw_rect(Rect2(mbx, mby, mbw, 10.0), Color(0.18, 0.07, 0.11, 0.90))
 			_fx_layer.draw_rect(Rect2(mbx, mby, mbw, 10.0), Color("ff5c7c"), false, 1.0)
 			Type.text(_fx_layer, mbadge, Vector2(mbx + 3.0, mby + 2.0), Color("ffb8c8"), 1)
