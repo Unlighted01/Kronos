@@ -49,6 +49,7 @@ var _world_press_local := Vector2.ZERO
 var _world_last_local := Vector2.ZERO
 var _pan_left_held := false
 var _pan_right_held := false
+var _pointer_in_window := true
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -77,6 +78,8 @@ func _ready() -> void:
 	display.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	display.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(display)
+	get_window().mouse_entered.connect(func(): _pointer_in_window = true)
+	get_window().mouse_exited.connect(func(): _pointer_in_window = false)
 
 	var icons_tex := catalog.acquire("rpg_icons") as Texture2D
 
@@ -140,6 +143,13 @@ func _process(delta: float) -> void:
 	var dir := (1.0 if _pan_right_held else 0.0) - (1.0 if _pan_left_held else 0.0)
 	if dir != 0.0:
 		world.pan_camera(dir * PAN_KEY_SPEED * delta)
+	var point := display.get_local_mouse_position()
+	var over_world := _pointer_in_window and display.get_rect().size.x > 0 and Rect2(Vector2.ZERO, display.size).has_point(point)
+	var allow_hover := over_world and not _world_panning and not _win_dragging and not hud.captures_point(point)
+	for hkey: String in ["tavern", "smithy"]:
+		var bprop := world.props.get(hkey) as Node2D
+		if is_instance_valid(bprop) and bprop.visible:
+			bprop.set_hover_pointer(point, allow_hover)
 
 func _sync_hud() -> void:
 	if hud == null or world == null:

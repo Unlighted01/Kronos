@@ -247,13 +247,13 @@ func _sync_building_props() -> void:
 			if bkey == "smithy":
 				var built := st >= 1
 				if props.has("anvil"):
-					props["anvil"].position.x = px + 28.0
+					props["anvil"].position.x = px + 36.0
 					props["anvil"].visible = built
 				if props.has("barrel"):
-					props["barrel"].position.x = px + 42.0
+					props["barrel"].position.x = px + 52.0
 					props["barrel"].visible = built
 				if props.has("weapon_rack"):
-					props["weapon_rack"].position.x = px - 34.0
+					props["weapon_rack"].position.x = px - 54.0
 					props["weapon_rack"].visible = built
 			elif bkey == "town_hall":
 				if props.has("notice_board"):
@@ -267,6 +267,10 @@ func _sync_building_props() -> void:
 				if props.has("herb_cauldron"):
 					props["herb_cauldron"].position.x = px + 32.0
 					props["herb_cauldron"].visible = st >= 1
+			elif bkey == "tavern":
+				props[bkey].set_active_state(st >= 1 and state.tavern_visitors().size() > 0)
+			if bkey == "smithy":
+				props[bkey].set_active_state(st >= 1 and brain.is_forging_active())
 	if props.has("smithy") and not props["smithy"].visible:
 		for key: String in ["anvil", "barrel", "weapon_rack"]:
 			if props.has(key):
@@ -718,6 +722,11 @@ func step_simulation(delta: float) -> void:
 	var party := party_members()
 	for unit: Hero in party:
 		unit.tick_timers(delta)
+	if state.is_in_town():
+		if props.has("smithy") and props["smithy"].visible:
+			props["smithy"].set_active_state(int(state.data.smithy_stage) >= 1 and brain.is_forging_active())
+		if props.has("tavern") and props["tavern"].visible:
+			props["tavern"].set_active_state(int(state.data.tavern_stage) >= 1 and state.tavern_visitors().size() > 0)
 	if is_transitioning():
 		_step_portal_transition(delta, party)
 	else:
@@ -1211,7 +1220,7 @@ func _draw_building_shadows() -> void:
 		"town_hall": [-47.0, 96.0],
 		"barracks": [-43.0, 88.0],
 		"medical_camp": [-38.0, 76.0],
-		"tavern": [-36.0, 74.0],
+		"tavern": [-42.0, 84.0],
 		"expedition_portal": [-26.0, 52.0],
 		"return_portal": [-26.0, 52.0],
 		"monster_portal": [-26.0, 52.0],
@@ -1331,7 +1340,7 @@ func _draw_fx() -> void:
 				var tbadge := "FULL" if is_full else ("%d VIS" % vcount)
 				var tbw := float(Type.width(tbadge)) + 6.0
 				var tbx := roundf(props["tavern"].position.x - tbw * 0.5)
-				var tby := REAR_Y - 76.0
+				var tby := REAR_Y - 88.0
 				_fx_layer.draw_rect(Rect2(tbx, tby, tbw, 10.0), Color(0.14, 0.12, 0.10, 0.90))
 				_fx_layer.draw_rect(Rect2(tbx, tby, tbw, 10.0), Color("ffb05c") if is_full else Color("ffd866"), false, 1.0)
 				Type.text(_fx_layer, tbadge, Vector2(tbx + 3.0, tby + 2.0), Color("ffd080") if is_full else Color("fff0bc"), 1)

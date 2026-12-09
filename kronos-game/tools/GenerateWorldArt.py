@@ -4,7 +4,9 @@ All colors harmonize with the 100x100 human RPG character sheets (Soldier, Orc, 
 from __future__ import annotations
 
 import math
+from pathlib import Path
 from PIL import Image, ImageDraw
+from GenerateHeroBuildings import draw_enhanced_blacksmith_frame, draw_redesigned_tavern_frame
 
 INK = "#383039"
 DEEP = "#1f1a1a"
@@ -1188,9 +1190,8 @@ def draw_portal_frame(frame: int = 0, variant: str = "expedition") -> Image.Imag
 
 
 def build_props_atlas() -> tuple[Image.Image, dict]:
-    """Pack all M2 Camp buildings (Cottage, Blacksmith, Town Hall, Barracks, Medical Camp)
-    + station props + woodland/mine/portal props into one 1024x412 lossless atlas (still 1 cache slot!)."""
-    atlas = Image.new("RGBA", (1024, 412), (0, 0, 0, 0))
+    """Pack town, woodland, mine, portal, enhanced Blacksmith & 2-story Tudor Tavern art into one shared prop texture."""
+    atlas = Image.new("RGBA", (1024, 804), (0, 0, 0, 0))
     items: dict[str, dict] = {}
 
     def put(name: str, img: Image.Image, x: int, y: int, anchor: list[int]) -> None:
@@ -1209,10 +1210,8 @@ def build_props_atlas() -> tuple[Image.Image, dict]:
     put("signpost", draw_signpost(), 924, 0, [6, 17])
     put("fence", draw_fence_segment(), 944, 0, [0, 11])
 
-    # Row 1 (y = 80)
+    # Row 1 (y = 80): Smithy construction site + Town stations
     put("smithy_site", draw_smithy_site(), 0, 80, [46, 68])
-    for f in range(6):
-        put(f"smithy_{f}", draw_smithy_frame(f), 94 + f * 94, 80, [46, 68])
     for f in range(4):
         put(f"campfire_{f}", draw_campfire(f), 660 + f * 32, 80, [15, 24])
     put("anvil_0", draw_anvil(False), 790, 80, [14, 22])
@@ -1231,18 +1230,30 @@ def build_props_atlas() -> tuple[Image.Image, dict]:
     for f in range(4):
         put(f"medical_camp_{f}", draw_medical_camp_frame(f), 592 + f * 98, 160, [48, 68])
 
-    # Row 3 (y = 252): Barracks (104x82) + Medical Camp site + Herbal Cauldron
+    # Row 3 (y = 252): Barracks (104x82) + Medical Camp site + Herbal Cauldron + Portals
     put("barracks_site", draw_building_site(104, 82, CRIM_LT), 0, 252, [52, 78])
     for f in range(4):
         put(f"barracks_{f}", draw_barracks_frame(f), 106 + f * 106, 252, [52, 78])
     put("medical_camp_site", draw_building_site(96, 74, POTION_G), 532, 252, [48, 68])
     for f in range(4):
         put(f"herb_cauldron_{f}", draw_herb_cauldron(f), 632 + f * 22, 252, [10, 20])
-    # Expedition Portal, Return Portal & Monster Rift Portal packed inside existing props.png (0 new atlases!)
     for f in range(2):
         put(f"expedition_portal_{f}", draw_portal_frame(f, "expedition"), 728 + f * 60, 268, [29, 60])
         put(f"return_portal_{f}", draw_portal_frame(f, "return"), 852 + f * 60, 268, [29, 60])
         put(f"monster_portal_{f}", draw_portal_frame(f, "monster"), f * 60, 342, [29, 60])
+
+    # Row 4 (y = 342): Tavern construction site right beside Monster Portal
+    put("tavern_site", draw_building_site(104, 86, "#d97852"), 124, 342, [52, 82])
+
+    # Rows 5-6 (y = 432, 522): Enhanced Blacksmith (8 idle + 8 active forge surge @ 92x87)
+    for f in range(8):
+        put(f"smithy_{f}", draw_enhanced_blacksmith_frame(f, False), f * 92, 432, [46, 85])
+        put(f"smithy_active_{f}", draw_enhanced_blacksmith_frame(f, True), f * 92, 522, [46, 85])
+
+    # Rows 7-8 (y = 612, 706): Redesigned 2-Story Tudor Tavern (8 idle + 8 lively open @ 104x92)
+    for f in range(8):
+        put(f"tavern_{f}", draw_redesigned_tavern_frame(f, False), f * 104, 612, [52, 89])
+        put(f"tavern_open_{f}", draw_redesigned_tavern_frame(f, True), f * 104, 706, [52, 89])
 
     return atlas, {"texture": "res://content/rpg/props.png", "items": items}
 

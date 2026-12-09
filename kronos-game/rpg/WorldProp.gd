@@ -23,6 +23,8 @@ var _anim_time := 0.0
 var _anim_frame := 0
 var _flash_timer := 0.0
 var _base_offset := Vector2.ZERO
+var active_state := false
+var _hovered := false
 
 func setup(prop_kind: String, atlas: Texture2D, meta: Dictionary, initial_stage := 0, calm := false) -> void:
 	kind = prop_kind
@@ -39,12 +41,23 @@ func setup(prop_kind: String, atlas: Texture2D, meta: Dictionary, initial_stage 
 	add_child(sprite)
 	_apply_visual()
 
+func is_lively() -> bool:
+	return active_state or _hovered
+
+func set_active_state(value: bool) -> void:
+	if active_state != value:
+		active_state = value
+		_apply_visual()
+
 func _item_key() -> String:
 	match kind:
 		"cottage":
 			return "cottage_%d" % clampi(stage, 0, 4)
 		"smithy":
-			return "smithy_site" if stage <= 0 else "smithy_%d" % (0 if reduced_motion else (_anim_frame % 6))
+			if stage <= 0:
+				return "smithy_site"
+			var f := 0 if reduced_motion else (_anim_frame % 8)
+			return ("smithy_active_%d" if is_lively() else "smithy_%d") % f
 		"town_hall":
 			return "town_hall_site" if stage <= 0 else "town_hall_%d" % (0 if reduced_motion else (_anim_frame % 4))
 		"barracks":
@@ -52,7 +65,10 @@ func _item_key() -> String:
 		"medical_camp":
 			return "medical_camp_site" if stage <= 0 else "medical_camp_%d" % (0 if reduced_motion else (_anim_frame % 4))
 		"tavern":
-			return "cottage_1" if stage <= 0 else "cottage_4"
+			if stage <= 0:
+				return "tavern_site"
+			var tf := 0 if reduced_motion else (_anim_frame % 8)
+			return ("tavern_open_%d" if is_lively() else "tavern_%d") % tf
 		"oak":
 			return "oak_%d" % (0 if reduced_motion else (_anim_frame % 2))
 		"stone_deposit":
@@ -90,8 +106,19 @@ func _apply_visual() -> void:
 	_base_offset = Vector2(-float(anchor[0]), -float(anchor[1]))
 	if _shake <= 0.0:
 		sprite.position = _base_offset
-	if kind == "tavern" and sprite != null:
-		sprite.modulate = Color("ffd8a0") if stage <= 0 else Color("f8c98a")
+
+func set_hover_pointer(world_view_point: Vector2, over_world: bool) -> void:
+	var next_hov := false
+	if over_world and visible and stage > 0 and sprite != null:
+		var local := sprite.to_local(world_view_point)
+		# Ignore decorative chimney smoke above the roof; trigger on solid building pixels
+		next_hov = local.y >= 16 and sprite.get_rect().has_point(local) and sprite.is_pixel_opaque(local)
+	if next_hov != _hovered:
+		_hovered = next_hov
+		_apply_visual()
+
+func set_tavern_pointer(world_view_point: Vector2, over_world: bool) -> void:
+	set_hover_pointer(world_view_point, over_world)
 
 func set_stage(value: int) -> void:
 	stage = maxi(0, value)
@@ -148,7 +175,7 @@ func strike_harvest(required_hits := Balance.NODE_MAX_HITS) -> bool:
 	return false
 
 func pulse_hit() -> void:
-	if not reduced_motion:
+	if not reduced_motion and kind != "tavern":
 		_shake = 0.20
 		_spark = 0.22
 	queue_redraw()
@@ -160,11 +187,11 @@ func hit_rect() -> Rect2:
 
 func _frame_period() -> float:
 	match kind:
-		"smithy": return 0.24
+		"smithy": return 0.15 if is_lively() else 0.22
 		"town_hall": return 0.34
 		"barracks": return 0.26
 		"medical_camp": return 0.32
-		"tavern": return 0.45
+		"tavern": return 0.22
 		"campfire": return 0.22
 		"herb_cauldron": return 0.28
 		"mine_entrance": return 0.55
@@ -190,7 +217,7 @@ func _process(delta: float) -> void:
 		queue_redraw()
 	var period := _frame_period()
 	if period > 0.0 and not reduced_motion:
-		if kind in ["smithy", "town_hall", "barracks", "medical_camp"] and stage <= 0:
+		if kind in ["smithy", "town_hall", "barracks", "medical_camp", "tavern"] and stage <= 0:
 			return
 		_anim_time += delta
 		if _anim_time >= period:
@@ -204,14 +231,6 @@ func _draw() -> void:
 		draw_rect(Rect2(-4, -18, 2, 2), color)
 		draw_rect(Rect2(4, -22, 2, 2), color)
 		draw_rect(Rect2(1, -14, 1, 2), Color("fff0bc"))
-	if kind == "tavern" and stage >= 1:
-		# Crisp hanging tavern lantern & sign on right awning (0 extra textures!)
-		draw_rect(Rect2(24, -36, 9, 2), Color("5a3b24"))
-		draw_rect(Rect2(27, -34, 6, 7), Color("3a2416"))
-		draw_rect(Rect2(28, -33, 4, 5), Color("ffd866"))
-		draw_rect(Rect2(29, -32, 2, 3), Color("fff4c8"))
-		if not reduced_motion and (_anim_frame % 2) == 1:
-			draw_rect(Rect2(27, -27, 6, 1), Color(1.0, 0.85, 0.45, 0.45))
 	if kind in ["oak", "stone_deposit"]:
 		if remaining_yield <= 0:
 			# Dungeon-clear replenishment pips (amber = clears remaining; bright green = ready)
