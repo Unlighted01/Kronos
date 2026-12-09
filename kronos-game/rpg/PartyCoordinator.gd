@@ -121,7 +121,7 @@ func _can_commit_project(plot_id: String, state: RefCounted) -> bool:
 		return false
 	var proj: Dictionary = state.data.projects[plot_id]
 	var bkey := str(proj.building)
-	var cost: Dictionary = state.building_cost(bkey)
+	var cost: Dictionary = state.cost_for_plot_build(plot_id, bkey)
 	if cost.is_empty():
 		return false
 	var committed := _committed_build_cost(plot_id)
@@ -250,7 +250,7 @@ func _is_task_valid(char_id: String, task: Dictionary, state: RefCounted, props:
 			return false
 		var bkey := str(state.data.projects[tkey].building)
 		var committed := _committed_build_cost(tkey)
-		var cost: Dictionary = state.building_cost(bkey)
+		var cost: Dictionary = state.cost_for_plot_build(tkey, bkey)
 		return (
 			int(state.data.resources.wood) - int(committed.wood) >= int(cost.get("wood", 0))
 			and int(state.data.resources.stone) - int(committed.stone) >= int(cost.get("stone", 0))

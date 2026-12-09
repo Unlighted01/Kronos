@@ -291,9 +291,12 @@ func _run() -> void:
 	view.handle_pointer(_mouse_motion(Vector2(180, 48)))
 	view.handle_pointer(_mouse_btn(Vector2(180, 48), false))
 	check("dragging inside DROPUP Quick Menu dock does NOT pan camera", is_equal_approx(world.camera_x, cam_before_dropup_drag))
-	for tab_i: int in 6:
-		view.hud.set_active_tab(tab_i)
-		view.hud.queue_redraw()
+	# Verify Settings-only external dock buttons (no gameplay tabs!) work cleanly
+	view.hud.queue_redraw()
+	var saved_before_btn: float = float(view.hud._save_flash)
+	view.hud.handle_drawer_click(Hud.BTN_SAVE.get_center())
+	check("Settings-only external dropdown SAVE button triggers checkpoint & visual confirmation",
+		view.hud._save_flash > saved_before_btn)
 	app._action("escape")
 	check("Escape collapses external Quick Menu back to 320x144 anchored at exact desktop Y",
 		not view.camp_open and app.mode == app.Mode.COMPACT
@@ -369,9 +372,11 @@ func _run() -> void:
 
 	app.rpg.reset_run()
 	world.reset_world()
-	app.rpg.data.cottage_stage = 1
-	app.rpg.data.smithy_stage = 1
-	app.rpg.data.plots["plot_1"] = "smithy"
+	app.rpg.add_resource("wood", 40)
+	app.rpg.add_resource("stone", 40)
+	app.rpg.add_resource("gold", 100)
+	app.rpg.advance_cottage("plot_0")
+	app.rpg.advance_smithy("plot_1")
 	app.rpg.data.resources = {"wood": 16, "stone": 12, "gold": 65}
 	app.rpg.approve_build("plot_2", "town_hall")
 	world.refresh_buildings()
@@ -559,9 +564,9 @@ func _run() -> void:
 	app.rpg.approve_build("plot_0", "cottage")
 	app.rpg.break_ground("plot_0")
 	world.refresh_buildings()
-	check("M3-E Town HQ renders Expedition Portal at far east end (x=1228), hides resource nodes & Monster Rift, and releases rpg_mobs (<= 7/8 cache)",
+	check("M3-E Town HQ renders Expedition Portal at far east end (x=1548 in 1600px Town), hides resource nodes & Monster Rift, and releases rpg_mobs (<= 7/8 cache)",
 		app.rpg.is_in_town() and world.props["expedition_portal"].visible
-		and is_equal_approx(world.props["expedition_portal"].position.x, 1228.0)
+		and is_equal_approx(world.props["expedition_portal"].position.x, 1548.0)
 		and not world.props["return_portal"].visible
 		and not world.props["monster_portal"].visible
 		and not world.props["oak_1"].visible and not world.props["stone_deposit_1"].visible
@@ -635,7 +640,57 @@ func _run() -> void:
 	world.refresh_equipment()
 	world.set_camera_follow("founder_ranger")
 
-	# 16. Inactive mode releases presentation & all textures, then restores cleanly (including camera preference!)
+	# 17. Contextual Building UI (B), Multi-Instance Cottage/Barracks, Empty Plot Picker & Option A C+CP
+	var m3f_snap: Dictionary = app.rpg.data.duplicate(true)
+	app.rpg.add_resource("wood", 200)
+	app.rpg.add_resource("stone", 200)
+	app.rpg.add_resource("gold", 800)
+	app.rpg.advance_cottage("plot_6")
+	app.rpg.advance_barracks("plot_7")
+	world.refresh_buildings()
+	var cot2_id: String = app.rpg.building_id_on_plot("plot_6")
+	var brk2_id: String = app.rpg.building_id_on_plot("plot_7")
+	check("M3-F 1600px Town spawns independent visible building props for Cottage #2 (plot_6) & Barracks #2 (plot_7)",
+		world.plot_props.has("plot_6") and world.plot_props["plot_6"].visible
+		and world.plot_props.has("plot_7") and world.plot_props["plot_7"].visible
+		and world.dummy_props.has("plot_7") and world.dummy_props["plot_7"].visible)
+	# Click Cottage #2 -> opens Cottage #2 specifically (not Cottage #1!)
+	world.camera_mode = "free"
+	world.camera_x = 800.0
+	world._world_layer.position.x = -800.0
+	world.click_world(Vector2(Balance.PLOT_SPECS.plot_6.x - world.camera_x, world.REAR_Y - 24.0))
+	check("M3-F clicking Cottage #2 opens Cottage #2's dedicated instance panel (plot_6)",
+		view.panel_open and view.panel.active_screen == "cottage"
+		and view.panel.selected_building_id == cot2_id and view.panel.selected_plot_id == "plot_6")
+	# Click Barracks #2 -> opens Barracks #2 specifically!
+	world.click_world(Vector2(Balance.PLOT_SPECS.plot_7.x - world.camera_x, world.REAR_Y - 24.0))
+	check("M3-F clicking Barracks #2 opens Barracks #2's dedicated instance panel (plot_7)",
+		view.panel_open and view.panel.active_screen == "barracks"
+		and view.panel.selected_building_id == brk2_id and view.panel.selected_plot_id == "plot_7")
+	# Click empty plot_8 stake -> opens Plot Build Picker for plot_8!
+	world.camera_x = 1100.0
+	world._world_layer.position.x = -1100.0
+	world.click_world(Vector2(Balance.PLOT_SPECS.plot_8.x - world.camera_x, world.REAR_Y - 6.0))
+	check("M3-F clicking empty plot_8 opens contextual Plot Build Picker",
+		view.panel_open and view.panel.active_screen == "plot_build" and view.panel.selected_plot_id == "plot_8")
+	# Click Top-Left HP Bar row 1 (Lyra) -> opens Option A side-by-side C + CP for Lyra & tabs switch cleanly!
+	view.hud.handle_click(Vector2(40, 12))
+	var lyra_opened: bool = view.panel_open and view.panel.active_screen == "character" and view.panel.selected_char_id == "founder_ranger"
+	view.panel.handle_click(view.panel._char_tab_rect(1).get_center())
+	var equip_tab_ok: bool = view.panel.char_tab == 1
+	view.panel.handle_click(view.panel._char_tab_rect(2).get_center())
+	var trait_tab_ok: bool = view.panel.char_tab == 2
+	view.panel.handle_click(view.panel.BTN_CHAR_NEXT.get_center())
+	var switched_ok: bool = view.panel.selected_char_id != "founder_ranger"
+	check("M3-F Option A side-by-side C+CP opens on hero click, cycles tabs (OVRVW/EQUIP/TRAIT), switches hero & stays <= 8 atlases",
+		lyra_opened and equip_tab_ok and trait_tab_ok and switched_ok and app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
+	app._action("escape")
+	# Restore pre-M3F snapshot before inactive/restore & disk save checks
+	app.rpg.data = m3f_snap.duplicate(true)
+	world.refresh_buildings()
+	world.refresh_equipment()
+
+	# 18. Inactive mode releases presentation & all textures, then restores cleanly (including camera preference!)
 	app._action("inactive")
 	await process_frame
 	check("inactive releases presentation and cache", app.presentation == null and app.catalog.cached_count() == 0 and not app.physics_enabled)
@@ -643,14 +698,15 @@ func _run() -> void:
 	await process_frame
 	check("restore rebuilds all 4 buildings, camera follow pref (founder_ranger), stage selection & calm pref", is_instance_valid(app.presentation) and app.presentation.world.props["herb_cauldron"].visible and app.presentation.world.camera_mode == "follow" and app.presentation.world.camera_target == "founder_ranger" and int(app.rpg.data.selected_dungeon) == 2 and app.presentation.reduced_motion)
 
-	# 17. Disk persistence check (Schema v7)
+	# 19. Disk persistence check (Schema v8)
 	app._save_checkpoint()
 	var repo := Repo.new(app.argument("--profile-root", "user://kronos-rpg"))
 	var saved := repo.load_state(int(Time.get_unix_time_from_system()))
-	check("disk save preserves v7 characters, progression, 6 plots, world state, items & camera preferences",
-		saved.ok and int(saved.state.rpg.version) == 7
+	check("disk save preserves v8 characters, progression, 9 plots, buildings, world state, items & camera preferences",
+		saved.ok and int(saved.state.rpg.version) == 8
 		and saved.state.rpg.characters.size() == 3
-		and saved.state.rpg.plots.size() == 6
+		and saved.state.rpg.plots.size() == 9
+		and saved.state.rpg.buildings.size() >= 5
 		and str(saved.state.rpg.world.active_world) == "town"
 		and int(saved.state.rpg.highest_dungeon_unlocked) == 2
 		and int(saved.state.rpg.selected_dungeon) == 2

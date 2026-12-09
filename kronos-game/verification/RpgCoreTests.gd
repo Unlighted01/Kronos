@@ -59,7 +59,7 @@ func _run() -> void:
 	state.rpg.highest_dungeon_cleared = 1
 	check("replace existing save", repo.save_state(state) == OK)
 	var loaded := repo.load_state(1000)
-	check("roundtrip preserves rpg v7 state", loaded.ok and int(loaded.state.rpg.version) == 7 and loaded.state.rpg.resources.wood == 7 and loaded.state.rpg.highest_dungeon_unlocked == 2 and loaded.state.rpg.selected_dungeon == 2 and loaded.state.rpg.phase == "safe")
+	check("roundtrip preserves rpg v8 state", loaded.ok and int(loaded.state.rpg.version) == 8 and loaded.state.rpg.resources.wood == 7 and loaded.state.rpg.highest_dungeon_unlocked == 2 and loaded.state.rpg.selected_dungeon == 2 and loaded.state.rpg.phase == "safe")
 	write(repo.directory.path_join("state.json"), "{broken")
 	var recovered := repo.load_state(1000)
 	check("corrupt primary recovers last valid backup", recovered.ok and recovered.source == "state.previous.json" and recovered.state.rpg.cottage_stage == 0)
@@ -142,7 +142,7 @@ func _run() -> void:
 	}
 	write(mig_v1_repo.directory.path_join("state.json"), JSON.stringify(v1_payload))
 	var mig1 := mig_v1_repo.load_state(2000)
-	check("v1 save migrates cleanly to v7 preserving level/xp across all 3 founders", mig1.ok and int(mig1.state.rpg.version) == 7 and mig1.state.rpg.phase == "safe" and int(mig1.state.rpg.kills.orc) == 5 and int(mig1.state.rpg.characters.founder_paladin.level) == 2 and int(mig1.state.rpg.characters.founder_ranger.level) == 2 and int(mig1.state.rpg.characters.founder_mage.xp) == 30)
+	check("v1 save migrates cleanly to v8 preserving level/xp across all 3 founders", mig1.ok and int(mig1.state.rpg.version) == 8 and mig1.state.rpg.phase == "safe" and int(mig1.state.rpg.kills.orc) == 5 and int(mig1.state.rpg.characters.founder_paladin.level) == 2 and int(mig1.state.rpg.characters.founder_ranger.level) == 2 and int(mig1.state.rpg.characters.founder_mage.xp) == 30)
 	check("migrated v1->v7 save persists cleanly", mig_v1_repo.save_state(mig1.state) == OK)
 
 	var mig_v2_repo := Repo.new(test_root.path_join("migrate_v2"))
@@ -157,7 +157,7 @@ func _run() -> void:
 	}
 	write(mig_v2_repo.directory.path_join("state.json"), JSON.stringify(v2_payload))
 	var mig2 := mig_v2_repo.load_state(2500)
-	check("v2 save migrates cleanly to v7 inheriting full gear_level=3 & snapping ui_scale 1.5->2.0", mig2.ok and int(mig2.state.rpg.version) == 7 and int(mig2.state.rpg.characters.founder_paladin.forge_tier) == 3 and int(mig2.state.rpg.characters.founder_ranger.forge_tier) == 3 and int(mig2.state.rpg.characters.founder_mage.forge_tier) == 3 and is_equal_approx(float(mig2.state.preferences.ui_scale), 2.0))
+	check("v2 save migrates cleanly to v8 inheriting full gear_level=3 & snapping ui_scale 1.5->2.0", mig2.ok and int(mig2.state.rpg.version) == 8 and int(mig2.state.rpg.characters.founder_paladin.forge_tier) == 3 and int(mig2.state.rpg.characters.founder_ranger.forge_tier) == 3 and int(mig2.state.rpg.characters.founder_mage.forge_tier) == 3 and is_equal_approx(float(mig2.state.preferences.ui_scale), 2.0))
 	check("migrated v2->v7 save persists cleanly", mig_v2_repo.save_state(mig2.state) == OK)
 
 	var mig_v3_repo := Repo.new(test_root.path_join("migrate_v3"))
@@ -172,7 +172,7 @@ func _run() -> void:
 	}
 	write(mig_v3_repo.directory.path_join("state.json"), JSON.stringify(v3_payload))
 	var mig3 := mig_v3_repo.load_state(3000)
-	check("v3 save migrates cleanly to v7 preserving progress & plots", mig3.ok and int(mig3.state.rpg.version) == 7 and mig3.state.rpg.phase == "safe" and int(mig3.state.rpg.dungeon_clears) == 4 and int(mig3.state.rpg.highest_dungeon_unlocked) == 3 and str(mig3.state.rpg.plots.plot_2) == "town_hall" and mig3.state.rpg.plots.has("plot_5"))
+	check("v3 save migrates cleanly to v8 preserving progress & 9 plots", mig3.ok and int(mig3.state.rpg.version) == 8 and mig3.state.rpg.phase == "safe" and int(mig3.state.rpg.dungeon_clears) == 4 and int(mig3.state.rpg.highest_dungeon_unlocked) == 3 and str(mig3.state.rpg.plots.plot_2) == "town_hall" and mig3.state.rpg.plots.has("plot_8"))
 	check("migrated v3->v7 save persists cleanly", mig_v3_repo.save_state(mig3.state) == OK)
 
 	var mig_v4_repo := Repo.new(test_root.path_join("migrate_v4"))
@@ -187,7 +187,7 @@ func _run() -> void:
 	}
 	write(mig_v4_repo.directory.path_join("state.json"), JSON.stringify(v4_payload))
 	var mig4 := mig_v4_repo.load_state(3500)
-	check("v4 save migrates cleanly to v7 with 6 plots, 4 nodes & 3 founding heroes", mig4.ok and int(mig4.state.rpg.version) == 7 and mig4.state.rpg.nodes.size() == 4 and mig4.state.rpg.plots.size() == 6 and str(mig4.state.rpg.plots.plot_1) == "smithy" and str(mig4.state.preferences.camera_target) == "founder_paladin")
+	check("v4 save migrates cleanly to v8 with 9 plots, 4 nodes & 3 founding heroes", mig4.ok and int(mig4.state.rpg.version) == 8 and mig4.state.rpg.nodes.size() == 4 and mig4.state.rpg.plots.size() == 9 and str(mig4.state.rpg.plots.plot_1) == "smithy" and str(mig4.state.preferences.camera_target) == "founder_paladin")
 	check("migrated v4->v7 save persists cleanly", mig_v4_repo.save_state(mig4.state) == OK)
 
 	# Direct v5 -> v6 migration test (full M3-C save with equipped weapons, level 5, gear 4, ranger camera)
@@ -218,9 +218,10 @@ func _run() -> void:
 	var mig5 := mig_v5_repo.load_state(4000)
 	var m5_chars: Dictionary = mig5.state.rpg.characters
 	var m5_ok: bool = (
-		mig5.ok and int(mig5.state.rpg.version) == 7
+		mig5.ok and int(mig5.state.rpg.version) == 8
 		and str(mig5.state.preferences.camera_target) == "founder_ranger"
-		and mig5.state.rpg.plots.size() == 6 and str(mig5.state.rpg.plots.plot_5) == ""
+		and mig5.state.rpg.plots.size() == 9 and str(mig5.state.rpg.plots.plot_5) == ""
+		and mig5.state.rpg.buildings.size() == 4
 		and int(m5_chars.founder_paladin.level) == 5 and int(m5_chars.founder_paladin.xp) == 42 and int(m5_chars.founder_paladin.forge_tier) == 4
 		and int(m5_chars.founder_ranger.level) == 5 and int(m5_chars.founder_ranger.xp) == 42 and int(m5_chars.founder_ranger.forge_tier) == 4
 		and int(m5_chars.founder_mage.level) == 5 and int(m5_chars.founder_mage.xp) == 42 and int(m5_chars.founder_mage.forge_tier) == 4
@@ -282,8 +283,7 @@ func _run() -> void:
 
 	# Individual damage (armor vs mres), incapacitation, Medical Camp 2 beds (4x heal, cap 2, auto-release at 100%)
 	var med_test := RpgState.new()
-	med_test.data.medical_camp_stage = 1
-	med_test._sync_all_max_hp(med_test.data, 0)
+	med_test._apply_completed_building(med_test.data, "medical_camp", "plot_4")
 	med_test._stats_cache.clear()
 	var soren_phys := med_test.damage_character("founder_mage", 20, "physical") # armor=1 -> 19
 	var soren_mag := med_test.damage_character("founder_mage", 20, "magic") # mres=4 -> 16
@@ -757,8 +757,8 @@ func _run() -> void:
 	write(mig_v6_repo.directory.path_join("state.json"), JSON.stringify({"schema_version": 6, "state": v6_state}))
 	var mig6 := mig_v6_repo.load_state(6000)
 	var m6_regs: Dictionary = mig6.state.rpg.campaign.regions if mig6.ok else {}
-	check("M3-E v6->v7 conservative migration unlocks R1-R3 (keeps R4 locked) and NEVER fabricates boss_defeated",
-		mig6.ok and int(mig6.state.rpg.version) == 7
+	check("M3-E v6->v8 conservative migration unlocks R1-R3 (keeps R4 locked) and NEVER fabricates boss_defeated",
+		mig6.ok and int(mig6.state.rpg.version) == 8
 		and str(mig6.state.rpg.world.active_world) == "town"
 		and str(mig6.state.rpg.world.region_id) == "orc_highlands"
 		and bool(m6_regs.goblin_forest.unlocked) and bool(m6_regs.orc_highlands.unlocked)
@@ -766,8 +766,116 @@ func _run() -> void:
 		and not bool(m6_regs.goblin_forest.boss_defeated)
 		and not bool(m6_regs.orc_highlands.boss_defeated)
 		and not bool(m6_regs.blood_caverns.boss_defeated)
-		and int(mig6.state.rpg.tavern_stage) == 1 and int(mig6.state.rpg.cottage_stage) == 2)
-	check("M3-E migrated v6->v7 save persists cleanly", mig_v6_repo.save_state(mig6.state) == OK)
+		and int(mig6.state.rpg.tavern_stage) == 1 and int(mig6.state.rpg.cottage_stage) == 2
+		and mig6.state.rpg.plots.size() == 9 and mig6.state.rpg.buildings.size() >= 2)
+	check("M3-E migrated v6->v8 save persists cleanly", mig_v6_repo.save_state(mig6.state) == OK)
+
+	# =========================================================================
+	# PHASE 1: MULTI-INSTANCE BUILDINGS (3 COTTAGES, 2 BARRACKS) & SCHEMA v8
+	# =========================================================================
+	var mi := RpgState.new()
+	mi.add_resource("wood", 500)
+	mi.add_resource("stone", 500)
+	mi.add_resource("gold", 5000)
+	check("Additional Cottages stay locked before Town Hall is constructed",
+		not mi.can_approve_build("plot_1", "cottage") and not mi.can_place_new_instance("cottage"))
+	mi.advance_cottage("plot_0")
+	mi.advance_smithy("plot_1")
+	mi.advance_town_hall("plot_2")
+	check("Additional Cottages unlock after Town Hall is built & unique buildings enforce cap=1",
+		mi.can_approve_build("plot_6", "cottage")
+		and not mi.can_approve_build("plot_7", "smithy")
+		and not mi.can_approve_build("plot_7", "town_hall"))
+	for _cs: int in 3:
+		mi.advance_cottage("plot_0")
+	var hp_1_cot := int(mi.character_stats("founder_paladin").max_hp)
+	var reg_1_cot := mi.camp_regen_per_sec("founder_paladin")
+	check("Single maxed Cottage #1 gives 12 roster cap (3 + 9)", mi.roster_capacity() == 12)
+	check("Cottage #2 & #3 build independently and 4th Cottage is rejected (cap=3)",
+		mi.advance_cottage("plot_6") and mi.advance_cottage("plot_6")
+		and mi.advance_cottage("plot_7")
+		and not mi.can_approve_build("plot_8", "cottage")
+		and mi.building_count("cottage") == 3)
+	check("Multiple Cottages scale housing capacity (3+9+4+2=18) WITHOUT stacking global HP or SAFE regen",
+		mi.roster_capacity() == 18
+		and int(mi.character_stats("founder_paladin").max_hp) == hp_1_cot
+		and is_equal_approx(mi.camp_regen_per_sec("founder_paladin"), reg_1_cot))
+	check("Independent Cottage #3 upgrade approves & uses its own Stage 1->2 cost (8W 3S)",
+		mi.approve_build("plot_7", "cottage")
+		and int(mi.cost_for_plot_build("plot_7", "cottage").wood) == 8
+		and int(mi.cost_for_plot_build("plot_7", "cottage").stone) == 3
+		and mi.cancel_project("plot_7"))
+
+	check("Two Barracks build independently on plot_3 & plot_8 and 3rd Barracks is rejected (cap=2)",
+		mi.advance_barracks("plot_3") and mi.advance_barracks("plot_8")
+		and not mi.can_approve_build("plot_4", "barracks")
+		and mi.built_building_count("barracks") == 2
+		and mi.total_training_capacity() == 2)
+	mi.data.characters["founder_paladin"].level = 5
+	mi._stats_cache.clear()
+	check("Two Barracks do NOT stack +15% catch-up XP bonus",
+		is_equal_approx(float(mi.character_stats("founder_ranger").xp_mult), 1.15))
+	mi.advance_tavern("plot_4")
+	var civ_a := Gen.generate_civilian("civ_a", 101, [], mi.data)
+	var civ_b := Gen.generate_civilian("civ_b", 202, ["BRAM"], mi.data)
+	var civ_c := Gen.generate_civilian("civ_c", 303, ["BRAM", "CORIN"], mi.data)
+	civ_a.assignment = "reserve"; civ_b.assignment = "reserve"; civ_c.assignment = "reserve"
+	mi.data.characters["civ_a"] = civ_a
+	mi.data.characters["civ_b"] = civ_b
+	mi.data.characters["civ_c"] = civ_c
+	var brks_list := mi.buildings_of_type("barracks")
+	var brk1_id := str(brks_list[0].id)
+	var brk2_id := str(brks_list[1].id)
+	check("Two Barracks train 2 civilians concurrently with independent slots & reject 3rd (no queue)",
+		mi.start_training("civ_a", "paladin", brk1_id)
+		and mi.start_training("civ_b", "mage", brk2_id)
+		and not mi.can_start_training("civ_c", "ranger", brk1_id)
+		and not mi.can_start_training("civ_c", "ranger", brk2_id)
+		and not mi.can_start_training("civ_c", "ranger")
+		and str(mi.barracks_slot_info(brk1_id).trainee_id) == "civ_a"
+		and str(mi.barracks_slot_info(brk2_id).trainee_id) == "civ_b")
+	var sd_mi := mi.start_dungeon()
+	var cd_mi := mi.complete_dungeon(int(sd_mi.clear_id))
+	check("Qualifying clear graduates BOTH Barracks trainees independently & frees both slots",
+		cd_mi.ok and ("civ_a" in cd_mi.graduated_ids) and ("civ_b" in cd_mi.graduated_ids)
+		and str(mi.character("civ_a").class_id) == "paladin"
+		and str(mi.character("civ_b").class_id) == "mage"
+		and str(mi.barracks_slot_info(brk1_id).trainee_id).is_empty()
+		and str(mi.barracks_slot_info(brk2_id).trainee_id).is_empty())
+
+	# Direct Schema v7 -> v8 save migration test (preserves buildings, plots & active trainee!)
+	var mig_v7_repo := Repo.new(test_root.path_join("migrate_v7"))
+	DirAccess.make_dir_recursive_absolute(mig_v7_repo.directory)
+	var v7_rpg := Format.fresh_rpg()
+	v7_rpg.version = 7
+	v7_rpg.erase("buildings")
+	v7_rpg.erase("next_building_seq")
+	v7_rpg.plots = {"plot_0": "cottage", "plot_1": "smithy", "plot_2": "town_hall", "plot_3": "barracks", "plot_4": "tavern", "plot_5": ""}
+	v7_rpg.cottage_stage = 3
+	v7_rpg.smithy_stage = 1
+	v7_rpg.town_hall_stage = 1
+	v7_rpg.barracks_stage = 1
+	v7_rpg.tavern_stage = 2
+	var v7_civ := Gen.generate_civilian("rec_v7", 777, [], v7_rpg)
+	v7_civ.assignment = "training"
+	v7_civ.status.training_target_class = "ranger"
+	v7_civ.status.training_clears_done = 0
+	v7_civ.status.training_clears_required = 1
+	v7_rpg.characters["rec_v7"] = v7_civ
+	var v7_payload := {"schema_version": 7, "state": {"last_seen_unix": 5000, "elapsed_world_seconds": 600.0, "preferences": Format.fresh(5000).preferences, "rpg": v7_rpg}}
+	write(mig_v7_repo.directory.path_join("state.json"), JSON.stringify(v7_payload))
+	var mig7 := mig_v7_repo.load_state(5000)
+	var m7_brks_ok := false
+	if mig7.ok:
+		for bid_v: Variant in mig7.state.rpg.buildings:
+			var b: Dictionary = mig7.state.rpg.buildings[bid_v]
+			if str(b.type) == "barracks" and str(b.service.trainee_id) == "rec_v7" and str(b.service.target_class) == "ranger":
+				m7_brks_ok = true
+	check("Schema v7->v8 migration preserves all 5 buildings, expands to 9 plots & binds active trainee into Barracks #1",
+		mig7.ok and int(mig7.state.rpg.version) == 8
+		and mig7.state.rpg.plots.size() == 9 and mig7.state.rpg.buildings.size() == 5
+		and int(mig7.state.rpg.buildings.bldg_cottage_0.stage) == 3
+		and m7_brks_ok and mig_v7_repo.save_state(mig7.state) == OK)
 
 	# 2. Expedition Cargo (20-unit cap, 100% manual transfer, 0 duplication, 50% wipe floor salvage, 100% kill Gold)
 	var e1 := RpgState.new()

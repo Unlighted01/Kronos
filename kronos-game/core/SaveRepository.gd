@@ -66,6 +66,13 @@ func _read(path: String) -> Dictionary:
 		if migrated_v6.is_empty():
 			return {"ok": false, "error": "invalid_state"}
 		return {"ok": true, "state": migrated_v6, "migrated": true}
+	if int(data.schema_version) == 7:
+		if not data.get("state") is Dictionary:
+			return {"ok": false, "error": "invalid_state"}
+		var migrated_v7: Dictionary = Format.migrate_v7(data.state)
+		if migrated_v7.is_empty():
+			return {"ok": false, "error": "invalid_state"}
+		return {"ok": true, "state": migrated_v7, "migrated": true}
 	if int(data.schema_version) != Format.VERSION:
 		return {"ok": false, "error": "newer_schema" if float(data.schema_version) > Format.VERSION else "schema"}
 	if not data.get("state") is Dictionary or not Format.valid(data.state):
@@ -84,6 +91,11 @@ func _read(path: String) -> Dictionary:
 			var ch: Variant = loaded.rpg.characters[cid]
 			if ch is Dictionary and ch.get("status") is Dictionary:
 				ch.status.training_raid_eligible = false
+	if loaded.rpg.get("buildings") is Dictionary:
+		for bid_v: Variant in loaded.rpg.buildings:
+			var b: Variant = loaded.rpg.buildings[bid_v]
+			if b is Dictionary and b.get("service") is Dictionary and b.service.has("raid_eligible"):
+				b.service.raid_eligible = false
 	return {"ok": true, "state": loaded}
 
 func load_state(now: int) -> Dictionary:

@@ -1,7 +1,18 @@
 extends Node2D
-## 320x144 vertical-unfold Building & Character Management Panel (M3-D Phase D1).
-## Rendered below the live 320x144 world strip when expanded (total 320x288 logical viewport).
-## Draws purely with vector pixel rects, PixelType, and the already-cached icons atlas (0 new textures).
+## Dedicated Contextual 320x144 External Management Panel (M3-F Overhaul):
+## - Building Interfaces (B): Opens strictly the clicked building instance (no universal building nav bar!)
+##   - Cottage #1..#3 (plot-specific stage, housing slots, independent upgrade/cancel, resident placeholder)
+##   - Barracks #1..#2 (instance-specific 1-slot class training, NO waiting queue, +15% catch-up XP info)
+##   - Blacksmith (per-hero forging, weapon shop buy/equip, crafting/armor placeholders)
+##   - Tavern (visitors, hire/dismiss, Lv 1..4 upgrade)
+##   - Medical Camp (2 treatment beds, recovery rates, injured roster)
+##   - Town Hall (town overview + 9-plot construction manager + active party dispatch)
+##   - Plot Build Picker (contextual empty-plot build menu respecting unique/repeatable caps)
+##   - Expedition Portal (region/objective selection, depart, stage fight/abort, return)
+## - Character Interface (Option A Side-by-Side):
+##   - Left (C, 206px): 3 compact tabs (OVRVW | EQUIP | TRAIT) displaying real CharacterStats & placeholders
+##   - Right (CP, 102px): Live animated 2x sculpted character sprite with real 6-layer paper-doll gear
+##     reusing the already-cached rpg_heroes atlas (0 extra ContentCatalog slots!).
 const Type = preload("res://ui/PixelType.gd")
 const Balance = preload("res://rpg/RpgBalance.gd")
 const Format = preload("res://core/StateFormat.gd")
@@ -9,7 +20,6 @@ const Stats = preload("res://rpg/CharacterStats.gd")
 const ExpCatalog = preload("res://rpg/ExpeditionCatalog.gd")
 
 signal close_requested
-signal open_build_tab_requested
 signal approve_build_requested(plot_id: String, building_key: String)
 signal cancel_project_requested(plot_id: String)
 signal forge_character_requested(char_id: String)
@@ -19,7 +29,7 @@ signal remove_med_bed_requested(char_id: String)
 signal camera_follow_requested(char_id: String)
 signal recruit_visitor_requested(visitor_id: String)
 signal dismiss_visitor_requested(visitor_id: String)
-signal start_training_requested(char_id: String, target_class: String)
+signal start_training_requested(char_id: String, target_class: String, barracks_id: String)
 signal swap_party_requested(reserve_id: String, active_slot_idx: int)
 signal remove_party_requested(char_id: String)
 signal select_region_requested(region_id: String)
@@ -33,84 +43,127 @@ const PANEL_RECT := Rect2(0, 0, 320, 144)
 const BODY_RECT := Rect2(4, 21, 312, 119)
 const BTN_CLOSE := Rect2(298, 3, 18, 15)
 
-const NAV_SCREENS := [
-	{"id": "town_hall", "label": "HALL", "building": "town_hall"},
-	{"id": "tavern", "label": "TAV", "building": "tavern"},
-	{"id": "smithy", "label": "SMTH", "building": "smithy"},
-	{"id": "medical_camp", "label": "MED", "building": "medical_camp"},
-	{"id": "barracks", "label": "BRKS", "building": "barracks"},
-	{"id": "cottage", "label": "COT", "building": "cottage"},
-	{"id": "character", "label": "HERO", "building": ""},
-	{"id": "expedition", "label": "EXP", "building": ""}
-]
-
-# Expedition Portal screen buttons (M3-E)
+# Expedition Portal screen buttons
 const BTN_EXP_DEPART := Rect2(8, 110, 194, 24)
 const BTN_EXP_STAGE := Rect2(8, 110, 148, 24)
 const BTN_EXP_RETURN := Rect2(162, 110, 150, 24)
 
-# Cottage screen buttons
-const BTN_COT_ACTION := Rect2(8, 108, 174, 24)
-const BTN_COT_HEROES := Rect2(188, 108, 124, 24)
+# Cottage instance buttons
+const BTN_COT_ACTION := Rect2(8, 108, 184, 24)
+const BTN_COT_HEROES := Rect2(198, 108, 114, 24)
 
 # Blacksmith screen buttons
 const BTN_SMTH_PREV := Rect2(8, 25, 18, 16)
 const BTN_SMTH_NEXT := Rect2(294, 25, 18, 16)
-const BTN_SMTH_FORGE := Rect2(14, 106, 138, 22)
-const BTN_SMTH_ITEM := Rect2(170, 106, 136, 22)
+const BTN_SMTH_FORGE := Rect2(14, 92, 138, 20)
+const BTN_SMTH_ITEM := Rect2(168, 92, 138, 20)
 
 # Tavern buttons
 const BTN_TAV_UPGRADE := Rect2(246, 23, 66, 13)
 
-# Barracks training buttons
+# Barracks instance training buttons
 const BTN_BRKS_PREV := Rect2(11, 41, 14, 14)
 const BTN_BRKS_NEXT := Rect2(138, 41, 14, 14)
 const BTN_BRKS_PAL := Rect2(156, 51, 48, 16)
 const BTN_BRKS_RNG := Rect2(207, 51, 48, 16)
 const BTN_BRKS_MAG := Rect2(258, 51, 48, 16)
 
-# Town Hall buttons
-const BTN_HALL_BUILD := Rect2(16, 106, 136, 22)
+# Town Hall sub-tabs
+const BTN_HALL_TAB_OVRVW := Rect2(158, 3, 64, 15)
+const BTN_HALL_TAB_PLOTS := Rect2(226, 3, 66, 15)
+const BTN_HALL_OPEN_PLOTS := Rect2(16, 106, 136, 22)
 
-# Character screen buttons
-const BTN_CHAR_PREV := Rect2(8, 24, 18, 16)
-const BTN_CHAR_NEXT := Rect2(106, 24, 18, 16)
-const BTN_CHAR_BENCH := Rect2(226, 24, 42, 16)
-const BTN_CHAR_CAM := Rect2(270, 24, 42, 16)
-const BTN_CHAR_DEPLOY := Rect2(246, 24, 66, 16)
-const BTN_CHAR_SMTH := Rect2(262, 101, 46, 13)
+# Character (Option A Side-by-Side: C on Left 206px, CP on Right 102px)
+const CHAR_LEFT_RECT := Rect2(4, 21, 206, 119)
+const CHAR_RIGHT_RECT := Rect2(214, 21, 102, 119)
+const BTN_CHAR_PREV := Rect2(6, 3, 16, 15)
+const BTN_CHAR_NEXT := Rect2(114, 3, 16, 15)
+const BTN_CHAR_BENCH := Rect2(210, 3, 42, 15)
+const BTN_CHAR_CAM := Rect2(254, 3, 40, 15)
+const BTN_CHAR_DEPLOY := Rect2(228, 3, 66, 15)
+const BTN_CHAR_SMTH := Rect2(154, 44, 50, 14)
+const CHAR_TABS := ["OVRVW", "EQUIP", "TRAIT"]
 
 var state: RefCounted
 var icons_tex: Texture2D
 var icons_meta: Dictionary = {}
+var heroes_tex: Texture2D
+var actors_meta: Dictionary = {}
 var party_tasks: Dictionary = {}
 var camera_mode := "follow"
 var camera_target := "founder_paladin"
+var reduced_motion := false
 
 var panel_open := false
 var panel_above := false
 var active_screen := "cottage"
 var selected_char_id := "founder_paladin"
+var selected_building_id := ""
+var selected_plot_id := ""
+var char_tab := 0        # 0=OVRVW, 1=EQUIP, 2=TRAIT
+var town_hall_tab := 0   # 0=OVERVIEW, 1=PLOTS
 var _train_civ_idx := 0
 var _hover_pos := Vector2(-100, -100)
+var _preview_time := 0.0
 
-func setup(rpg_state: RefCounted, texture: Texture2D, meta: Dictionary) -> void:
+func setup(rpg_state: RefCounted, texture: Texture2D, meta: Dictionary, hero_sheet: Texture2D = null, actor_specs: Dictionary = {}) -> void:
 	state = rpg_state
 	icons_tex = texture
 	icons_meta = meta
+	heroes_tex = hero_sheet
+	actors_meta = actor_specs
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	visible = false
 
-func open_screen(screen_id: String, char_id := "") -> void:
+func _process(delta: float) -> void:
+	if not panel_open or active_screen != "character" or reduced_motion:
+		return
+	var prev_f := int(floorf(_preview_time * 6.0))
+	_preview_time += delta
+	if int(floorf(_preview_time * 6.0)) != prev_f:
+		queue_redraw()
+
+func open_screen(screen_id: String, char_id := "", instance_id := "", plot_id := "") -> void:
 	if not char_id.is_empty() and state != null and state.data.characters.has(char_id):
 		selected_char_id = char_id
 	elif state != null and not state.data.characters.has(selected_char_id):
 		selected_char_id = state.lead_character_id()
+
+	selected_building_id = instance_id
+	selected_plot_id = plot_id
+	if screen_id in ["cottage", "barracks", "smithy", "town_hall", "medical_camp", "tavern"] and state != null:
+		_resolve_building_context(screen_id)
+	elif screen_id == "plot_build" and selected_plot_id.is_empty() and state != null:
+		for pid: String in state.guild_plot_keys():
+			if state.plot_building(pid).is_empty() and not state.data.projects.has(pid):
+				selected_plot_id = pid
+				break
+
 	var fallback := "expedition" if (state != null and state.is_in_expedition()) else "cottage"
 	active_screen = screen_id if _is_screen_available(screen_id) else fallback
+	if active_screen == "town_hall":
+		town_hall_tab = 0
 	panel_open = true
 	visible = true
 	queue_redraw()
+
+func _resolve_building_context(bkey: String) -> void:
+	if state == null:
+		return
+	if not selected_building_id.is_empty():
+		var inst: Dictionary = state.building_instance(selected_building_id)
+		if not inst.is_empty() and str(inst.get("type", "")) == bkey:
+			selected_plot_id = str(inst.get("plot_id", ""))
+			return
+	if not selected_plot_id.is_empty():
+		var on_plot: Dictionary = state.building_on_plot(selected_plot_id)
+		if not on_plot.is_empty() and str(on_plot.get("type", "")) == bkey:
+			selected_building_id = str(on_plot.get("id", ""))
+			return
+	var list: Array[Dictionary] = state.buildings_of_type(bkey)
+	if not list.is_empty():
+		selected_building_id = str(list[0].get("id", ""))
+		selected_plot_id = str(list[0].get("plot_id", ""))
 
 func close_panel() -> void:
 	panel_open = false
@@ -131,6 +184,8 @@ func _is_screen_available(screen_id: String) -> bool:
 	match screen_id:
 		"character", "expedition":
 			return true
+		"plot_build":
+			return state.is_in_town() and not selected_plot_id.is_empty()
 		"cottage":
 			return state.is_in_town()
 		"smithy":
@@ -138,7 +193,7 @@ func _is_screen_available(screen_id: String) -> bool:
 		"town_hall":
 			return state.is_in_town() and int(state.data.town_hall_stage) >= 1
 		"barracks":
-			return state.is_in_town() and int(state.data.barracks_stage) >= 1
+			return state.is_in_town() and state.built_building_count("barracks") >= 1
 		"medical_camp":
 			return state.is_in_town() and int(state.data.medical_camp_stage) >= 1
 		"tavern":
@@ -154,8 +209,14 @@ func _ensure_selected_char() -> String:
 	selected_char_id = state.lead_character_id()
 	return selected_char_id
 
-func _nav_rect(idx: int) -> Rect2:
-	return Rect2(4 + idx * 36, 3, 35, 15)
+# =============================================================================
+# GEOMETRY HELPERS
+# =============================================================================
+func _char_tab_rect(idx: int) -> Rect2:
+	return Rect2(8 + idx * 66, 25, 64, 14)
+
+func _char_swap_slot_rect(slot_idx: int) -> Rect2:
+	return Rect2(236 + slot_idx * 19, 3, 17, 15)
 
 func _exp_region_rect(idx: int) -> Rect2:
 	var col := idx % 2
@@ -164,9 +225,6 @@ func _exp_region_rect(idx: int) -> Rect2:
 
 func _exp_obj_rect(idx: int) -> Rect2:
 	return Rect2(38 + idx * 55, 89, 53, 16)
-
-func _smithy_hero_rect(idx: int) -> Rect2:
-	return Rect2(8 + idx * 103, 25, 98, 16)
 
 func _tavern_hire_rect(idx: int) -> Rect2:
 	return Rect2(216, 42 + idx * 24, 72, 16)
@@ -183,28 +241,31 @@ func _med_roster_btn_rect(row_idx: int) -> Rect2:
 func _barracks_info_rect(row_idx: int) -> Rect2:
 	return Rect2(262, 77 + row_idx * 20, 46, 15)
 
-func _char_swap_slot_rect(slot_idx: int) -> Rect2:
-	return Rect2(256 + slot_idx * 19, 24, 17, 16)
-
 func _hall_project_cancel_rect(row_idx: int) -> Rect2:
 	return Rect2(110, 68 + row_idx * 34, 46, 14)
 
 func _hall_hero_row_rect(row_idx: int) -> Rect2:
 	return Rect2(168, 52 + row_idx * 27, 140, 24)
 
+func _hall_plot_cell_rect(idx: int) -> Rect2:
+	var col := idx % 3
+	var row := int(idx / 3)
+	return Rect2(8 + col * 102, 26 + row * 37, 98, 33)
+
+func _plot_build_card_rect(idx: int) -> Rect2:
+	var col := idx % 2
+	var row := int(idx / 2)
+	return Rect2(8 + col * 154, 26 + row * 37, 150, 33)
+
+# =============================================================================
+# POINTER ROUTING
+# =============================================================================
 func handle_click(local_pos: Vector2) -> bool:
 	if not panel_open or not PANEL_RECT.has_point(local_pos):
 		return false
 	if BTN_CLOSE.has_point(local_pos):
 		close_requested.emit()
 		return true
-	for i: int in NAV_SCREENS.size():
-		if _nav_rect(i).has_point(local_pos):
-			var sid := str(NAV_SCREENS[i].id)
-			if _is_screen_available(sid):
-				active_screen = sid
-				queue_redraw()
-			return true
 	if state == null:
 		return true
 	match active_screen:
@@ -214,12 +275,12 @@ func handle_click(local_pos: Vector2) -> bool:
 		"medical_camp": _click_medical_camp(local_pos)
 		"barracks": _click_barracks(local_pos)
 		"town_hall": _click_town_hall(local_pos)
+		"plot_build": _click_plot_build(local_pos)
 		"character": _click_character(local_pos)
 		"expedition": _click_expedition(local_pos)
 	return true
 
 func _click_expedition(pos: Vector2) -> void:
-	# Region cards (selectable while in Town)
 	if state.is_in_town():
 		for i: int in ExpCatalog.REGION_ORDER.size():
 			if _exp_region_rect(i).has_point(pos):
@@ -227,13 +288,11 @@ func _click_expedition(pos: Vector2) -> void:
 				if state.is_region_unlocked(rid):
 					select_region_requested.emit(rid)
 				return
-	# Objective pills (selectable in Town or while exploring Expedition)
 	if not state.is_dungeon_phase():
 		for i: int in ExpCatalog.OBJECTIVE_ORDER.size():
 			if _exp_obj_rect(i).has_point(pos):
 				select_objective_requested.emit(str(ExpCatalog.OBJECTIVE_ORDER[i]))
 				return
-	# Footer primary actions
 	if state.is_in_town():
 		if BTN_EXP_DEPART.has_point(pos) and state.can_enter_expedition():
 			depart_expedition_requested.emit()
@@ -247,27 +306,34 @@ func _click_expedition(pos: Vector2) -> void:
 			return_town_requested.emit()
 
 func _click_cottage(pos: Vector2) -> void:
+	_resolve_building_context("cottage")
+	var pid := selected_plot_id if not selected_plot_id.is_empty() else "plot_0"
 	if BTN_COT_HEROES.has_point(pos):
-		active_screen = "character"
-		queue_redraw()
+		open_screen("character", selected_char_id)
 		return
 	if BTN_COT_ACTION.has_point(pos):
-		if state.data.projects.has("plot_0"):
-			var p: Dictionary = state.data.projects["plot_0"]
+		if state.data.projects.has(pid):
+			var p: Dictionary = state.data.projects[pid]
 			if not bool(p.get("cost_paid", false)):
-				cancel_project_requested.emit("plot_0")
-		elif state.can_approve_build("plot_0", "cottage"):
-			approve_build_requested.emit("plot_0", "cottage")
+				cancel_project_requested.emit(pid)
+		elif state.can_approve_build(pid, "cottage"):
+			approve_build_requested.emit(pid, "cottage")
 
 func _click_tavern(pos: Vector2) -> void:
 	if BTN_TAV_UPGRADE.has_point(pos):
 		var tpid: String = state.building_plot("tavern")
-		if not tpid.is_empty() and state.can_approve_build(tpid, "tavern"):
-			approve_build_requested.emit(tpid, "tavern")
+		if not tpid.is_empty():
+			if state.data.projects.has(tpid):
+				var p: Dictionary = state.data.projects[tpid]
+				if not bool(p.get("cost_paid", false)):
+					cancel_project_requested.emit(tpid)
+			elif state.can_approve_build(tpid, "tavern"):
+				approve_build_requested.emit(tpid, "tavern")
 		return
 	var visitors: Array = state.tavern_visitors()
 	for i: int in mini(4, visitors.size()):
-		var vid := str(visitors[i].get("id", ""))
+		var v: Dictionary = visitors[i]
+		var vid := str(v.get("id", ""))
 		if _tavern_hire_rect(i).has_point(pos):
 			if state.can_recruit_visitor(vid):
 				recruit_visitor_requested.emit(vid)
@@ -276,77 +342,51 @@ func _click_tavern(pos: Vector2) -> void:
 			dismiss_visitor_requested.emit(vid)
 			return
 
-func _trained_roster_ids() -> Array[String]:
-	var out: Array[String] = []
-	for cid: String in state.all_character_ids():
-		if str(state.character(cid).get("class_id", "civilian")) != "civilian":
-			out.append(cid)
-	return out
-
-func _med_display_ids() -> Array[String]:
-	# Prioritize injured / bed-assigned heroes (active OR reserve!), then fill up to 3 rows with active party
-	var out: Array[String] = []
-	for cid: String in state.all_character_ids():
-		var c: Dictionary = state.character(cid)
-		if bool(c.get("status", {}).get("in_med_bed", false)) or bool(c.get("status", {}).get("incapacitated", false)) or int(c.get("hp", 0)) < int(c.get("max_hp", 1)):
-			if str(c.get("assignment", "")) != "training":
-				out.append(cid)
-	for cid: String in state.active_party_ids():
-		if not (cid in out):
-			out.append(cid)
-	return out
-
 func _click_smithy(pos: Vector2) -> void:
-	var roster := _trained_roster_ids()
-	if roster.size() > 3:
-		var idx := roster.find(_ensure_selected_char())
-		if idx < 0:
-			idx = 0
-		if BTN_SMTH_PREV.has_point(pos):
-			selected_char_id = roster[(idx - 1 + roster.size()) % roster.size()]
-			queue_redraw()
-			return
-		if BTN_SMTH_NEXT.has_point(pos):
-			selected_char_id = roster[(idx + 1) % roster.size()]
-			queue_redraw()
-			return
-	else:
-		for i: int in mini(3, roster.size()):
-			if _smithy_hero_rect(i).has_point(pos):
-				selected_char_id = roster[i]
-				queue_redraw()
-				return
-	var cid := _ensure_selected_char()
-	if cid.is_empty():
+	var all_ids: Array[String] = state.all_character_ids()
+	if all_ids.is_empty():
 		return
+	var cur_idx := maxi(0, all_ids.find(_ensure_selected_char()))
+	if BTN_SMTH_PREV.has_point(pos):
+		selected_char_id = all_ids[(cur_idx - 1 + all_ids.size()) % all_ids.size()]
+		queue_redraw()
+		return
+	if BTN_SMTH_NEXT.has_point(pos):
+		selected_char_id = all_ids[(cur_idx + 1) % all_ids.size()]
+		queue_redraw()
+		return
+	var cid := _ensure_selected_char()
 	if BTN_SMTH_FORGE.has_point(pos) and state.can_forge_character(cid):
 		forge_character_requested.emit(cid)
 		return
 	if BTN_SMTH_ITEM.has_point(pos):
-		var item_id := _weapon_for_char(cid)
+		var item_id := _shop_item_for_char(cid)
 		if not item_id.is_empty():
 			item_action_for_char_requested.emit(item_id, cid)
 
 func _click_medical_camp(pos: Vector2) -> void:
 	var beds: Array[String] = state.med_bed_ids()
-	for b_idx: int in mini(Balance.MEDICAL_BED_CAPACITY, beds.size()):
-		if _med_bed_release_rect(b_idx).has_point(pos):
-			remove_med_bed_requested.emit(beds[b_idx])
+	for bi: int in mini(Balance.MEDICAL_BED_CAPACITY, beds.size()):
+		if _med_bed_release_rect(bi).has_point(pos):
+			remove_med_bed_requested.emit(beds[bi])
 			return
-	var rows := _med_display_ids()
-	for i: int in mini(3, rows.size()):
-		if _med_roster_btn_rect(i).has_point(pos):
-			var cid := rows[i]
+	var injured := _injured_or_party_ids()
+	for ri: int in mini(3, injured.size()):
+		var cid := injured[ri]
+		if _med_roster_btn_rect(ri).has_point(pos):
 			var c: Dictionary = state.character(cid)
-			if bool(c.get("status", {}).get("in_med_bed", false)):
+			if bool(c.status.get("in_med_bed", false)):
 				remove_med_bed_requested.emit(cid)
 			elif state.can_assign_med_bed(cid):
 				assign_med_bed_requested.emit(cid)
 			return
 
 func _click_barracks(pos: Vector2) -> void:
-	var trainees: Array[String] = state.training_character_ids()
-	if trainees.is_empty():
+	_resolve_building_context("barracks")
+	var bid := selected_building_id
+	var svc: Dictionary = state.barracks_slot_info(bid)
+	var active_trainee := str(svc.get("trainee_id", ""))
+	if active_trainee.is_empty():
 		var civs: Array[String] = state.trainable_civilian_ids()
 		if not civs.is_empty():
 			_train_civ_idx = clampi(_train_civ_idx, 0, civs.size() - 1)
@@ -359,24 +399,47 @@ func _click_barracks(pos: Vector2) -> void:
 				queue_redraw()
 				return
 			var civ_id := civs[_train_civ_idx]
-			if BTN_BRKS_PAL.has_point(pos) and state.can_start_training(civ_id, "paladin"):
-				start_training_requested.emit(civ_id, "paladin")
+			if BTN_BRKS_PAL.has_point(pos) and state.can_start_training(civ_id, "paladin", bid):
+				start_training_requested.emit(civ_id, "paladin", bid)
 				return
-			if BTN_BRKS_RNG.has_point(pos) and state.can_start_training(civ_id, "ranger"):
-				start_training_requested.emit(civ_id, "ranger")
+			if BTN_BRKS_RNG.has_point(pos) and state.can_start_training(civ_id, "ranger", bid):
+				start_training_requested.emit(civ_id, "ranger", bid)
 				return
-			if BTN_BRKS_MAG.has_point(pos) and state.can_start_training(civ_id, "mage"):
-				start_training_requested.emit(civ_id, "mage")
+			if BTN_BRKS_MAG.has_point(pos) and state.can_start_training(civ_id, "mage", bid):
+				start_training_requested.emit(civ_id, "mage", bid)
 				return
 	var party: Array[String] = state.active_party_ids()
 	for i: int in mini(3, party.size()):
 		if _barracks_info_rect(i).has_point(pos):
-			selected_char_id = party[i]
-			active_screen = "character"
-			queue_redraw()
+			open_screen("character", party[i])
 			return
 
 func _click_town_hall(pos: Vector2) -> void:
+	if BTN_HALL_TAB_OVRVW.has_point(pos):
+		town_hall_tab = 0
+		queue_redraw()
+		return
+	if BTN_HALL_TAB_PLOTS.has_point(pos):
+		town_hall_tab = 1
+		queue_redraw()
+		return
+	if town_hall_tab == 1:
+		for idx: int in Format.PLOT_KEYS.size():
+			if _hall_plot_cell_rect(idx).has_point(pos):
+				var pid: String = Format.PLOT_KEYS[idx]
+				var inst: Dictionary = state.building_on_plot(pid)
+				if not inst.is_empty():
+					var bkey := str(inst.get("type", ""))
+					var st := int(inst.get("stage", 0))
+					if st >= 1 or pid == "plot_0":
+						open_screen(bkey, "", str(inst.get("id", "")), pid)
+				elif not state.data.projects.has(pid):
+					open_screen("plot_build", "", "", pid)
+				elif not bool(state.data.projects[pid].get("cost_paid", false)):
+					cancel_project_requested.emit(pid)
+				return
+		return
+	# Overview tab
 	var row := 0
 	for pid: String in Format.PLOT_KEYS:
 		if not state.data.projects.has(pid):
@@ -388,43 +451,56 @@ func _click_town_hall(pos: Vector2) -> void:
 		row += 1
 		if row >= 2:
 			break
-	if row == 0 and BTN_HALL_BUILD.has_point(pos):
-		open_build_tab_requested.emit()
+	if row == 0 and BTN_HALL_OPEN_PLOTS.has_point(pos):
+		town_hall_tab = 1
+		queue_redraw()
 		return
 	var party: Array[String] = state.active_party_ids()
 	for i: int in mini(3, party.size()):
 		if _hall_hero_row_rect(i).has_point(pos):
-			selected_char_id = party[i]
-			active_screen = "character"
-			queue_redraw()
+			open_screen("character", party[i])
+			return
+
+func _click_plot_build(pos: Vector2) -> void:
+	if selected_plot_id.is_empty():
+		return
+	for i: int in Format.BUILDING_KEYS.size():
+		if _plot_build_card_rect(i).has_point(pos):
+			var bkey: String = Format.BUILDING_KEYS[i]
+			if state.can_approve_build(selected_plot_id, bkey):
+				approve_build_requested.emit(selected_plot_id, bkey)
+				close_requested.emit()
 			return
 
 func _click_character(pos: Vector2) -> void:
-	var roster: Array[String] = state.all_character_ids()
-	if roster.is_empty():
+	var all_ids: Array[String] = state.all_character_ids()
+	if all_ids.is_empty():
 		return
 	var cid := _ensure_selected_char()
-	var cur_idx := roster.find(cid)
-	if cur_idx < 0:
-		cur_idx = 0
+	var idx := maxi(0, all_ids.find(cid))
 	if BTN_CHAR_PREV.has_point(pos):
-		selected_char_id = roster[(cur_idx - 1 + roster.size()) % roster.size()]
+		selected_char_id = all_ids[(idx - 1 + all_ids.size()) % all_ids.size()]
 		queue_redraw()
 		return
 	if BTN_CHAR_NEXT.has_point(pos):
-		selected_char_id = roster[(cur_idx + 1) % roster.size()]
+		selected_char_id = all_ids[(idx + 1) % all_ids.size()]
 		queue_redraw()
 		return
+	for ti: int in CHAR_TABS.size():
+		if _char_tab_rect(ti).has_point(pos):
+			char_tab = ti
+			queue_redraw()
+			return
 	var c: Dictionary = state.character(cid)
 	var assign := str(c.get("assignment", "reserve"))
 	if assign == "active_party":
 		if BTN_CHAR_CAM.has_point(pos):
 			camera_follow_requested.emit(cid)
 			return
-		if BTN_CHAR_BENCH.has_point(pos) and state.is_safe_phase() and state.active_party_ids().size() > 1:
+		if BTN_CHAR_BENCH.has_point(pos) and state.is_safe_phase() and state.is_in_town() and state.active_party_ids().size() > 1:
 			remove_party_requested.emit(cid)
 			return
-	elif assign == "reserve" and state.is_safe_phase():
+	elif assign == "reserve":
 		var active: Array[String] = state.active_party_ids()
 		if active.size() < Balance.MAX_ACTIVE_PARTY:
 			if BTN_CHAR_DEPLOY.has_point(pos) and state.can_swap_into_party(cid, active.size()):
@@ -435,85 +511,58 @@ func _click_character(pos: Vector2) -> void:
 				if _char_swap_slot_rect(slot_i).has_point(pos) and state.can_swap_into_party(cid, slot_i):
 					swap_party_requested.emit(cid, slot_i)
 					return
-	if BTN_CHAR_SMTH.has_point(pos) and _is_screen_available("smithy"):
-		active_screen = "smithy"
-		queue_redraw()
+	if char_tab == 1 and BTN_CHAR_SMTH.has_point(pos) and _is_screen_available("smithy"):
+		open_screen("smithy", cid)
+		return
 
-func _weapon_for_char(char_id: String) -> String:
-	var cls := str(state.character(char_id).get("class_id", ""))
+func _shop_item_for_char(char_id: String) -> String:
+	var c: Dictionary = state.character(char_id)
+	var cls_id := str(c.get("class_id", ""))
 	for item_id: String in Balance.ITEM_ORDER:
 		var spec: Dictionary = Balance.ITEM_CATALOG[item_id]
-		if str(spec.get("class_id", spec.get("hero", ""))) == cls:
+		if str(spec.get("class_id", spec.get("hero", ""))) == cls_id:
 			return item_id
 	return ""
 
-func _draw_icon(name: String, at: Vector2, tint := Color.WHITE) -> void:
-	if icons_tex == null or not icons_meta.has(name):
-		return
-	var r: Array = icons_meta[name]
-	draw_texture_rect_region(icons_tex, Rect2(at, Vector2(16, 16)), Rect2(r[0], r[1], r[2], r[3]), tint)
+func _injured_or_party_ids() -> Array[String]:
+	var out: Array[String] = []
+	for cid: String in state.all_character_ids():
+		var c: Dictionary = state.character(cid)
+		if int(c.hp) < int(c.max_hp) or bool(c.status.get("incapacitated", false)) or bool(c.status.get("in_med_bed", false)):
+			out.append(cid)
+	for cid: String in state.active_party_ids():
+		if not (cid in out):
+			out.append(cid)
+	return out
 
-func _draw_centered(box: Rect2, label: String, color: Color) -> void:
-	var tx := box.position.x + floorf((box.size.x - float(Type.width(label))) * 0.5)
-	var ty := box.position.y + floorf((box.size.y - 7.0) * 0.5)
-	Type.text(self, label, Vector2(tx, ty), color, 1)
-
-func _draw_h_chevron(cx: float, cy: float, right: bool, color: Color) -> void:
-	if right:
-		draw_rect(Rect2(cx, cy - 2, 1, 5), color)
-		draw_rect(Rect2(cx + 1, cy - 1, 1, 3), color)
-		draw_rect(Rect2(cx + 2, cy, 1, 1), color)
-	else:
-		draw_rect(Rect2(cx + 2, cy - 2, 1, 5), color)
-		draw_rect(Rect2(cx + 1, cy - 1, 1, 3), color)
-		draw_rect(Rect2(cx, cy, 1, 1), color)
-
-func _draw_hp_bar(box: Rect2, hp: int, max_hp: int, accent: Color, downed := false, low_warn := true) -> void:
-	draw_rect(box, Color("10151a"))
-	draw_rect(box, Color("3c4752"), false, 1)
-	var ratio := clampf(float(hp) / float(maxi(1, max_hp)), 0.0, 1.0)
-	var fill_w := int(roundf((box.size.x - 2.0) * ratio))
-	if fill_w > 0:
-		var col := Color("788088") if downed else (Color("e07b42") if (low_warn and ratio < 0.35) else accent)
-		draw_rect(Rect2(box.position.x + 1.0, box.position.y + 1.0, fill_w, box.size.y - 2.0), col)
-
+# =============================================================================
+# DRAWING
+# =============================================================================
 func _draw() -> void:
 	if not panel_open or state == null:
 		return
-	if not _is_screen_available(active_screen):
-		active_screen = "expedition" if state.is_in_expedition() else "cottage"
+	# Outer Panel Surface
+	draw_rect(PANEL_RECT, Color("141a21"))
+	var seam_y := 143.0 if panel_above else 0.0
+	draw_rect(Rect2(0, seam_y, 320, 1), Color("c49767"))
+	draw_rect(Rect2(0, 142.0 if panel_above else 1.0, 320, 1), Color("36404a"))
+	draw_rect(Rect2(0, 0, 320, 20), Color("1d242c"))
+	draw_rect(Rect2(0, 20, 320, 1), Color("3c4752"))
 
-	# Outer timber/slate shell cleanly separated from live 320x144 world strip
-	draw_rect(PANEL_RECT, Color("11161c"))
-	draw_rect(Rect2(0, 0, 320, 1), Color("9a724d") if not panel_above else Color("4f5c66"))
-	draw_rect(Rect2(0, 143, 320, 1), Color("9a724d") if panel_above else Color("4f5c66"))
-	draw_rect(Rect2(0, 0, 1, 144), Color("4f5c66"))
-	draw_rect(Rect2(319, 0, 1, 144), Color("4f5c66"))
+	# Contextual Screen Header (NO universal cross-building nav tabs!)
+	if active_screen != "character":
+		_draw_contextual_header()
 
-	# Header nav tabs
-	for i: int in NAV_SCREENS.size():
-		var item: Dictionary = NAV_SCREENS[i]
-		var sid := str(item.id)
-		var r := _nav_rect(i)
-		var avail := _is_screen_available(sid)
-		var sel := sid == active_screen
-		var hov := avail and r.has_point(_hover_pos)
-		var fill := Color("3b2f1f") if sel else (Color("242e38") if hov else (Color("1a2129") if avail else Color("13171c")))
-		var border := Color("f0b868") if sel else (Color("8aa2b8") if hov else (Color("485664") if avail else Color("283038")))
-		var fg := Color("ffe8b8") if sel else (Color("d5dce4") if avail else Color("545e68"))
-		draw_rect(r, fill)
-		draw_rect(r, border, false, 1)
-		_draw_centered(r, str(item.label), fg)
+	# Close Button [X]
+	var close_hov := BTN_CLOSE.has_point(_hover_pos)
+	draw_rect(BTN_CLOSE, Color("5a2626") if close_hov else Color("342224"))
+	draw_rect(BTN_CLOSE, Color("e07070") if close_hov else Color("70484c"), false, 1)
+	_draw_centered(BTN_CLOSE, "X", Color("ffe0e0"))
 
-	# Close [X] button
-	var cl_hov := BTN_CLOSE.has_point(_hover_pos)
-	draw_rect(BTN_CLOSE, Color("6e2828") if cl_hov else Color("2b2024"))
-	draw_rect(BTN_CLOSE, Color("f07c74") if cl_hov else Color("785558"), false, 1)
-	_draw_centered(BTN_CLOSE, "X", Color("fff0ec") if cl_hov else Color("e0b8b8"))
-
-	# Inner body container
-	draw_rect(BODY_RECT, Color("161c22"))
-	draw_rect(BODY_RECT, Color("3c4752"), false, 1)
+	# Body Container
+	if active_screen != "character":
+		draw_rect(BODY_RECT, Color("161c23"))
+		draw_rect(BODY_RECT, Color("3c4752"), false, 1)
 
 	match active_screen:
 		"cottage": _draw_cottage()
@@ -522,402 +571,311 @@ func _draw() -> void:
 		"medical_camp": _draw_medical_camp()
 		"barracks": _draw_barracks()
 		"town_hall": _draw_town_hall()
-		"character": _draw_character()
+		"plot_build": _draw_plot_build()
+		"character": _draw_character_side_by_side()
 		"expedition": _draw_expedition()
 
-func _draw_expedition() -> void:
-	var in_exp: bool = state.is_in_expedition()
-	var sel_rid: String = state.selected_region_id()
-	var sel_spec: Dictionary = ExpCatalog.region_spec(sel_rid)
-	var cur_obj: String = state.expedition_objective()
-	var cargo_now: int = state.cargo_total()
-	var cargo_cap: int = state.cargo_capacity()
-	var banked: int = state.pending_return_clears()
+func _draw_contextual_header() -> void:
+	var title := ""
+	var accent := Color("ffe8b8")
+	match active_screen:
+		"cottage":
+			_resolve_building_context("cottage")
+			var inst: Dictionary = state.building_instance(selected_building_id)
+			var num: int = state.building_instance_number(selected_building_id)
+			var ptag := str(Balance.PLOT_SPECS.get(selected_plot_id, {}).get("label", "P0"))
+			var st := int(inst.get("stage", 0))
+			title = "COTTAGE %d - %s  STG %d/4" % [num, ptag, st]
+		"barracks":
+			_resolve_building_context("barracks")
+			var num: int = state.building_instance_number(selected_building_id)
+			var ptag := str(Balance.PLOT_SPECS.get(selected_plot_id, {}).get("label", "P3"))
+			var svc: Dictionary = state.barracks_slot_info(selected_building_id)
+			var used := 0 if str(svc.get("trainee_id", "")).is_empty() else 1
+			title = "BARRACKS %d - %s  SLOT %d/1" % [num, ptag, used]
+		"smithy":
+			title = "BLACKSMITH  FORGE / WEAPONS"
+		"tavern":
+			title = "TAVERN LV %d/4  VISITORS %d/%d" % [int(state.data.tavern_stage), state.tavern_visitors().size(), state.tavern_visitor_cap()]
+		"medical_camp":
+			title = "MEDICAL CAMP  BEDS %d/%d" % [state.med_bed_ids().size(), Balance.MEDICAL_BED_CAPACITY]
+		"town_hall":
+			title = "TOWN HALL"
+			# Draw Town Hall's 2 internal tabs (OVRVW | PLOTS)
+			for i: int in 2:
+				var r := BTN_HALL_TAB_OVRVW if i == 0 else BTN_HALL_TAB_PLOTS
+				var act := town_hall_tab == i
+				var hov := r.has_point(_hover_pos)
+				draw_rect(r, Color("463722") if act else (Color("2d3640") if hov else Color("1d242c")))
+				draw_rect(r, Color("f0c66e") if act else (Color("8aa2b8") if hov else Color("485460")), false, 1)
+				_draw_centered(r, "OVERVIEW" if i == 0 else "PLOTS 9", Color("fff4d4") if act else Color("d5dce4"))
+		"plot_build":
+			var ptag := str(Balance.PLOT_SPECS.get(selected_plot_id, {}).get("label", selected_plot_id.to_upper()))
+			title = "BUILD ON PLOT %s  PROJ %d/%d" % [ptag, state.data.projects.size(), Balance.MAX_ACTIVE_PROJECTS]
+			accent = Color("c4e68a")
+		"expedition":
+			title = "EXPEDITION PORTAL" if state.is_in_town() else "EXPEDITION CAMP"
+			accent = Color("8ce8ff")
+	Type.text(self, title, Vector2(8, 7), accent, 1)
 
-	# Header
-	var title := ("IN EXP: %s" % str(sel_spec.short)) if in_exp else "EXPEDITION PORTAL"
-	Type.text(self, title, Vector2(10, 25), Color("8ce8ff"), 1)
-	var cargo_col := Color("ffb05c") if cargo_now >= cargo_cap else Color("9ee69a")
-	Type.text(self, "CARGO %d/%d" % [cargo_now, cargo_cap], Vector2(174, 25), cargo_col, 1)
-	if banked > 0:
-		Type.text(self, "CLR+%d" % banked, Vector2(262, 25), Color("ffd866"), 1)
-	else:
-		Type.text(self, "W:%d S:%d" % [state.cargo_wood(), state.cargo_stone()], Vector2(252, 25), Color("d5dce4"), 1)
-
-	# 2x2 Region Selector Cards
-	for i: int in ExpCatalog.REGION_ORDER.size():
-		var rid: String = str(ExpCatalog.REGION_ORDER[i])
-		var rspec: Dictionary = ExpCatalog.region_spec(rid)
-		var rdata: Dictionary = state.region_data(rid)
-		var unlocked: bool = bool(rdata.get("unlocked", false))
-		var boss_ok: bool = bool(rdata.get("boss_defeated", false))
-		var is_sel: bool = rid == sel_rid
-		var box := _exp_region_rect(i)
-		var hov := (not in_exp) and unlocked and box.has_point(_hover_pos)
-		var fill := Color("1e323c") if is_sel else (Color("242e38") if hov else (Color("1b222a") if unlocked else Color("14181e")))
-		var bord := Color("66e0ff") if is_sel else (Color("98c8dc") if hov else (Color("485866") if unlocked else Color("2a3038")))
-		draw_rect(box, fill)
-		draw_rect(box, bord, false, 1)
-		var lbl := "R%d %s" % [int(rspec.index), str(rspec.label)]
-		Type.text(self, lbl.left(23), Vector2(box.position.x + 5, box.position.y + 3), Color("e8f8ff") if is_sel else (Color("d5dce4") if unlocked else Color("646e78")), 1)
-		var sub := ""
-		var sub_col := Color("9aa6b2")
-		if not unlocked:
-			sub = "LOCKED - CLEAR PREV BOSS"
-			sub_col = Color("646e78")
-		elif boss_ok:
-			sub = "CLEARED  STAGES:%d" % int(rspec.stage_count)
-			sub_col = Color("9ee69a")
-		elif is_sel and in_exp:
-			sub = "ACTIVE   S%d/%d" % [state.selected_stage_index(), int(rspec.stage_count)]
-			sub_col = Color("ffd866")
-		else:
-			sub = "UNLOCKED S%d/%d  D%d" % [int(rdata.get("highest_stage_unlocked", 1)), int(rspec.stage_count), int(rspec.legacy_stage_id)]
-			sub_col = Color("a8d8ff")
-		Type.text(self, sub.left(24), Vector2(box.position.x + 5, box.position.y + 12), sub_col, 1)
-
-	# 5 Expedition Objective Pills
-	Type.text(self, "OBJ:", Vector2(10, 93), Color("a8c4dc"), 1)
-	var obj_locked: bool = state.is_dungeon_phase()
-	for i: int in ExpCatalog.OBJECTIVE_ORDER.size():
-		var oid: String = str(ExpCatalog.OBJECTIVE_ORDER[i])
-		var ospec: Dictionary = ExpCatalog.OBJECTIVES[oid]
-		var ob := _exp_obj_rect(i)
-		var osel := oid == cur_obj
-		var ohov := (not obj_locked) and ob.has_point(_hover_pos)
-		draw_rect(ob, Color("382e1e") if osel else (Color("26323c") if ohov else Color("1b222a")))
-		draw_rect(ob, Color("ffd866") if osel else (Color("8aa8c0") if ohov else Color("44525e")), false, 1)
-		_draw_centered(ob, str(ospec.label), Color("ffe8b8") if osel else Color("c8d4e0"))
-
-	# Footer Action Buttons
-	if not in_exp:
-		var can_go: bool = state.can_enter_expedition()
-		var dhov := can_go and BTN_EXP_DEPART.has_point(_hover_pos)
-		draw_rect(BTN_EXP_DEPART, Color("1f4f5e") if dhov else (Color("183c48") if can_go else Color("1c2026")))
-		draw_rect(BTN_EXP_DEPART, Color("8ce8ff") if dhov else (Color("48b8d8") if can_go else Color("3a424a")), false, 1)
-		_draw_centered(BTN_EXP_DEPART, "DEPART EXPEDITION" if can_go else "PARTY INCAPACITATED", Color("e8fcff") if can_go else Color("78828c"))
-
-		draw_rect(Rect2(208, 110, 104, 24), Color("1b222a"))
-		draw_rect(Rect2(208, 110, 104, 24), Color("3c4752"), false, 1)
-		_draw_centered(Rect2(208, 112, 104, 10), "MANUAL STAGE", Color("d5dce4"))
-		_draw_centered(Rect2(208, 122, 104, 10), "CARGO CAP 20", Color("9ee69a"))
-	else:
-		var safe: bool = state.is_safe_phase()
-		var shov := BTN_EXP_STAGE.has_point(_hover_pos)
-		draw_rect(BTN_EXP_STAGE, Color("5a2b22") if (safe and shov) else (Color("3a221d") if safe else Color("4a2428")))
-		draw_rect(BTN_EXP_STAGE, Color("ffb07c") if shov else (Color("e67e56") if safe else Color("d86464")), false, 1)
-		_draw_centered(BTN_EXP_STAGE, "START STAGE" if safe else "ABORT STAGE", Color("ffe8b8") if safe else Color("ffd8d8"))
-
-		var rhov := BTN_EXP_RETURN.has_point(_hover_pos)
-		draw_rect(BTN_EXP_RETURN, Color("24543e") if rhov else Color("1a3e2e"))
-		draw_rect(BTN_EXP_RETURN, Color("84f0b8") if rhov else Color("4ec48a"), false, 1)
-		_draw_centered(BTN_EXP_RETURN, "RETURN TO TOWN", Color("e4fff0"))
-
+# -----------------------------------------------------------------------------
+# 1. COTTAGE INSTANCE SERVICE UI
+# -----------------------------------------------------------------------------
 func _draw_cottage() -> void:
-	var st := int(state.data.cottage_stage)
-	var st_name := str(Balance.COTTAGE_STAGE_NAMES[clampi(st, 0, Balance.COTTAGE_STAGE_NAMES.size() - 1)])
-	Type.text(self, "COTTAGE %d/4 - %s" % [st, st_name], Vector2(10, 26), Color("ffe8b8"), 1)
-	Type.text(self, "ROSTER %d/%d" % [state.roster_count(), state.roster_capacity()], Vector2(236, 26), Color("9ee69a"), 1)
+	_resolve_building_context("cottage")
+	var inst: Dictionary = state.building_instance(selected_building_id)
+	var pid := selected_plot_id if not selected_plot_id.is_empty() else "plot_0"
+	var st := int(inst.get("stage", 0))
+	var st_name: String = Balance.COTTAGE_STAGE_NAMES[clampi(st, 0, Balance.COTTAGE_STAGE_NAMES.size() - 1)]
+	var inst_slots := Balance.cottage_instance_slots(st)
+	var total_cap: int = state.roster_capacity()
 
-	# Housing card
-	draw_rect(Rect2(8, 39, 148, 34), Color("1b222a"))
-	draw_rect(Rect2(8, 39, 148, 34), Color("3c4752"), false, 1)
-	Type.text(self, "HOUSING CAPACITY", Vector2(13, 43), Color("a8c4dc"), 1)
-	Type.text(self, "CURRENT: %d HEROES" % state.roster_capacity(), Vector2(13, 54), Color("f0ead8"), 1)
+	Type.text(self, "STAGE: %s" % st_name, Vector2(10, 26), Color("ffe8b8"), 1)
+	Type.text(self, "TOWN POP %d/%d" % [state.roster_count(), total_cap], Vector2(218, 26), Color("9ee69a"), 1)
+
+	# Left card: This Cottage Instance Housing & Non-Stacking Global Bonus
+	draw_rect(Rect2(8, 39, 152, 62), Color("1b222a"))
+	draw_rect(Rect2(8, 39, 152, 62), Color("4f5c66"), false, 1)
+	Type.text(self, "THIS COTTAGE: +%d SLOTS" % inst_slots, Vector2(13, 45), Color("c4e68a"), 1)
+	Type.text(self, "COTTAGES BUILT: %d/%d" % [state.building_count("cottage"), Balance.max_instances_for("cottage")], Vector2(13, 58), Color("d5dce4"), 1)
+	Type.text(self, "TOWN MAX HP: +%d" % (int(state.data.cottage_stage) * 15), Vector2(13, 71), Color("a8d8ff"), 1)
+	Type.text(self, "HP/REGEN: HIGHEST ONLY", Vector2(13, 84), Color("858d94"), 1)
+
+	# Right card: Residents Placeholder + Next Stage Preview
+	draw_rect(Rect2(164, 39, 148, 62), Color("1b222a"))
+	draw_rect(Rect2(164, 39, 148, 62), Color("4f5c66"), false, 1)
+	Type.text(self, "RESIDENTS: SOON", Vector2(170, 45), Color("707a84"), 1)
 	if st < Format.MAX_COTTAGE_STAGE:
-		Type.text(self, "NEXT STG: %d CAP" % Balance.cottage_roster_cap(st + 1), Vector2(13, 63), Color("9ee69a"), 1)
+		var next_slots := Balance.cottage_instance_slots(st + 1)
+		var cost: Dictionary = state.cost_for_stage("cottage", st)
+		Type.text(self, "NEXT STG %d: +%d SLOTS" % [st + 1, next_slots], Vector2(170, 61), Color("ffd866"), 1)
+		Type.text(self, "COST: %dW %dS" % [int(cost.get("wood", 0)), int(cost.get("stone", 0))], Vector2(170, 74), Color("f0ead8"), 1)
+		Type.text(self, "CLEARS REQ: %d" % Balance.building_clears_required("cottage", st), Vector2(170, 86), Color("a8c4dc"), 1)
 	else:
-		Type.text(self, "MAX HOUSING REACHED", Vector2(13, 63), Color("ffd866"), 1)
+		Type.text(self, "MAX STAGE REACHED!", Vector2(170, 66), Color("9ee69a"), 1)
 
-	# Camp Passive card
-	draw_rect(Rect2(162, 39, 150, 34), Color("1b222a"))
-	draw_rect(Rect2(162, 39, 150, 34), Color("3c4752"), false, 1)
-	Type.text(self, "CAMP BONUSES", Vector2(167, 43), Color("a8c4dc"), 1)
-	Type.text(self, "ALL HEROES +%d HP" % (st * 15), Vector2(167, 54), Color("f0ead8"), 1)
-	Type.text(self, "REGEN %.1f HP/S" % state.camp_regen_per_sec(), Vector2(167, 63), Color("9ee69a"), 1)
-
-	# Upgrade / Project status bar
-	draw_rect(Rect2(8, 79, 304, 22), Color("1b222a"))
-	draw_rect(Rect2(8, 79, 304, 22), Color("4f5c66"), false, 1)
-	var has_proj: bool = state.data.projects.has("plot_0")
-	if has_proj:
-		var p: Dictionary = state.data.projects["plot_0"]
-		var under := str(p.status) == "under_construction"
-		var msg := "UPGRADING TO STG %d - RAID %d/%d" % [int(p.stage_target), int(p.clears_done), int(p.clears_required)] if under else ("READY TO BREAK GROUND!" if state.can_break_ground("plot_0") else "APPROVED - PARTY GATHERING")
-		Type.text(self, msg, Vector2(14, 86), Color("ffe8b8") if under else Color("c4e68a"), 1)
-	elif st < Format.MAX_COTTAGE_STAGE:
-		var cost: Dictionary = state.next_cottage_cost()
-		var clrs := Balance.building_clears_required("cottage", st)
-		Type.text(self, "NEXT STG %d: %dW %dS - %d RAID %s" % [st + 1, int(cost.wood), int(cost.stone), clrs, "CLEAR" if clrs == 1 else "CLEARS"], Vector2(14, 86), Color("d5dce4"), 1)
+	# Action button (Approve Upgrade / Under Construction / Cancel)
+	var proj: Dictionary = state.data.projects.get(pid, {})
+	if not proj.is_empty():
+		var under := str(proj.status) == "under_construction"
+		var can_cancel := not bool(proj.get("cost_paid", false))
+		var hov := can_cancel and BTN_COT_ACTION.has_point(_hover_pos)
+		draw_rect(BTN_COT_ACTION, Color("5a2626") if hov else (Color("2b2419") if under else Color("2b3428")))
+		draw_rect(BTN_COT_ACTION, Color("e07070") if hov else (Color("e6b05c") if under else Color("8eb07c")), false, 1)
+		var lbl := "BUILDING: %d/%d CLEARS" % [int(proj.clears_done), int(proj.clears_required)] if under else "CANCEL UPGRADE"
+		_draw_centered(BTN_COT_ACTION, lbl, Color("ffe89e") if under else Color("ffd8d8"))
+	elif st >= Format.MAX_COTTAGE_STAGE:
+		draw_rect(BTN_COT_ACTION, Color("1f2a22"))
+		draw_rect(BTN_COT_ACTION, Color("5a8a5e"), false, 1)
+		_draw_centered(BTN_COT_ACTION, "COTTAGE MAXED", Color("9ee69a"))
 	else:
-		Type.text(self, "COTTAGE FULLY RESTORED - ALL BONUSES ACTIVE", Vector2(14, 86), Color("9ee69a"), 1)
-
-	# Action button
-	var can_app: bool = state.can_approve_build("plot_0", "cottage")
-	var can_cancel := has_proj and not bool(state.data.projects["plot_0"].get("cost_paid", false))
-	var act_hov := (can_app or can_cancel) and BTN_COT_ACTION.has_point(_hover_pos)
-	var fill := Color("5a2626") if (can_cancel and act_hov) else (Color("3a2426") if can_cancel else (Color("385234") if act_hov else (Color("283e28") if can_app else Color("1f242a"))))
-	var border := Color("e07070") if can_cancel else (Color("a8e69a") if act_hov else (Color("6ea868") if can_app else Color("404850")))
-	draw_rect(BTN_COT_ACTION, fill)
-	draw_rect(BTN_COT_ACTION, border, false, 1)
-	var lbl := "CANCEL UPGRADE" if can_cancel else ("APPROVE STG %d UPGRADE" % (st + 1) if can_app else ("UNDER CONSTRUCTION" if has_proj else "COTTAGE MAXED"))
-	_draw_centered(BTN_COT_ACTION, lbl, Color("ffd8d8") if can_cancel else (Color("e8ffd8") if can_app else Color("858d94")))
+		var ok: bool = state.can_approve_build(pid, "cottage")
+		var hov := ok and BTN_COT_ACTION.has_point(_hover_pos)
+		draw_rect(BTN_COT_ACTION, Color("385234") if hov else (Color("263e28") if ok else Color("1f242a")))
+		draw_rect(BTN_COT_ACTION, Color("a8e69a") if hov else (Color("6ea868") if ok else Color("3c444d")), false, 1)
+		_draw_centered(BTN_COT_ACTION, "UPGRADE TO STG %d" % (st + 1) if ok else "MAX 2 ACTIVE PROJ", Color("e8ffd8") if ok else Color("7c848c"))
 
 	var hh := BTN_COT_HEROES.has_point(_hover_pos)
-	draw_rect(BTN_COT_HEROES, Color("2e3a46") if hh else Color("202832"))
-	draw_rect(BTN_COT_HEROES, Color("8ce8ff") if hh else Color("586c80"), false, 1)
-	_draw_centered(BTN_COT_HEROES, "PARTY ROSTER", Color("e8f4ff"))
+	draw_rect(BTN_COT_HEROES, Color("2e3a46") if hh else Color("202730"))
+	draw_rect(BTN_COT_HEROES, Color("8ce8ff") if hh else Color("4f5c66"), false, 1)
+	_draw_centered(BTN_COT_HEROES, "CHARACTERS", Color("e8f4ff"))
 
+# -----------------------------------------------------------------------------
+# 2. TAVERN SERVICE UI
+# -----------------------------------------------------------------------------
 func _draw_tavern() -> void:
 	var st := int(state.data.tavern_stage)
-	var cap: int = state.tavern_visitor_cap()
-	var need: int = state.tavern_clears_required()
-	var ctr := int(state.data.tavern_clear_counter)
+	var v_cap: int = state.tavern_visitor_cap()
 	var visitors: Array = state.tavern_visitors()
-	var is_full: bool = state.is_tavern_full()
-
-	var hdr := "TAVERN %d/4  CLR %d/%d  %s" % [st, ctr, need, "FULL!" if is_full else ("POP %d/%d" % [state.roster_count(), state.roster_capacity()])]
-	Type.text(self, hdr, Vector2(10, 26), Color("ffb05c") if is_full else Color("ffe8b8"), 1)
-
-	# Upgrade Tavern button
+	var c_done := int(state.data.get("tavern_clear_counter", 0))
+	var c_need: int = state.tavern_clears_required()
 	var tpid: String = state.building_plot("tavern")
-	var can_upg: bool = st < Format.MAX_TAVERN_STAGE and not tpid.is_empty() and state.can_approve_build(tpid, "tavern")
-	var has_proj: bool = state.building_has_project("tavern")
-	var uhov := can_upg and BTN_TAV_UPGRADE.has_point(_hover_pos)
-	draw_rect(BTN_TAV_UPGRADE, Color("385234") if uhov else (Color("263a26") if can_upg else Color("1d232a")))
-	draw_rect(BTN_TAV_UPGRADE, Color("a8e69a") if uhov else (Color("6ea868") if can_upg else Color("3c444d")), false, 1)
-	var ulbl := "UPG LV%d" % (st + 1) if can_upg else ("UPGRADING" if has_proj else "MAX LV4")
-	_draw_centered(BTN_TAV_UPGRADE, ulbl, Color("e8ffd8") if can_upg else Color("7c8690"))
 
-	# 4 Visitor Slots (22px tall each)
-	for i: int in 4:
-		var ry := 39 + i * 24
-		var box := Rect2(8, ry, 304, 22)
-		if i >= cap:
-			draw_rect(box, Color("14191f"))
-			draw_rect(box, Color("2a323a"), false, 1)
-			Type.text(self, "SLOT %d LOCKED - UPGRADE TAVERN TO LV %d" % [i + 1, i + 1], Vector2(14, ry + 7), Color("586470"), 1)
-			continue
-		if i >= visitors.size():
-			draw_rect(box, Color("181f26"))
-			draw_rect(box, Color("34404c"), false, 1)
-			var rem := maxi(1, need - ctr)
-			Type.text(self, "SLOT %d OPEN - ARRIVES IN %d RAID %s" % [i + 1, rem, "CLEAR" if rem == 1 else "CLEARS"], Vector2(14, ry + 7), Color("8898a6"), 1)
-			continue
+	var status_txt := "FULL!" if state.is_tavern_full() else "NEXT IN %d/%d CLR" % [c_done, c_need]
+	Type.text(self, "POP %d/%d  %s" % [state.roster_count(), state.roster_capacity(), status_txt], Vector2(10, 26), Color("ffb05c") if state.is_tavern_full() else Color("9ee69a"), 1)
 
+	if st < Format.MAX_TAVERN_STAGE:
+		var has_proj: bool = not tpid.is_empty() and state.data.projects.has(tpid)
+		var ok: bool = not tpid.is_empty() and state.can_approve_build(tpid, "tavern")
+		var uh: bool = (ok or has_proj) and BTN_TAV_UPGRADE.has_point(_hover_pos)
+		draw_rect(BTN_TAV_UPGRADE, Color("385234") if uh else (Color("263a28") if ok else Color("24262c")))
+		draw_rect(BTN_TAV_UPGRADE, Color("a8e69a") if uh else (Color("6ea868") if ok else Color("4f5c66")), false, 1)
+		_draw_centered(BTN_TAV_UPGRADE, "UPG.." if has_proj else "UPG LV%d" % (st + 1), Color("e8ffd8") if ok else Color("ffd866"))
+
+	if visitors.is_empty():
+		draw_rect(Rect2(8, 42, 304, 88), Color("1b222a"))
+		draw_rect(Rect2(8, 42, 304, 88), Color("3c4752"), false, 1)
+		Type.text(self, "NO VISITORS WAITING", Vector2(96, 66), Color("9aa6b2"), 1)
+		Type.text(self, "CLEAR EXPEDITION STAGES TO ATTRACT CIVILIANS", Vector2(28, 84), Color("7b8692"), 1)
+		return
+
+	for i: int in mini(v_cap, visitors.size()):
 		var v: Dictionary = visitors[i]
 		var vid := str(v.get("id", ""))
-		var rar := str(v.get("rarity", "normal"))
-		var rspec: Dictionary = Balance.RARITY_SPECS.get(rar, Balance.RARITY_SPECS["normal"])
-		var rcol: Color = rspec.color
-		var traits: Array = v.get("traits", [])
-		var grade: String = Stats.potential_grade(v.get("potential", {}))
-		var fit: String = Stats.best_fit_class_hint(traits)
-		var cost := Balance.recruit_cost(rar)
+		var rspec: Dictionary = Balance.RARITY_SPECS.get(str(v.get("rarity", "normal")), Balance.RARITY_SPECS["normal"])
+		var ry := 40 + i * 24
+		draw_rect(Rect2(8, ry, 304, 21), Color("1b222a"))
+		draw_rect(Rect2(8, ry, 304, 21), Color("3c4752"), false, 1)
+		Type.text(self, "%s %s P:%s" % [str(v.name).left(6), str(rspec.short), Stats.potential_grade(v.potential)], Vector2(12, ry + 3), rspec.color as Color, 1)
+		var t_names: Array[String] = []
+		for tv: Variant in v.get("traits", []):
+			t_names.append(str(Balance.TRAIT_CATALOG.get(str(tv), {}).get("short", str(tv).to_upper())).left(7))
+		Type.text(self, "/".join(t_names).left(28), Vector2(12, ry + 12), Color("a8c4dc"), 1)
+		var cost := Balance.recruit_cost(str(v.get("rarity", "normal")))
+		var can_hire: bool = state.can_recruit_visitor(vid)
+		var hr := _tavern_hire_rect(i)
+		var hh := can_hire and hr.has_point(_hover_pos)
+		draw_rect(hr, Color("385234") if hh else (Color("243826") if can_hire else Color("1f242a")))
+		draw_rect(hr, Color("a8e69a") if hh else (Color("6ea868") if can_hire else Color("3c444d")), false, 1)
+		_draw_centered(hr, "HIRE %dG" % cost if state.roster_count() < state.roster_capacity() else "POP FULL", Color("e8ffd8") if can_hire else Color("858d94"))
+		var dr := _tavern_dismiss_rect(i)
+		var dh := dr.has_point(_hover_pos)
+		draw_rect(dr, Color("5a2626") if dh else Color("342224"))
+		draw_rect(dr, Color("e07070") if dh else Color("70484c"), false, 1)
+		_draw_centered(dr, "X", Color("ffd8d8"))
 
-		draw_rect(box, Color("1b222a"))
-		draw_rect(box, rcol.darkened(0.35), false, 1)
-		Type.text(self, "%s %s P:%s FIT:%s" % [str(v.get("name", "VIS")).left(7), str(rspec.short), grade, fit.left(7)], Vector2(12, ry + 3), rcol, 1)
-		var tnames: Array[String] = []
-		for tv: Variant in traits:
-			tnames.append(str(Balance.TRAIT_CATALOG.get(str(tv), {}).get("short", str(tv).to_upper())).left(7))
-		Type.text(self, "/".join(tnames).left(32), Vector2(12, ry + 12), Color("a8c4dc"), 1)
-
-		var hb := _tavern_hire_rect(i)
-		var can_h: bool = state.can_recruit_visitor(vid)
-		var hhov := can_h and hb.has_point(_hover_pos)
-		draw_rect(hb, Color("385234") if hhov else (Color("263e28") if can_h else Color("1f242a")))
-		draw_rect(hb, Color("a8e69a") if hhov else (Color("6ea868") if can_h else Color("3c444d")), false, 1)
-		var cap_full: bool = state.roster_count() >= state.roster_capacity()
-		var hlbl := "HIRE %dG" % cost if can_h else ("CAP FULL" if cap_full else ("%dG" % cost))
-		_draw_centered(hb, hlbl, Color("e8ffd8") if can_h else Color("7c848c"))
-
-		var db := _tavern_dismiss_rect(i)
-		var dhov := db.has_point(_hover_pos)
-		draw_rect(db, Color("6e2828") if dhov else Color("342024"))
-		draw_rect(db, Color("f07c74") if dhov else Color("785558"), false, 1)
-		_draw_centered(db, "X", Color("fff0ec") if dhov else Color("e0b8b8"))
-
+# -----------------------------------------------------------------------------
+# 3. BLACKSMITH SERVICE UI (FORGE + WEAPONS + CRAFTING PLACEHOLDERS)
+# -----------------------------------------------------------------------------
 func _draw_smithy() -> void:
-	var roster := _trained_roster_ids()
 	var cid := _ensure_selected_char()
-	if not (cid in roster) and not roster.is_empty():
-		cid = roster[0]
-		selected_char_id = cid
-	# Hero selector strip (3 direct tabs when <= 3 trained heroes; crisp pager when > 3!)
-	if roster.size() <= 3:
-		for i: int in roster.size():
-			var hid := roster[i]
-			var c: Dictionary = state.character(hid)
-			var cls_spec: Dictionary = Balance.CLASS_SPECS.get(str(c.class_id), Balance.CLASS_SPECS["paladin"])
-			var accent: Color = cls_spec.accent
-			var r := _smithy_hero_rect(i)
-			var sel := hid == cid
-			var hov := r.has_point(_hover_pos)
-			draw_rect(r, Color("382e1e") if sel else (Color("26303a") if hov else Color("1c232b")))
-			draw_rect(r, accent if sel else (Color("8aa2b8") if hov else Color("3c4752")), false, 1)
-			_draw_centered(r, "%s T%d" % [str(c.name).left(6), int(c.forge_tier)], accent if sel else Color("d5dce4"))
-	else:
-		var idx := maxi(0, roster.find(cid))
-		var ph := BTN_SMTH_PREV.has_point(_hover_pos)
-		draw_rect(BTN_SMTH_PREV, Color("2c3640") if ph else Color("1d242c"))
-		draw_rect(BTN_SMTH_PREV, Color("8aa2b8") if ph else Color("4f5c66"), false, 1)
-		_draw_h_chevron(BTN_SMTH_PREV.position.x + 7.0, BTN_SMTH_PREV.position.y + 8.0, false, Color("f0ead8"))
-		var nh := BTN_SMTH_NEXT.has_point(_hover_pos)
-		draw_rect(BTN_SMTH_NEXT, Color("2c3640") if nh else Color("1d242c"))
-		draw_rect(BTN_SMTH_NEXT, Color("8aa2b8") if nh else Color("4f5c66"), false, 1)
-		_draw_h_chevron(BTN_SMTH_NEXT.position.x + 8.0, BTN_SMTH_NEXT.position.y + 8.0, true, Color("f0ead8"))
-		var c: Dictionary = state.character(cid)
-		var cls_spec: Dictionary = Balance.CLASS_SPECS.get(str(c.class_id), Balance.CLASS_SPECS["paladin"])
-		var mid := Rect2(30, 25, 260, 16)
-		draw_rect(mid, Color("222a32"))
-		draw_rect(mid, cls_spec.accent as Color, false, 1)
-		_draw_centered(mid, "%s %s T%d  -  HERO %d/%d" % [str(c.name).left(7), str(cls_spec.short), int(c.forge_tier), idx + 1, roster.size()], cls_spec.accent as Color)
-
 	if cid.is_empty():
 		return
-	var hero: Dictionary = state.character(cid)
-	var cls_id := str(hero.class_id)
-	var is_mag := cls_id == "mage"
-	var ft := int(hero.forge_tier)
+	var c: Dictionary = state.character(cid)
+	var cls_spec: Dictionary = Balance.CLASS_SPECS.get(str(c.class_id), Balance.CLASS_SPECS["paladin"])
+	var ft := int(c.forge_tier)
 	var cap: int = state.max_gear_level()
 
-	# Left Card: Per-Hero Forge
-	draw_rect(Rect2(8, 46, 150, 88), Color("1b222a"))
-	draw_rect(Rect2(8, 46, 150, 88), Color("4f5c66"), false, 1)
-	Type.text(self, "FORGE TIER %d/%d" % [ft, cap], Vector2(14, 51), Color("ffe8b8"), 1)
-	var cur_off := ft * 2
-	var cur_def := int((ft + 1) / 2)
-	Type.text(self, "NOW: +%d %s +%d %s" % [cur_off, "MAG" if is_mag else "ATK", cur_def, "MRS" if is_mag else "ARM"], Vector2(14, 64), Color("9ee69a"), 1)
+	# Hero selector bar
+	var ph := BTN_SMTH_PREV.has_point(_hover_pos)
+	draw_rect(BTN_SMTH_PREV, Color("2c3640") if ph else Color("1d242c"))
+	draw_rect(BTN_SMTH_PREV, Color("8aa2b8") if ph else Color("4f5c66"), false, 1)
+	_draw_h_chevron(BTN_SMTH_PREV.position.x + 7.0, BTN_SMTH_PREV.position.y + 8.0, false, Color("f0ead8"))
+
+	var nh := BTN_SMTH_NEXT.has_point(_hover_pos)
+	draw_rect(BTN_SMTH_NEXT, Color("2c3640") if nh else Color("1d242c"))
+	draw_rect(BTN_SMTH_NEXT, Color("8aa2b8") if nh else Color("4f5c66"), false, 1)
+	_draw_h_chevron(BTN_SMTH_NEXT.position.x + 8.0, BTN_SMTH_NEXT.position.y + 8.0, true, Color("f0ead8"))
+
+	_draw_centered(Rect2(30, 25, 260, 16), "%s  %s  FORGE T%d/%d" % [str(c.name).left(8), str(cls_spec.label), ft, cap], cls_spec.accent as Color)
+
+	# Left card: Per-hero Forge Upgrade
+	draw_rect(Rect2(8, 45, 150, 71), Color("1b222a"))
+	draw_rect(Rect2(8, 45, 150, 71), Color("4f5c66"), false, 1)
+	var is_mag := str(c.class_id) == "mage"
+	Type.text(self, "CURRENT: +%d %s +%d %s" % [ft * 2, "MAG" if is_mag else "ATK", int((ft + 1) / 2), "MRES" if is_mag else "ARM"], Vector2(14, 51), Color("d5dce4"), 1)
 	if ft < cap:
-		var next_def_gain := int((ft + 2) / 2) - cur_def
-		var next_txt := "NEXT: +2 %s%s" % ["MAG" if is_mag else "ATK", (" +1 %s" % ("MRS" if is_mag else "ARM")) if next_def_gain > 0 else ""]
-		Type.text(self, next_txt, Vector2(14, 77), Color("a8d8ff"), 1)
-		var fcost: Dictionary = state.forge_cost_for(cid)
-		var ctxt := "COST: %dG" % int(fcost.gold)
-		if int(fcost.wood) > 0 or int(fcost.stone) > 0:
-			ctxt += " %dW %dS" % [int(fcost.wood), int(fcost.stone)]
-		Type.text(self, ctxt, Vector2(14, 90), Color("ffd866"), 1)
+		var fc: Dictionary = state.forge_cost_for(cid)
+		Type.text(self, "NEXT T%d: %dW %dS %dG" % [ft + 1, int(fc.wood), int(fc.stone), int(fc.gold)], Vector2(14, 65), Color("ffd866"), 1)
+		Type.text(self, "BONUS: +2 OFF / +1 DEF", Vector2(14, 78), Color("9ee69a"), 1)
 	else:
-		Type.text(self, "MAX FORGE TIER!", Vector2(14, 77), Color("ffd866"), 1)
-		Type.text(self, "TOWN HALL RAISES CAP" if int(state.data.town_hall_stage) < 1 else "FULLY FORGED", Vector2(14, 90), Color("9aa6b2"), 1)
-
+		Type.text(self, "CAP REACHED - BUILD HALL", Vector2(14, 68), Color("9aa6b2"), 1)
 	var can_f: bool = state.can_forge_character(cid)
-	var fhov := can_f and BTN_SMTH_FORGE.has_point(_hover_pos)
-	draw_rect(BTN_SMTH_FORGE, Color("5c4228") if fhov else (Color("483420") if can_f else Color("20252c")))
-	draw_rect(BTN_SMTH_FORGE, Color("f0b868") if fhov else (Color("d49850") if can_f else Color("3c444d")), false, 1)
-	_draw_centered(BTN_SMTH_FORGE, "FORGE +1" if can_f else ("MAXED" if ft >= cap else "NEED RES"), Color("fff0bc") if can_f else Color("77808a"))
+	var fh := can_f and BTN_SMTH_FORGE.has_point(_hover_pos)
+	draw_rect(BTN_SMTH_FORGE, Color("4f3a1e") if fh else (Color("34291a") if can_f else Color("1f242a")))
+	draw_rect(BTN_SMTH_FORGE, Color("ffd866") if fh else (Color("c49767") if can_f else Color("3c444d")), false, 1)
+	_draw_centered(BTN_SMTH_FORGE, "FORGE T%d" % (ft + 1) if ft < cap else "MAX FORGE", Color("fff4d4") if can_f else Color("7c848c"))
 
-	# Right Card: Class Weapon Shop / Equip
-	draw_rect(Rect2(164, 46, 148, 88), Color("1b222a"))
-	draw_rect(Rect2(164, 46, 148, 88), Color("4f5c66"), false, 1)
-	var item_id := _weapon_for_char(cid)
+	# Right card: Class Shop Weapon Buy/Equip
+	draw_rect(Rect2(162, 45, 150, 71), Color("1b222a"))
+	draw_rect(Rect2(162, 45, 150, 71), Color("4f5c66"), false, 1)
+	var item_id := _shop_item_for_char(cid)
 	if item_id.is_empty():
-		_draw_centered(Rect2(164, 76, 148, 20), "NO CLASS WEAPON", Color("858d94"))
-		return
-	var spec: Dictionary = Balance.ITEM_CATALOG[item_id]
-	_draw_icon(str(spec.icon), Vector2(170, 51), spec.get("tint", Color.WHITE) as Color)
-	Type.text(self, str(spec.short), Vector2(190, 52), Color("ffe8b8"), 1)
-	Type.text(self, str(spec.summary), Vector2(170, 72), Color("a8d8ff"), 1)
+		Type.text(self, "CIVILIAN - TRAIN AT BRKS", Vector2(168, 68), Color("858d94"), 1)
+	else:
+		var spec: Dictionary = Balance.ITEM_CATALOG[item_id]
+		var owned: bool = state.is_item_owned(item_id)
+		var owner_id: String = state.item_owner_id(item_id)
+		var eq_here := owner_id == cid
+		Type.text(self, str(spec.name).left(22), Vector2(168, 51), spec.tint as Color, 1)
+		Type.text(self, str(spec.summary), Vector2(168, 65), Color("d5dce4"), 1)
+		var btn_ok: bool = owned or state.can_buy_item(item_id)
+		var ih: bool = btn_ok and BTN_SMTH_ITEM.has_point(_hover_pos)
+		draw_rect(BTN_SMTH_ITEM, Color("385234") if ih else (Color("243826") if eq_here else (Color("26303c") if btn_ok else Color("1f242a"))))
+		draw_rect(BTN_SMTH_ITEM, Color("a8e69a") if ih else (Color("6ea868") if eq_here else (Color("6e8ca6") if btn_ok else Color("3c444d"))), false, 1)
+		var ilbl := "UNEQUIP" if eq_here else ("EQUIP" if owned else "BUY %dG" % int(spec.price))
+		_draw_centered(BTN_SMTH_ITEM, ilbl, Color("e8ffd8") if btn_ok else Color("7c848c"))
 
-	var owned: bool = state.is_item_owned(item_id)
-	var eq_by_this := str(hero.equipment.get("weapon", "")) == item_id
-	var can_buy: bool = state.can_buy_item(item_id)
-	var status_str := "EQUIPPED" if eq_by_this else ("OWNED - READY" if owned else "PRICE: %d GOLD" % int(spec.price))
-	Type.text(self, status_str, Vector2(170, 88), Color("9ee69a") if eq_by_this else Color("ffd866"), 1)
+	# Bottom clearly labeled non-interactive crafting placeholders
+	draw_rect(Rect2(8, 120, 150, 15), Color("141920"))
+	draw_rect(Rect2(8, 120, 150, 15), Color("2c343d"), false, 1)
+	_draw_centered(Rect2(8, 120, 150, 15), "CRAFTING: SOON", Color("66707a"))
+	draw_rect(Rect2(162, 120, 150, 15), Color("141920"))
+	draw_rect(Rect2(162, 120, 150, 15), Color("2c343d"), false, 1)
+	_draw_centered(Rect2(162, 120, 150, 15), "ARMOR FORGE: SOON", Color("66707a"))
 
-	var active_btn := owned or can_buy
-	var ihov := active_btn and BTN_SMTH_ITEM.has_point(_hover_pos)
-	var ifill := Color("244028") if eq_by_this else (Color("3a301e") if active_btn else Color("20242a"))
-	if ihov:
-		ifill = ifill.lightened(0.14)
-	var ibord := Color("8cf0a4") if eq_by_this else (Color("e6b05c") if active_btn else Color("3c444d"))
-	draw_rect(BTN_SMTH_ITEM, ifill)
-	draw_rect(BTN_SMTH_ITEM, ibord, false, 1)
-	var ilbl := "UNEQUIP" if eq_by_this else ("EQUIP" if owned else "BUY %dG" % int(spec.price))
-	_draw_centered(BTN_SMTH_ITEM, ilbl, Color("c4ffc8") if eq_by_this else (Color("fff0bc") if active_btn else Color("77808a")))
-
+# -----------------------------------------------------------------------------
+# 4. MEDICAL CAMP SERVICE UI
+# -----------------------------------------------------------------------------
 func _draw_medical_camp() -> void:
 	var beds: Array[String] = state.med_bed_ids()
-	Type.text(self, "MED CAMP  +30HP  2X SAFE  4X BED", Vector2(10, 26), Color("ffe8b8"), 1)
-	Type.text(self, "BEDS %d/%d" % [beds.size(), Balance.MEDICAL_BED_CAPACITY], Vector2(258, 26), Color("9ee69a"), 1)
+	var base_r: float = state.camp_regen_per_sec("")
+	Type.text(self, "CAMP +30HP  AUTO %.1f/S  BED %.1f/S" % [base_r, base_r * 2.0], Vector2(10, 26), Color("9ee69a"), 1)
 
-	# Two Treatment Bed cards
-	for b_idx: int in Balance.MEDICAL_BED_CAPACITY:
-		var bx := 8 + b_idx * 155
-		var card := Rect2(bx, 38, 149, 40)
-		var occ_id := beds[b_idx] if b_idx < beds.size() else ""
-		draw_rect(card, Color("1c2924") if not occ_id.is_empty() else Color("1b222a"))
-		draw_rect(card, Color("76c486") if not occ_id.is_empty() else Color("3c4752"), false, 1)
-		if occ_id.is_empty():
-			Type.text(self, "BED %d - OPEN" % (b_idx + 1), Vector2(bx + 6, 44), Color("9aa6b2"), 1)
-			Type.text(self, "4.0X RAPID RECOVERY", Vector2(bx + 6, 56), Color("708878"), 1)
-			Type.text(self, "ADMIT INJURED BELOW", Vector2(bx + 6, 66), Color("728290"), 1)
+	for bi: int in Balance.MEDICAL_BED_CAPACITY:
+		var bx := 8 + bi * 155
+		draw_rect(Rect2(bx, 38, 150, 38), Color("1b222a"))
+		draw_rect(Rect2(bx, 38, 150, 38), Color("5a8a60") if bi < beds.size() else Color("3c4752"), false, 1)
+		if bi < beds.size():
+			var cid := beds[bi]
+			var c: Dictionary = state.character(cid)
+			Type.text(self, "BED %d: %s" % [bi + 1, str(c.name).left(8)], Vector2(bx + 5, 43), Color("ffe8b8"), 1)
+			_draw_hp_bar(Rect2(bx + 5, 58, 98, 7), int(c.hp), int(c.max_hp), Color("79b86b"), false, false)
+			Type.text(self, "%d/%d" % [int(c.hp), int(c.max_hp)], Vector2(bx + 106, 58), Color("d5dce4"), 1)
+			var rb := _med_bed_release_rect(bi)
+			var rh := rb.has_point(_hover_pos)
+			draw_rect(rb, Color("4a2e26") if rh else Color("302220"))
+			draw_rect(rb, Color("e68c68") if rh else Color("7c5048"), false, 1)
+			_draw_centered(rb, "FREE", Color("ffd8c8"))
 		else:
-			var c: Dictionary = state.character(occ_id)
-			var cls_spec: Dictionary = Balance.CLASS_SPECS.get(str(c.class_id), Balance.CLASS_SPECS["paladin"])
-			var downed := bool(c.status.get("incapacitated", false))
-			Type.text(self, "BED %d: %s" % [b_idx + 1, str(c.name).left(7)], Vector2(bx + 6, 44), cls_spec.accent as Color, 1)
-			_draw_hp_bar(Rect2(bx + 6, 56, 84, 7), int(c.hp), int(c.max_hp), Color("79d07c"), downed)
-			Type.text(self, "%d/%d" % [int(c.hp), int(c.max_hp)], Vector2(bx + 94, 56), Color("d5dce4"), 1)
-			Type.text(self, "REVIVING 4X" if downed else "HEALING %.1f/S" % state.camp_regen_per_sec(occ_id), Vector2(bx + 6, 67), Color("9ee69a"), 1)
-			var rb := _med_bed_release_rect(b_idx)
-			var rhov := rb.has_point(_hover_pos)
-			draw_rect(rb, Color("5a2c2c") if rhov else Color("382628"))
-			draw_rect(rb, Color("f08880") if rhov else Color("855458"), false, 1)
-			_draw_centered(rb, "OUT", Color("ffd8d8"))
+			Type.text(self, "BED %d: OPEN" % (bi + 1), Vector2(bx + 36, 54), Color("788490"), 1)
 
-	# Active & Reserve injured health / admit list
-	var rows := _med_display_ids()
-	for i: int in mini(3, rows.size()):
-		var cid := rows[i]
+	var injured := _injured_or_party_ids()
+	for ri: int in mini(3, injured.size()):
+		var cid := injured[ri]
 		var c: Dictionary = state.character(cid)
-		var cls_spec: Dictionary = Balance.CLASS_SPECS.get(str(c.class_id), Balance.CLASS_SPECS["paladin"])
-		var ry := 82 + i * 18
-		draw_rect(Rect2(8, ry, 304, 16), Color("1b222a"))
-		draw_rect(Rect2(8, ry, 304, 16), Color("3c4752"), false, 1)
-		Type.text(self, str(c.name).left(6), Vector2(12, ry + 5), cls_spec.accent as Color, 1)
-		var downed := bool(c.status.get("incapacitated", false))
+		var ry := 80 + ri * 19
+		draw_rect(Rect2(8, ry, 304, 17), Color("1b222a"))
+		draw_rect(Rect2(8, ry, 304, 17), Color("3c4752"), false, 1)
+		Type.text(self, str(c.name).left(7), Vector2(12, ry + 5), Color("f0ead8"), 1)
+		_draw_hp_bar(Rect2(68, ry + 5, 110, 7), int(c.hp), int(c.max_hp), Color("79b86b"), false, false)
+		Type.text(self, "%d/%d" % [int(c.hp), int(c.max_hp)], Vector2(184, ry + 5), Color("d5dce4"), 1)
 		var in_bed := bool(c.status.get("in_med_bed", false))
-		_draw_hp_bar(Rect2(54, ry + 5, 68, 6), int(c.hp), int(c.max_hp), cls_spec.accent as Color, downed)
-		Type.text(self, "%d/%d" % [int(c.hp), int(c.max_hp)], Vector2(126, ry + 5), Color("d5dce4"), 1)
-		var st_lbl := "IN BED" if in_bed else ("DOWNED" if downed else ("INJURED" if int(c.hp) < int(c.max_hp) else "FULL"))
-		var st_col := Color("9ee69a") if (in_bed or st_lbl == "FULL") else (Color("f07c74") if downed else Color("ffd866"))
-		Type.text(self, st_lbl, Vector2(198, ry + 5), st_col, 1)
-
-		var btn := _med_roster_btn_rect(i)
 		var can_admit: bool = state.can_assign_med_bed(cid)
-		var clickable := in_bed or can_admit
-		var hov := clickable and btn.has_point(_hover_pos)
-		var bfill := Color("4a2a2c") if (in_bed and hov) else (Color("342226") if in_bed else (Color("345234") if hov else (Color("243e28") if can_admit else Color("1d2228"))))
-		var bcol := Color("e07878") if in_bed else (Color("a8e69a") if hov else (Color("6ea868") if can_admit else Color("343c44")))
-		draw_rect(btn, bfill)
-		draw_rect(btn, bcol, false, 1)
-		var blbl := "RELEASE" if in_bed else ("ADMIT" if can_admit else ("RAID" if not state.is_safe_phase() else ("FULL" if int(c.hp) >= int(c.max_hp) else "BUSY")))
-		_draw_centered(btn, blbl, Color("ffd8d8") if in_bed else (Color("e8ffd8") if can_admit else Color("727c86")))
+		var ab := _med_roster_btn_rect(ri)
+		var ah := (in_bed or can_admit) and ab.has_point(_hover_pos)
+		draw_rect(ab, Color("385234") if ah else (Color("263a28") if can_admit else (Color("342820") if in_bed else Color("1c2026"))))
+		draw_rect(ab, Color("a8e69a") if ah else (Color("6ea868") if can_admit else (Color("c48a54") if in_bed else Color("343c44"))), false, 1)
+		_draw_centered(ab, "RELEASE" if in_bed else ("ADMIT" if can_admit else "FULL HP"), Color("e8ffd8") if (in_bed or can_admit) else Color("6c747c"))
 
+# -----------------------------------------------------------------------------
+# 5. BARRACKS INSTANCE SERVICE UI (1 ACTIVE SLOT, NO WAITING QUEUE)
+# -----------------------------------------------------------------------------
 func _draw_barracks() -> void:
+	_resolve_building_context("barracks")
+	var bid := selected_building_id
+	var svc: Dictionary = state.barracks_slot_info(bid)
+	var active_tid := str(svc.get("trainee_id", ""))
 	var high_lv: int = state.highest_trained_level()
-	var trainees: Array[String] = state.training_character_ids()
-	Type.text(self, "BARRACKS  +15%% BELOW LV %d" % high_lv, Vector2(10, 26), Color("ffe8b8"), 1)
-	Type.text(self, "SLOT %d/%d" % [trainees.size(), Balance.BARRACKS_TRAIN_CAPACITY], Vector2(262, 26), Color("9ee69a") if trainees.is_empty() else Color("ffd866"), 1)
 
-	# Interactive Civilian Class Training Panel (y=37..71)
+	Type.text(self, "CATCH-UP +15%% BELOW LV %d" % high_lv, Vector2(10, 26), Color("ffe8b8"), 1)
+	Type.text(self, "BRKS %d/%d" % [state.built_building_count("barracks"), Balance.max_instances_for("barracks")], Vector2(252, 26), Color("9ee69a"), 1)
+
+	# This Barracks Instance's Single Active Slot (NO automatic waiting queue!)
 	draw_rect(Rect2(8, 37, 304, 34), Color("1b222a"))
 	draw_rect(Rect2(8, 37, 304, 34), Color("4f5c66"), false, 1)
-	if not trainees.is_empty():
-		var tid := trainees[0]
-		var tc: Dictionary = state.character(tid)
-		var tcls := str(tc.status.get("training_target_class", "paladin"))
+	if not active_tid.is_empty() and state.data.characters.has(active_tid):
+		var tc: Dictionary = state.character(active_tid)
+		var tcls := str(svc.get("target_class", "paladin"))
 		var cls_lbl := str(Balance.CLASS_SPECS.get(tcls, Balance.CLASS_SPECS["paladin"]).label)
-		var done := int(tc.status.get("training_clears_done", 0))
-		var req := maxi(1, int(tc.status.get("training_clears_required", 1)))
+		var done := int(svc.get("clears_done", 0))
+		var req := maxi(1, int(svc.get("clears_required", 1)))
 		Type.text(self, "TRAINING: %s TO %s" % [str(tc.name).left(8), cls_lbl], Vector2(14, 42), Color("ffd866"), 1)
-		Type.text(self, "COMPLETE %d/%d RAID CLEAR TO GRADUATE" % [done, req], Vector2(14, 56), Color("9ee69a"), 1)
+		Type.text(self, "COMPLETE %d/%d CLEAR  NO QUEUE" % [done, req], Vector2(14, 56), Color("9ee69a"), 1)
 	else:
 		var civs: Array[String] = state.trainable_civilian_ids()
 		if civs.is_empty():
-			Type.text(self, "CLASS TRAINING OPEN - 40G / 1 RAID CLEAR", Vector2(14, 43), Color("a8c4dc"), 1)
+			Type.text(self, "SLOT OPEN - 40G / 1 RAID CLEAR", Vector2(14, 43), Color("a8c4dc"), 1)
 			Type.text(self, "RECRUIT CIVILIANS AT TAVERN TO TRAIN", Vector2(14, 56), Color("858d94"), 1)
 		else:
 			_train_civ_idx = clampi(_train_civ_idx, 0, civs.size() - 1)
@@ -936,23 +894,19 @@ func _draw_barracks() -> void:
 			_draw_centered(Rect2(26, 41, 110, 14), "%s %s P:%s" % [str(cc.name).left(6), str(rspec.short), Stats.potential_grade(cc.potential)], rspec.color as Color)
 			Type.text(self, "FIT:%s  %d CIV" % [fit.left(7), civs.size()], Vector2(14, 58), Color("9ee69a"), 1)
 			Type.text(self, "TRAIN 40G / 1 CLR:", Vector2(156, 40), Color("d5dce4"), 1)
-			var cls_btns := [
-				[BTN_BRKS_PAL, "paladin", "PAL"],
-				[BTN_BRKS_RNG, "ranger", "RNG"],
-				[BTN_BRKS_MAG, "mage", "MAG"]
-			]
+			var cls_btns := [[BTN_BRKS_PAL, "paladin", "PAL"], [BTN_BRKS_RNG, "ranger", "RNG"], [BTN_BRKS_MAG, "mage", "MAG"]]
 			for cb: Array in cls_btns:
 				var r: Rect2 = cb[0]
 				var clsk := str(cb[1])
 				var clbl := str(cb[2])
-				var ok: bool = state.can_start_training(civ_id, clsk)
+				var ok: bool = state.can_start_training(civ_id, clsk, bid)
 				var is_fit := clbl in fit
 				var hov := ok and r.has_point(_hover_pos)
 				draw_rect(r, Color("385234") if hov else (Color("243a28") if (ok and is_fit) else (Color("242e38") if ok else Color("1c2026"))))
 				draw_rect(r, Color("a8e69a") if hov else (Color("8ce68a") if (ok and is_fit) else (Color("6e88a2") if ok else Color("343c44"))), false, 1)
 				_draw_centered(r, clbl, Color("e8ffd8") if ok else Color("6c747c"))
 
-	# Active Party Catch-Up XP overview (3 compact rows y=75..134)
+	# Active Party Catch-Up XP overview
 	var party: Array[String] = state.active_party_ids()
 	for i: int in mini(3, party.size()):
 		var cid := party[i]
@@ -964,21 +918,54 @@ func _draw_barracks() -> void:
 		draw_rect(Rect2(8, ry, 304, 18), Color("3c4752"), false, 1)
 		Type.text(self, "%s %s L%d" % [str(c.name).left(6), str(cls_spec.short), int(c.level)], Vector2(12, ry + 5), cls_spec.accent as Color, 1)
 		Type.text(self, "XP %d/%d" % [int(c.xp), state.xp_to_next(cid)], Vector2(108, ry + 5), Color("d5dce4"), 1)
-
 		var bonus_pct := int(roundf((float(st.xp_mult) - 1.0) * 100.0))
 		var xp_tag := "+%d%% XP" % bonus_pct if bonus_pct > 0 else ("TOP LV" if int(c.level) >= high_lv else "BASE")
-		var xp_col := Color("9ee69a") if bonus_pct > 0 else Color("ffd866")
-		Type.text(self, xp_tag, Vector2(204, ry + 5), xp_col, 1)
-
+		Type.text(self, xp_tag, Vector2(204, ry + 5), Color("9ee69a") if bonus_pct > 0 else Color("ffd866"), 1)
 		var ib := _barracks_info_rect(i)
 		var ih := ib.has_point(_hover_pos)
 		draw_rect(ib, Color("2e3a46") if ih else Color("202730"))
 		draw_rect(ib, Color("8ce8ff") if ih else Color("4f5c66"), false, 1)
-		_draw_centered(ib, "INFO", Color("e8f4ff"))
+		_draw_centered(ib, "HERO", Color("e8f4ff"))
 
+# -----------------------------------------------------------------------------
+# 6. TOWN HALL SERVICE UI (OVERVIEW + 9-PLOT CONSTRUCTION MANAGER)
+# -----------------------------------------------------------------------------
 func _draw_town_hall() -> void:
-	Type.text(self, "TOWN HALL  +25% GOLD  FORGE CAP 20", Vector2(10, 26), Color("ffe8b8"), 1)
-	Type.text(self, "POP %d/%d" % [state.roster_count(), state.roster_capacity()], Vector2(262, 26), Color("9ee69a"), 1)
+	if town_hall_tab == 1:
+		for idx: int in Format.PLOT_KEYS.size():
+			var pid: String = Format.PLOT_KEYS[idx]
+			var r := _hall_plot_cell_rect(idx)
+			var inst: Dictionary = state.building_on_plot(pid)
+			var proj: Dictionary = state.data.projects.get(pid, {})
+			var hov := r.has_point(_hover_pos)
+			var fill := Color("24303a") if hov else Color("1b222a")
+			var border := Color("ffe89e") if hov else Color("4f5c66")
+			if not proj.is_empty():
+				border = Color("e6b05c")
+			elif inst.is_empty():
+				border = Color("6ea868") if hov else Color("3c4e40")
+			draw_rect(r, fill)
+			draw_rect(r, border, false, 1)
+			var ptag := str(Balance.PLOT_SPECS.get(pid, {}).get("label", pid.to_upper()))
+			if not inst.is_empty():
+				var bkey := str(inst.get("type", ""))
+				var blbl := str(Balance.BUILDING_META.get(bkey, {}).get("label", bkey.to_upper())).left(9)
+				Type.text(self, "%s %s" % [ptag, blbl], Vector2(r.position.x + 4, r.position.y + 5), Color("ffe8b8"), 1)
+				var st_txt := "STG %d" % int(inst.get("stage", 0))
+				if not proj.is_empty():
+					st_txt = "UPG %d/%d" % [int(proj.clears_done), int(proj.clears_required)]
+				Type.text(self, st_txt, Vector2(r.position.x + 4, r.position.y + 18), Color("9ee69a"), 1)
+			elif not proj.is_empty():
+				var blbl := str(Balance.BUILDING_META.get(str(proj.building), {}).get("label", "BUILD")).left(9)
+				Type.text(self, "%s %s" % [ptag, blbl], Vector2(r.position.x + 4, r.position.y + 5), Color("ffd866"), 1)
+				Type.text(self, "SITE %d/%d" % [int(proj.clears_done), int(proj.clears_required)], Vector2(r.position.x + 4, r.position.y + 18), Color("e6b05c"), 1)
+			else:
+				Type.text(self, "%s EMPTY" % ptag, Vector2(r.position.x + 4, r.position.y + 5), Color("9ee69a"), 1)
+				Type.text(self, "CLICK TO BUILD", Vector2(r.position.x + 4, r.position.y + 18), Color("7b8e80"), 1)
+		return
+
+	Type.text(self, "+25%%G  CAP20  COT %d/3  BRK %d/2" % [state.building_count("cottage"), state.building_count("barracks")], Vector2(10, 26), Color("ffe8b8"), 1)
+	Type.text(self, "POP %d/%d" % [state.roster_count(), state.roster_capacity()], Vector2(256, 26), Color("9ee69a"), 1)
 
 	# Left column: Active Projects
 	draw_rect(Rect2(8, 38, 152, 96), Color("1b222a"))
@@ -1009,11 +996,11 @@ func _draw_town_hall() -> void:
 			break
 	if row == 0:
 		Type.text(self, "NO PROJECTS QUEUED", Vector2(18, 66), Color("858d94"), 1)
-		Type.text(self, "SELECT A PLOT TO BUILD", Vector2(14, 80), Color("9aa6b2"), 1)
-		var bh := BTN_HALL_BUILD.has_point(_hover_pos)
-		draw_rect(BTN_HALL_BUILD, Color("344a32") if bh else Color("243626"))
-		draw_rect(BTN_HALL_BUILD, Color("9ee69a") if bh else Color("5e8e60"), false, 1)
-		_draw_centered(BTN_HALL_BUILD, "OPEN BUILD TAB", Color("e8ffd8"))
+		Type.text(self, "CLICK ANY PLOT TO BUILD", Vector2(14, 80), Color("9aa6b2"), 1)
+		var bh := BTN_HALL_OPEN_PLOTS.has_point(_hover_pos)
+		draw_rect(BTN_HALL_OPEN_PLOTS, Color("344a32") if bh else Color("243626"))
+		draw_rect(BTN_HALL_OPEN_PLOTS, Color("9ee69a") if bh else Color("5e8e60"), false, 1)
+		_draw_centered(BTN_HALL_OPEN_PLOTS, "MANAGE 9 PLOTS", Color("e8ffd8"))
 
 	# Right column: Party Roster Dispatch
 	draw_rect(Rect2(164, 38, 148, 96), Color("1b222a"))
@@ -1033,7 +1020,36 @@ func _draw_town_hall() -> void:
 		Type.text(self, tlbl, Vector2(r.position.x + 86, r.position.y + 3), Color("c4e68a") if state.is_safe_phase() else Color("ff9f68"), 1)
 		Type.text(self, "HP %d/%d  F%d" % [int(c.hp), int(c.max_hp), int(c.forge_tier)], Vector2(r.position.x + 4, r.position.y + 13), Color("d5dce4"), 1)
 
-func _draw_character() -> void:
+# -----------------------------------------------------------------------------
+# 7. CONTEXTUAL PLOT BUILD PICKER (CLICK EMPTY PLOT IN TOWN)
+# -----------------------------------------------------------------------------
+func _draw_plot_build() -> void:
+	for i: int in Format.BUILDING_KEYS.size():
+		var bkey: String = Format.BUILDING_KEYS[i]
+		var r := _plot_build_card_rect(i)
+		var ok: bool = state.can_approve_build(selected_plot_id, bkey)
+		var hov := ok and r.has_point(_hover_pos)
+		var cur_c: int = state.building_count(bkey) + state.pending_new_projects_of(bkey)
+		var max_c := Balance.max_instances_for(bkey)
+		draw_rect(r, Color("2e4430") if hov else (Color("1e2c22") if ok else Color("181d24")))
+		draw_rect(r, Color("a8e69a") if hov else (Color("5e8e60") if ok else Color("343c44")), false, 1)
+		var meta: Dictionary = Balance.BUILDING_META.get(bkey, {})
+		Type.text(self, "%s %d/%d" % [str(meta.get("label", bkey.to_upper())).left(9), cur_c, max_c], Vector2(r.position.x + 5, r.position.y + 5), Color("e8ffd8") if ok else Color("7c848c"), 1)
+		if ok:
+			var cost: Dictionary = state.cost_for_stage(bkey, 0)
+			var ctxt := "%dW %dS" % [int(cost.get("wood", 0)), int(cost.get("stone", 0))]
+			if int(cost.get("gold", 0)) > 0:
+				ctxt += " %dG" % int(cost.get("gold", 0))
+			Type.text(self, ctxt, Vector2(r.position.x + 5, r.position.y + 18), Color("ffd866"), 1)
+			Type.text(self, "BUILD", Vector2(r.position.x + 114, r.position.y + 18), Color("9ee69a"), 1)
+		else:
+			var reason := "CAP REACHED" if cur_c >= max_c else ("MAX 2 PROJ" if state.data.projects.size() >= Balance.MAX_ACTIVE_PROJECTS else "LOCKED")
+			Type.text(self, reason, Vector2(r.position.x + 5, r.position.y + 18), Color("68727c"), 1)
+
+# -----------------------------------------------------------------------------
+# 8. OPTION A SIDE-BY-SIDE CHARACTER PANEL: C (LEFT 206PX) + CP (RIGHT 102PX)
+# -----------------------------------------------------------------------------
+func _draw_character_side_by_side() -> void:
 	var cid := _ensure_selected_char()
 	if cid.is_empty():
 		return
@@ -1042,23 +1058,23 @@ func _draw_character() -> void:
 	var cls_spec: Dictionary = Balance.CLASS_SPECS.get(str(c.class_id), Balance.CLASS_SPECS["paladin"])
 	var rar_spec: Dictionary = Balance.RARITY_SPECS.get(str(c.rarity), Balance.RARITY_SPECS["normal"])
 
-	# Hero switcher bar
+	# Top Header Bar: < NAME >  CLS-RAR  [DEPLOY/SWAP/BENCH + CAM]  [X]
 	var ph := BTN_CHAR_PREV.has_point(_hover_pos)
 	draw_rect(BTN_CHAR_PREV, Color("2c3640") if ph else Color("1d242c"))
 	draw_rect(BTN_CHAR_PREV, Color("8aa2b8") if ph else Color("4f5c66"), false, 1)
-	_draw_h_chevron(BTN_CHAR_PREV.position.x + 7.0, BTN_CHAR_PREV.position.y + 8.0, false, Color("f0ead8"))
+	_draw_h_chevron(BTN_CHAR_PREV.position.x + 6.0, BTN_CHAR_PREV.position.y + 7.0, false, Color("f0ead8"))
 
 	var nh := BTN_CHAR_NEXT.has_point(_hover_pos)
 	draw_rect(BTN_CHAR_NEXT, Color("2c3640") if nh else Color("1d242c"))
 	draw_rect(BTN_CHAR_NEXT, Color("8aa2b8") if nh else Color("4f5c66"), false, 1)
-	_draw_h_chevron(BTN_CHAR_NEXT.position.x + 8.0, BTN_CHAR_NEXT.position.y + 8.0, true, Color("f0ead8"))
+	_draw_h_chevron(BTN_CHAR_NEXT.position.x + 7.0, BTN_CHAR_NEXT.position.y + 7.0, true, Color("f0ead8"))
 
-	_draw_centered(Rect2(28, 24, 76, 16), str(c.name).left(8), cls_spec.accent as Color)
-	Type.text(self, "%s-%s" % [str(cls_spec.short), str(rar_spec.short)], Vector2(128, 28), rar_spec.color as Color, 1)
+	_draw_centered(Rect2(24, 3, 88, 15), str(c.name).left(10), cls_spec.accent as Color)
+	Type.text(self, "%s-%s" % [str(cls_spec.short), str(rar_spec.short)], Vector2(134, 7), rar_spec.color as Color, 1)
 
 	var assign := str(c.get("assignment", "reserve"))
 	if assign == "active_party":
-		if state.is_safe_phase() and state.active_party_ids().size() > 1:
+		if state.is_safe_phase() and state.is_in_town() and state.active_party_ids().size() > 1:
 			var bh := BTN_CHAR_BENCH.has_point(_hover_pos)
 			draw_rect(BTN_CHAR_BENCH, Color("3c2c24") if bh else Color("262224"))
 			draw_rect(BTN_CHAR_BENCH, Color("e6a468") if bh else Color("685c54"), false, 1)
@@ -1067,7 +1083,7 @@ func _draw_character() -> void:
 		var ch := BTN_CHAR_CAM.has_point(_hover_pos)
 		draw_rect(BTN_CHAR_CAM, Color("382e1e") if following else (Color("2c3640") if ch else Color("1e252d")))
 		draw_rect(BTN_CHAR_CAM, cls_spec.accent as Color if following else (Color("8aa2b8") if ch else Color("4f5c66")), false, 1)
-		_draw_centered(BTN_CHAR_CAM, "FOLLOW" if following else "CAM", cls_spec.accent as Color if following else Color("d5dce4"))
+		_draw_centered(BTN_CHAR_CAM, "CAM*" if following else "CAM", cls_spec.accent as Color if following else Color("d5dce4"))
 	elif assign == "training":
 		draw_rect(BTN_CHAR_DEPLOY, Color("2e281a"))
 		draw_rect(BTN_CHAR_DEPLOY, Color("d49e54"), false, 1)
@@ -1081,7 +1097,7 @@ func _draw_character() -> void:
 			draw_rect(BTN_CHAR_DEPLOY, Color("a8e69a") if dh else (Color("6ea868") if ok else Color("3c444d")), false, 1)
 			_draw_centered(BTN_CHAR_DEPLOY, "DEPLOY" if ok else "RESERVE", Color("e8ffd8") if ok else Color("7c848c"))
 		else:
-			Type.text(self, "SWAP:", Vector2(224, 28), Color("9ee69a"), 1)
+			Type.text(self, "SWAP:", Vector2(204, 7), Color("9ee69a"), 1)
 			for slot_i: int in Balance.MAX_ACTIVE_PARTY:
 				var sb := _char_swap_slot_rect(slot_i)
 				var ok: bool = state.can_swap_into_party(cid, slot_i)
@@ -1092,75 +1108,281 @@ func _draw_character() -> void:
 				draw_rect(sb, Color("a8e69a") if sh else (out_acc if ok else Color("343c44")), false, 1)
 				_draw_centered(sb, str(slot_i + 1), out_acc if ok else Color("6c747c"))
 
-	# Level / XP / HP strip
-	draw_rect(Rect2(8, 43, 304, 17), Color("1b222a"))
-	draw_rect(Rect2(8, 43, 304, 17), Color("3c4752"), false, 1)
-	Type.text(self, "LV%d" % int(c.level), Vector2(12, 48), Color("ffd866"), 1)
-	var xp_req: int = state.xp_to_next(cid)
-	_draw_hp_bar(Rect2(44, 48, 66, 6), int(c.xp), xp_req, Color("7cc6ff"), false, false)
-	var xp_txt := "XP %d/%d" % [int(c.xp), xp_req]
-	var xp_bonus := int(roundf((float(st.xp_mult) - 1.0) * 100.0))
-	if xp_bonus > 0:
-		xp_txt += " +%d%%" % xp_bonus
-	Type.text(self, xp_txt, Vector2(114, 48), Color("9ee69a") if xp_bonus > 0 else Color("a8c4dc"), 1)
-	var downed := bool(c.status.get("incapacitated", false))
-	var hp_txt := "DOWNED" if downed else "HP %d/%d" % [int(c.hp), int(c.max_hp)]
-	Type.text(self, hp_txt, Vector2(244, 48), Color("f07c74") if downed else Color("d5dce4"), 1)
+	# =========================================================================
+	# LEFT PANE (C): CHARACTER MANAGEMENT (OVRVW | EQUIP | TRAIT)
+	# =========================================================================
+	draw_rect(CHAR_LEFT_RECT, Color("161c23"))
+	draw_rect(CHAR_LEFT_RECT, Color("3c4752"), false, 1)
 
-	# Left Box: Derived Combat Stats
-	draw_rect(Rect2(8, 63, 154, 73), Color("1b222a"))
-	draw_rect(Rect2(8, 63, 154, 73), Color("4f5c66"), false, 1)
-	Type.text(self, "PATK:%d" % int(st.patk), Vector2(13, 68), Color("f0ead8"), 1)
-	Type.text(self, "ARM:%d" % int(st.armor), Vector2(92, 68), Color("d5dce4"), 1)
-	Type.text(self, "MPOW:%d" % int(st.mpow), Vector2(13, 80), Color("8ce8ff"), 1)
-	Type.text(self, "MRES:%d" % int(st.mres), Vector2(92, 80), Color("a8d8ff"), 1)
-	Type.text(self, "CRIT:%d%%" % int(roundf(float(st.crit_chance) * 100.0)), Vector2(13, 92), Color("ffd866"), 1)
-	Type.text(self, "CDMG:%.1fX" % float(st.crit_dmg), Vector2(92, 92), Color("ffd866"), 1)
-	Type.text(self, "ASPD:%.2f" % float(st.attack_speed), Vector2(13, 104), Color("9ee69a"), 1)
-	Type.text(self, "MOVE:%d" % int(roundf(float(st.walk_speed))), Vector2(92, 104), Color("d5dce4"), 1)
-	if float(st.magic_pen) > 0.0:
-		Type.text(self, "MPEN:%d%%" % int(roundf(float(st.magic_pen) * 100.0)), Vector2(13, 116), Color("8ce8ff"), 1)
-		Type.text(self, "POT:%s" % Stats.potential_grade(c.potential), Vector2(92, 116), Color("ffe8b8"), 1)
-	else:
-		Type.text(self, "POTENTIAL GRADE: %s" % Stats.potential_grade(c.potential), Vector2(13, 118), Color("ffe8b8"), 1)
+	for ti: int in CHAR_TABS.size():
+		var tr := _char_tab_rect(ti)
+		var active_t := char_tab == ti
+		var hov_t := tr.has_point(_hover_pos)
+		draw_rect(tr, Color("463722") if active_t else (Color("2c3640") if hov_t else Color("1d242c")))
+		draw_rect(tr, Color("f0c66e") if active_t else (Color("8aa2b8") if hov_t else Color("444f5a")), false, 1)
+		_draw_centered(tr, CHAR_TABS[ti], Color("fff4d4") if active_t else Color("cbd4dc"))
 
-	# Right Top Box: Traits (supports 1, 2, or 3 traits + Best-Fit Class Hint cleanly!)
-	draw_rect(Rect2(166, 63, 146, 33), Color("1b222a"))
-	draw_rect(Rect2(166, 63, 146, 33), Color("4f5c66"), false, 1)
-	var traits: Array = c.get("traits", [])
-	if traits.is_empty():
-		Type.text(self, "TRAITS: NONE", Vector2(171, 75), Color("858d94"), 1)
-	elif traits.size() == 1:
-		var tspec: Dictionary = Balance.TRAIT_CATALOG.get(str(traits[0]), {})
-		Type.text(self, "TRAIT: %s" % str(tspec.get("label", str(traits[0]).to_upper())).left(15), Vector2(171, 68), Color("ffd866"), 1)
-		Type.text(self, str(tspec.get("summary", "")).left(22), Vector2(171, 81), Color("a8d8ff"), 1)
-	else:
-		var fit_hint: String = Stats.best_fit_class_hint(traits)
-		Type.text(self, "TRAITS %d  FIT:%s" % [traits.size(), fit_hint.left(7)], Vector2(171, 66), Color("a8c4dc"), 1)
-		var labels: Array[String] = []
-		for tv: Variant in traits:
-			var ts: Dictionary = Balance.TRAIT_CATALOG.get(str(tv), {})
-			labels.append(str(ts.get("short", str(tv).to_upper())).left(7))
-		if labels.size() == 2:
-			Type.text(self, "%s / %s" % [labels[0], labels[1]], Vector2(171, 76), Color("ffd866"), 1)
-			var s0 := str(Balance.TRAIT_CATALOG.get(str(traits[0]), {}).get("summary", "")).left(22)
-			Type.text(self, s0, Vector2(171, 86), Color("9ee69a"), 1)
+	if char_tab == 0:
+		# OVERVIEW TAB: Level, XP, HP & Real Derived Stats
+		var xp_req: int = state.xp_to_next(cid)
+		Type.text(self, "LV %d" % int(c.level), Vector2(10, 44), Color("ffd866"), 1)
+		_draw_hp_bar(Rect2(44, 45, 58, 6), int(c.xp), xp_req, Color("7cc6ff"), false, false)
+		var xp_txt := "%d/%d" % [int(c.xp), xp_req]
+		var xp_bonus := int(roundf((float(st.xp_mult) - 1.0) * 100.0))
+		if xp_bonus > 0:
+			xp_txt += " +%d%%" % xp_bonus
+		Type.text(self, xp_txt, Vector2(106, 44), Color("9ee69a") if xp_bonus > 0 else Color("a8c4dc"), 1)
+
+		var downed := bool(c.status.get("incapacitated", false))
+		Type.text(self, "HP", Vector2(10, 56), Color("f07c74") if downed else Color("9ee69a"), 1)
+		_draw_hp_bar(Rect2(28, 57, 74, 6), int(c.hp), int(c.max_hp), Color("79b86b"), false, false)
+		Type.text(self, "DOWNED" if downed else "%d/%d" % [int(c.hp), int(c.max_hp)], Vector2(106, 56), Color("f07c74") if downed else Color("d5dce4"), 1)
+
+		draw_rect(Rect2(8, 68, 198, 67), Color("1b222a"))
+		draw_rect(Rect2(8, 68, 198, 67), Color("3c4752"), false, 1)
+		Type.text(self, "PATK: %d" % int(st.patk), Vector2(14, 73), Color("f0ead8"), 1)
+		Type.text(self, "ARM : %d" % int(st.armor), Vector2(112, 73), Color("d5dce4"), 1)
+		Type.text(self, "MPOW: %d" % int(st.mpow), Vector2(14, 85), Color("8ce8ff"), 1)
+		Type.text(self, "MRES: %d" % int(st.mres), Vector2(112, 85), Color("a8d8ff"), 1)
+		Type.text(self, "CRIT: %d%%" % int(roundf(float(st.crit_chance) * 100.0)), Vector2(14, 97), Color("ffd866"), 1)
+		Type.text(self, "CDMG: %.1fX" % float(st.crit_dmg), Vector2(112, 97), Color("ffd866"), 1)
+		Type.text(self, "ASPD: %.2f" % float(st.attack_speed), Vector2(14, 109), Color("9ee69a"), 1)
+		Type.text(self, "MOVE: %d" % int(roundf(float(st.walk_speed))), Vector2(112, 109), Color("d5dce4"), 1)
+		Type.text(self, "POT : %s" % Stats.potential_grade(c.potential), Vector2(14, 122), Color("ffe8b8"), 1)
+		if float(st.magic_pen) > 0.0:
+			Type.text(self, "MPEN: %d%%" % int(roundf(float(st.magic_pen) * 100.0)), Vector2(112, 122), Color("8ce8ff"), 1)
 		else:
-			Type.text(self, "%s / %s" % [labels[0], labels[1]], Vector2(171, 76), Color("ffd866"), 1)
-			Type.text(self, "+ %s" % labels[2], Vector2(171, 86), Color("c896ff"), 1)
+			Type.text(self, "FORGE: T%d" % int(c.forge_tier), Vector2(112, 122), Color("ffd866"), 1)
+	elif char_tab == 1:
+		# EQUIPMENT TAB: Real Weapon + Non-Interactive Placeholders (Armor, Accessory, Skills, Evolution)
+		var wspec: Dictionary = state.equipped_weapon_spec(cid)
+		var wlbl := str(wspec.get("short", "STARTER")).left(12) if not wspec.is_empty() else Balance.default_weapon_for_class(str(c.class_id)).to_upper().replace("_", " ").left(12)
+		draw_rect(Rect2(8, 42, 198, 22), Color("1f2924"))
+		draw_rect(Rect2(8, 42, 198, 22), Color("6ea868"), false, 1)
+		Type.text(self, "WPN: %s" % wlbl, Vector2(12, 46), Color("ffe8b8"), 1)
+		var wsub := str(wspec.get("summary", "FORGE T%d" % int(c.forge_tier))) if not wspec.is_empty() else "FORGE TIER %d" % int(c.forge_tier)
+		Type.text(self, wsub.left(22), Vector2(12, 55), Color("9ee69a"), 1)
+		if _is_screen_available("smithy"):
+			var sh := BTN_CHAR_SMTH.has_point(_hover_pos)
+			draw_rect(BTN_CHAR_SMTH, Color("4a3822") if sh else Color("2e261c"))
+			draw_rect(BTN_CHAR_SMTH, Color("f0b868") if sh else Color("8a6a44"), false, 1)
+			_draw_centered(BTN_CHAR_SMTH, "SMITHY", Color("ffe8b8"))
 
-	# Right Bottom Box: Gear & Reserved Slots
-	draw_rect(Rect2(166, 99, 146, 37), Color("1b222a"))
-	draw_rect(Rect2(166, 99, 146, 37), Color("4f5c66"), false, 1)
-	var wspec: Dictionary = state.equipped_weapon_spec(cid)
-	var wlbl := str(wspec.get("short", "NONE")).left(9) if not wspec.is_empty() else "NONE"
-	Type.text(self, "WPN:%s" % wlbl, Vector2(171, 104), Color("ffe8b8"), 1)
-	if _is_screen_available("smithy"):
-		var sh := BTN_CHAR_SMTH.has_point(_hover_pos)
-		draw_rect(BTN_CHAR_SMTH, Color("4a3822") if sh else Color("2e261c"))
-		draw_rect(BTN_CHAR_SMTH, Color("f0b868") if sh else Color("8a6a44"), false, 1)
-		_draw_centered(BTN_CHAR_SMTH, "FORGE%d" % int(c.forge_tier), Color("ffe8b8"))
+		var placeholders := [
+			["ARMOR", "SOON"],
+			["ACCESSORY", "SOON"],
+			["SKILLS", "SOON"],
+			["EVOLUTION", "SOON"]
+		]
+		for pi: int in placeholders.size():
+			var py := 68 + pi * 17
+			draw_rect(Rect2(8, py, 198, 15), Color("141920"))
+			draw_rect(Rect2(8, py, 198, 15), Color("2c343d"), false, 1)
+			Type.text(self, "%s:" % placeholders[pi][0], Vector2(14, py + 4), Color("707a84"), 1)
+			Type.text(self, placeholders[pi][1], Vector2(166, py + 4), Color("58626c"), 1)
 	else:
-		Type.text(self, "F%d" % int(c.forge_tier), Vector2(288, 104), Color("9aa6b2"), 1)
-	Type.text(self, "ARMOR:--  ACC:--", Vector2(171, 116), Color("707a84"), 1)
-	Type.text(self, "SKL:--  EVOLVE:--", Vector2(171, 126), Color("707a84"), 1)
+		# TRAITS TAB: Rarity, Potential, Best-Fit Hint & Real Traits
+		Type.text(self, "RARITY: %s" % str(rar_spec.label), Vector2(10, 44), rar_spec.color as Color, 1)
+		Type.text(self, "POT: %s" % Stats.potential_grade(c.potential), Vector2(148, 44), Color("ffe8b8"), 1)
+		var traits: Array = c.get("traits", [])
+		var fit_hint: String = Stats.best_fit_class_hint(traits)
+		Type.text(self, "BEST FIT: %s" % fit_hint.left(18), Vector2(10, 56), Color("9ee69a"), 1)
+		if traits.is_empty():
+			draw_rect(Rect2(8, 68, 198, 66), Color("1b222a"))
+			draw_rect(Rect2(8, 68, 198, 66), Color("3c4752"), false, 1)
+			Type.text(self, "NO TRAITS", Vector2(72, 96), Color("858d94"), 1)
+		else:
+			for ti: int in mini(3, traits.size()):
+				var tid := str(traits[ti])
+				var tspec: Dictionary = Balance.TRAIT_CATALOG.get(tid, {})
+				var ty := 68 + ti * 22
+				draw_rect(Rect2(8, ty, 198, 20), Color("1b222a"))
+				draw_rect(Rect2(8, ty, 198, 20), Color("4f5c66"), false, 1)
+				Type.text(self, str(tspec.get("label", tid.to_upper())).left(18), Vector2(13, ty + 3), Color("ffd866"), 1)
+				Type.text(self, str(tspec.get("summary", "")).left(28), Vector2(13, ty + 11), Color("a8d8ff"), 1)
+
+	# =========================================================================
+	# RIGHT PANE (CP): LIVE 2X SCULPTED CHARACTER PREVIEW (REUSES rpg_heroes!)
+	# =========================================================================
+	draw_rect(CHAR_RIGHT_RECT, Color("141922"))
+	draw_rect(CHAR_RIGHT_RECT, rar_spec.color as Color, false, 1)
+	draw_rect(Rect2(218, 25, 94, 78), Color("1c2230"))
+	draw_rect(Rect2(218, 25, 94, 78), Color("323c4e"), false, 1)
+	# Ground pedestal shadow
+	draw_rect(Rect2(246, 91, 38, 4), Color(0.08, 0.10, 0.14, 0.85))
+	_draw_character_preview_sprite(c, Vector2(265.0, 92.0), 2.0)
+
+	# CP Footer: Class & Status badge
+	var status_lbl := "ACTIVE" if assign == "active_party" else ("TRAIN" if assign == "training" else "RESERVE")
+	if bool(c.status.get("in_med_bed", false)):
+		status_lbl = "MED BED"
+	elif bool(c.status.get("incapacitated", false)):
+		status_lbl = "DOWNED"
+	_draw_centered(Rect2(216, 106, 98, 12), str(cls_spec.label), cls_spec.accent as Color)
+	_draw_centered(Rect2(216, 120, 98, 14), "%s  LV%d" % [status_lbl, int(c.level)], Color("c4e68a") if assign == "active_party" else Color("a8c4dc"))
+
+func _draw_character_preview_sprite(c: Dictionary, foot: Vector2, scale_f: float) -> void:
+	if heroes_tex == null or actors_meta.is_empty():
+		return
+	var cls_id := str(c.get("class_id", "paladin"))
+	var spec: Dictionary = actors_meta.get(cls_id, actors_meta.get("paladin", {}))
+	if spec.is_empty():
+		return
+	var cell: Array = spec.get("cell", [52, 48])
+	var cw := float(cell[0])
+	var ch := float(cell[1])
+	var cx := float(spec.get("center_x", 24))
+	var fy := float(spec.get("foot_y", 44))
+	var idle_info: Dictionary = spec.get("clips", {}).get("idle", {"col_start": 0, "frames": 6})
+	var f_idx := 0 if reduced_motion else (int(floorf(_preview_time * 6.0)) % maxi(1, int(idle_info.get("frames", 6))))
+	var col := int(idle_info.get("col_start", 0)) + f_idx
+	var dst := Rect2(roundf(foot.x - cx * scale_f), roundf(foot.y - fy * scale_f), cw * scale_f, ch * scale_f)
+
+	if str(spec.get("mode", "")) == "paperdoll_6layer":
+		var rows: Dictionary = spec.get("rows", {})
+		var base_row := int(spec.get("base_row", 0))
+		var equipped_w := str(c.get("equipment", {}).get("weapon", ""))
+		var vis_w := equipped_w if not equipped_w.is_empty() else Balance.default_weapon_for_class(cls_id)
+		var pd := _paperdoll_layers_for(c, cls_id, vis_w)
+		var draw_rows: Array[int] = [
+			int(rows.get("back:" + str(pd.back), -1)) if not str(pd.back).is_empty() else -1,
+			base_row,
+			int(rows.get("armor:" + str(pd.armor), -1)) if not str(pd.armor).is_empty() else -1,
+			int(rows.get("head:" + str(pd.head), -1)) if not str(pd.head).is_empty() else -1,
+			int(rows.get("weapon:" + str(pd.weapon), -1)) if not str(pd.weapon).is_empty() else -1,
+			int(rows.get("offhand:" + str(pd.offhand), -1)) if not str(pd.offhand).is_empty() else -1
+		]
+		for row_idx: int in draw_rows:
+			if row_idx >= 0:
+				draw_texture_rect_region(heroes_tex, dst, Rect2(float(col) * cw, float(row_idx) * ch, cw, ch))
+	else:
+		var row_idx := int(idle_info.get("row", 0))
+		draw_texture_rect_region(heroes_tex, dst, Rect2(float(f_idx) * cw, float(row_idx) * ch, cw, ch))
+
+func _paperdoll_layers_for(c: Dictionary, class_id: String, logical_weapon: String) -> Dictionary:
+	var ft := int(c.get("forge_tier", 0))
+	var tier := 3 if ft >= 4 else (2 if ft >= 2 else 1)
+	if class_id == "civilian":
+		return {"back": "", "armor": "", "head": "", "weapon": "", "offhand": ""}
+	if class_id == "paladin":
+		var back := "" if tier == 1 else ("crimson_cape" if tier == 2 else "royal_mantle")
+		var offh := "sunshield" if tier == 1 else ("radiant_kite" if tier == 2 else "aegis_tower")
+		var weap := "iron_mace"
+		if logical_weapon == "sunforged_mace":
+			weap = "runehammer" if ft >= 4 else "sunblade"
+		elif ft >= 5:
+			weap = "runehammer"
+		elif ft >= 2:
+			weap = "sunblade"
+		return {"back": back, "armor": "paladin_t%d" % tier, "head": "paladin_t%d" % tier, "weapon": weap, "offhand": offh}
+	if class_id == "ranger":
+		var back := "oak_quiver" if tier == 1 else ("leaf_cloak" if tier == 2 else "shadow_mantle")
+		var weap := "oak_bow"
+		if logical_weapon == "whisperwood_bow":
+			weap = "void_bow" if ft >= 4 else "elven_bow"
+		elif ft >= 5:
+			weap = "void_bow"
+		elif ft >= 2:
+			weap = "elven_bow"
+		return {"back": back, "armor": "ranger_t%d" % tier, "head": "ranger_t%d" % tier, "weapon": weap, "offhand": ""}
+	var m_back := "" if tier == 1 else ("arcane_stole" if tier == 2 else "sage_cloak")
+	var m_offh := "floating_tome" if tier >= 3 else ""
+	var m_weap := "sapphire_staff"
+	if logical_weapon == "azure_focus_staff":
+		m_weap = "astral_staff" if ft >= 4 else "star_staff"
+	elif ft >= 5:
+		m_weap = "astral_staff"
+	elif ft >= 2:
+		m_weap = "star_staff"
+	return {"back": m_back, "armor": "mage_t%d" % tier, "head": "mage_t%d" % tier, "weapon": m_weap, "offhand": m_offh}
+
+# -----------------------------------------------------------------------------
+# 9. EXPEDITION PORTAL SCREEN
+# -----------------------------------------------------------------------------
+func _draw_expedition() -> void:
+	var in_town: bool = state.is_in_town()
+	var sel_rid: String = state.selected_region_id()
+	var sel_obj: String = state.expedition_objective()
+	var cargo_now: int = state.cargo_total()
+	var cargo_cap: int = state.cargo_capacity()
+
+	if in_town:
+		Type.text(self, "SELECT REGION / OBJECTIVE", Vector2(10, 26), Color("8ce8ff"), 1)
+		Type.text(self, "CARGO CAP %d" % cargo_cap, Vector2(236, 26), Color("ffd866"), 1)
+		for i: int in ExpCatalog.REGION_ORDER.size():
+			var rid: String = str(ExpCatalog.REGION_ORDER[i])
+			var rspec: Dictionary = ExpCatalog.region_spec(rid)
+			var rrec: Dictionary = state.region_data(rid)
+			var unlocked := bool(rrec.get("unlocked", false))
+			var selected := rid == sel_rid
+			var r := _exp_region_rect(i)
+			var hov := unlocked and r.has_point(_hover_pos)
+			var fill := Color("2d3c4a") if selected else (Color("24303a") if hov else (Color("1a222a") if unlocked else Color("14171c")))
+			var border: Color = (rspec.accent as Color) if selected else (Color("8aa2b8") if hov else (Color("485664") if unlocked else Color("2a3038")))
+			draw_rect(r, fill)
+			draw_rect(r, border, false, 1)
+			Type.text(self, str(rspec.short), Vector2(r.position.x + 5, r.position.y + 4), rspec.accent as Color if unlocked else Color("5c646c"), 1)
+			var clrs := int(rrec.get("stage_clears", {}).get("1", 0))
+			var sub := ("CLR:%d" % clrs) if unlocked else "LOCKED"
+			Type.text(self, sub, Vector2(r.position.x + 104, r.position.y + 12), Color("9ee69a") if unlocked else Color("687078"), 1)
+	else:
+		var rspec: Dictionary = ExpCatalog.region_spec(sel_rid)
+		Type.text(self, "%s  CARGO %d/%d" % [str(rspec.label), cargo_now, cargo_cap], Vector2(10, 26), rspec.accent as Color, 1)
+		draw_rect(Rect2(8, 38, 304, 44), Color("1b222a"))
+		draw_rect(Rect2(8, 38, 304, 44), Color("4f5c66"), false, 1)
+		Type.text(self, "WOOD:%d  STONE:%d  BANKED:%d CLR" % [state.cargo_wood(), state.cargo_stone(), state.pending_return_clears()], Vector2(14, 45), Color("f0ead8"), 1)
+		Type.text(self, "RETURN TRANSFERS 100%% CARGO + BANKED CLEARS", Vector2(14, 62), Color("9ee69a"), 1)
+
+	# Objective pills
+	Type.text(self, "OBJ:", Vector2(10, 93), Color("a8c4dc"), 1)
+	for i: int in ExpCatalog.OBJECTIVE_ORDER.size():
+		var oid: String = str(ExpCatalog.OBJECTIVE_ORDER[i])
+		var ospec: Dictionary = ExpCatalog.OBJECTIVES[oid]
+		var r := _exp_obj_rect(i)
+		var act := oid == sel_obj
+		var hov: bool = (not state.is_dungeon_phase()) and r.has_point(_hover_pos)
+		draw_rect(r, Color("385234") if act else (Color("2c3640") if hov else Color("1d242c")))
+		draw_rect(r, Color("a8e69a") if act else (Color("8aa2b8") if hov else Color("444f5a")), false, 1)
+		_draw_centered(r, str(ospec.short), Color("e8ffd8") if act else Color("d5dce4"))
+
+	if in_town:
+		var can_dep: bool = state.can_enter_expedition()
+		var dh := can_dep and BTN_EXP_DEPART.has_point(_hover_pos)
+		draw_rect(BTN_EXP_DEPART, Color("2e5668") if dh else (Color("1e3d4c") if can_dep else Color("1c2026")))
+		draw_rect(BTN_EXP_DEPART, Color("8ce8ff") if dh else (Color("58b8d8") if can_dep else Color("343c44")), false, 1)
+		_draw_centered(BTN_EXP_DEPART, "DEPART EXPEDITION", Color("e8faff") if can_dep else Color("6c747c"))
+	else:
+		var fighting: bool = state.is_dungeon_phase()
+		var sh := BTN_EXP_STAGE.has_point(_hover_pos)
+		draw_rect(BTN_EXP_STAGE, Color("6b2824") if fighting else (Color("523a22") if sh else Color("36281a")))
+		draw_rect(BTN_EXP_STAGE, Color("ff8070") if fighting else Color("f0b468"), false, 1)
+		_draw_centered(BTN_EXP_STAGE, "ABORT FIGHT" if fighting else "START STAGE", Color("ffe8d0"))
+
+		var rh := BTN_EXP_RETURN.has_point(_hover_pos)
+		draw_rect(BTN_EXP_RETURN, Color("345238") if rh else Color("223828"))
+		draw_rect(BTN_EXP_RETURN, Color("9ee69a") if rh else Color("629e68"), false, 1)
+		_draw_centered(BTN_EXP_RETURN, "RETURN TO TOWN", Color("e8ffd8"))
+
+# =============================================================================
+# SHARED DRAWING UTILITIES
+# =============================================================================
+func _draw_centered(rect: Rect2, label: String, color: Color) -> void:
+	var tw := float(Type.width(label))
+	var tx := roundf(rect.position.x + (rect.size.x - tw) * 0.5)
+	var ty := roundf(rect.position.y + (rect.size.y - 7.0) * 0.5)
+	Type.text(self, label, Vector2(tx, ty), color, 1)
+
+func _draw_h_chevron(cx: float, cy: float, right: bool, color: Color) -> void:
+	var dir := 1.0 if right else -1.0
+	draw_rect(Rect2(cx - dir, cy - 3.0, 1, 1), color)
+	draw_rect(Rect2(cx, cy - 2.0, 1, 1), color)
+	draw_rect(Rect2(cx + dir, cy - 1.0, 1, 3), color)
+	draw_rect(Rect2(cx, cy + 2.0, 1, 1), color)
+	draw_rect(Rect2(cx - dir, cy + 3.0, 1, 1), color)
+
+func _draw_hp_bar(rect: Rect2, cur: int, max_v: int, fill_col: Color, _show_text := false, _border := false) -> void:
+	draw_rect(rect, Color("10151b"))
+	var ratio := clampf(float(cur) / float(maxi(1, max_v)), 0.0, 1.0)
+	var fw := int(roundf(rect.size.x * ratio))
+	if fw > 0:
+		draw_rect(Rect2(rect.position.x, rect.position.y, float(fw), rect.size.y), fill_col)

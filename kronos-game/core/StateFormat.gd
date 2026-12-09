@@ -5,9 +5,9 @@ const Balance = preload("res://rpg/RpgBalance.gd")
 const Stats = preload("res://rpg/CharacterStats.gd")
 const ExpCatalog = preload("res://rpg/ExpeditionCatalog.gd")
 
-const VERSION := 7
+const VERSION := 8
 const MAX_CATCHUP_SECONDS := 28800.0
-const MAX_WORLD_X := 1280.0
+const MAX_WORLD_X := 1600.0
 const VIEW_MODES := ["ground", "scene", "clear"]
 const PHASES := ["safe", "dungeon"]
 const WORLD_IDS := ["town", "expedition"]
@@ -20,7 +20,7 @@ const ASSIGNMENTS := ["active_party", "reserve", "training", "recovery", "town_d
 const ENEMY_KEYS := ["goblin", "orc", "blood_monster", "demon"]
 const RESOURCE_KEYS := ["wood", "stone", "gold"]
 const NODE_KEYS := ["oak_1", "oak_2", "stone_deposit_1", "stone_deposit_2"]
-const PLOT_KEYS := ["plot_0", "plot_1", "plot_2", "plot_3", "plot_4", "plot_5"]
+const PLOT_KEYS := ["plot_0", "plot_1", "plot_2", "plot_3", "plot_4", "plot_5", "plot_6", "plot_7", "plot_8"]
 const BUILDING_KEYS := ["cottage", "smithy", "town_hall", "barracks", "medical_camp", "tavern"]
 const PROJECT_STATUSES := ["approved", "under_construction"]
 const VALID_SCALES := [1.0, 2.0, 3.0]
@@ -64,7 +64,35 @@ static func fresh_plots() -> Dictionary:
 		"plot_2": "",
 		"plot_3": "",
 		"plot_4": "",
-		"plot_5": ""
+		"plot_5": "",
+		"plot_6": "",
+		"plot_7": "",
+		"plot_8": ""
+	}
+
+static func fresh_barracks_service() -> Dictionary:
+	return {
+		"trainee_id": "",
+		"target_class": "",
+		"clears_done": 0,
+		"clears_required": 0,
+		"raid_eligible": false,
+		"banked_clears": 0
+	}
+
+static func make_building(instance_id: String, bkey: String, plot_id: String, stage := 0) -> Dictionary:
+	var svc: Dictionary = fresh_barracks_service() if bkey == "barracks" else {}
+	return {
+		"id": instance_id,
+		"type": bkey,
+		"plot_id": plot_id,
+		"stage": maxi(0, stage),
+		"service": svc
+	}
+
+static func fresh_buildings() -> Dictionary:
+	return {
+		"bldg_cottage_0": make_building("bldg_cottage_0", "cottage", "plot_0", 0)
 	}
 
 static func neutral_potential() -> Dictionary:
@@ -109,6 +137,7 @@ static func make_character(
 		"visual_tint": "#ffffff",
 		"status": {
 			"incapacitated": false,
+			"training_building_id": "",
 			"training_target_class": "",
 			"training_clears_done": 0,
 			"training_clears_required": 0,
@@ -192,6 +221,8 @@ static func fresh_rpg() -> Dictionary:
 		"resources": {"wood": 0, "stone": 0, "gold": 0},
 		"nodes": fresh_nodes(),
 		"plots": fresh_plots(),
+		"buildings": fresh_buildings(),
+		"next_building_seq": 1,
 		"projects": {},
 		"owned_items": [],
 		"cottage_stage": 0,
@@ -410,7 +441,7 @@ static func migrate_v6(state: Dictionary) -> Dictionary:
 		return {}
 	var next := state.duplicate(true)
 	var rpg: Dictionary = next.rpg
-	rpg.version = VERSION
+	rpg.version = 7
 	rpg.phase = "safe"
 	var unlocked := clampi(int(rpg.get("highest_dungeon_unlocked", 1)), 1, MAX_STAGE_ID)
 	var sel := clampi(int(rpg.get("selected_dungeon", 1)), 1, unlocked)
@@ -442,6 +473,109 @@ static func migrate_v6(state: Dictionary) -> Dictionary:
 				ch.status.training_raid_eligible = false
 				if not ch.status.has("training_banked_clears"):
 					ch.status.training_banked_clears = 0
+	return migrate_v7(next)
+
+static func migrate_v7(state: Dictionary) -> Dictionary:
+	if not state is Dictionary or not state.get("preferences") is Dictionary or not state.get("rpg") is Dictionary:
+		return {}
+	var next := state.duplicate(true)
+	var rpg: Dictionary = next.rpg
+	rpg.version = VERSION
+	rpg.phase = "safe"
+	# 1. Expand Town plots cleanly from plot_0..plot_5 to plot_0..plot_8 (preserving plot_0..plot_5!)
+	var old_plots: Dictionary = rpg.get("plots", {}) if rpg.get("plots") is Dictionary else {}
+	var new_plots := fresh_plots()
+	for pid: String in PLOT_KEYS:
+		if pid == "plot_0":
+			new_plots[pid] = "cottage"
+		elif old_plots.has(pid) and str(old_plots[pid]) in BUILDING_KEYS:
+			new_plots[pid] = str(old_plots[pid])
+	rpg.plots = new_plots
+
+	# 2. Build authoritative multi-instance buildings dictionary from existing plot ownership & stages
+	var buildings: Dictionary = {}
+	var seq := 1
+	var cot_stage := clampi(int(rpg.get("cottage_stage", 0)), 0, MAX_COTTAGE_STAGE)
+	buildings["bldg_cottage_0"] = make_building("bldg_cottage_0", "cottage", "plot_0", cot_stage)
+	var stage_map := {
+		"smithy": clampi(int(rpg.get("smithy_stage", 0)), 0, MAX_SMITHY_STAGE),
+		"town_hall": clampi(int(rpg.get("town_hall_stage", 0)), 0, MAX_TOWN_HALL_STAGE),
+		"barracks": clampi(int(rpg.get("barracks_stage", 0)), 0, MAX_BARRACKS_STAGE),
+		"medical_camp": clampi(int(rpg.get("medical_camp_stage", 0)), 0, MAX_MEDICAL_CAMP_STAGE),
+		"tavern": clampi(int(rpg.get("tavern_stage", 0)), 0, MAX_TAVERN_STAGE)
+	}
+	var plot_to_bid: Dictionary = {"plot_0": "bldg_cottage_0"}
+	var first_barracks_id := ""
+	for pid: String in PLOT_KEYS:
+		if pid == "plot_0":
+			continue
+		var bkey := str(new_plots.get(pid, ""))
+		if bkey.is_empty():
+			continue
+		var bid := "bldg_%s_%d" % [bkey, seq]
+		seq += 1
+		var st := int(stage_map.get(bkey, 0)) if bkey != "cottage" else 1
+		buildings[bid] = make_building(bid, bkey, pid, st)
+		plot_to_bid[pid] = bid
+		if bkey == "barracks" and first_barracks_id.is_empty():
+			first_barracks_id = bid
+
+	# Safety: if a legacy save had a built building stage > 0 without a plot entry, assign first free plot
+	for bkey: String in ["smithy", "town_hall", "barracks", "medical_camp", "tavern"]:
+		var st := int(stage_map[bkey])
+		if st <= 0:
+			continue
+		var found := false
+		for bid_v: Variant in buildings:
+			if str(buildings[bid_v].type) == bkey:
+				found = true
+				break
+		if not found:
+			for pid: String in PLOT_KEYS:
+				if pid != "plot_0" and str(new_plots.get(pid, "")).is_empty():
+					new_plots[pid] = bkey
+					var bid := "bldg_%s_%d" % [bkey, seq]
+					seq += 1
+					buildings[bid] = make_building(bid, bkey, pid, st)
+					plot_to_bid[pid] = bid
+					if bkey == "barracks" and first_barracks_id.is_empty():
+						first_barracks_id = bid
+					break
+
+	rpg.buildings = buildings
+	rpg.next_building_seq = seq
+
+	# 3. Bind any active trainee safely into the first built Barracks instance
+	if rpg.get("characters") is Dictionary:
+		for cid_v: Variant in rpg.characters:
+			var ch: Variant = rpg.characters[cid_v]
+			if ch is Dictionary and ch.get("status") is Dictionary:
+				ch.status.training_raid_eligible = false
+				if not ch.status.has("training_banked_clears"):
+					ch.status.training_banked_clears = 0
+				if not ch.status.has("training_building_id"):
+					ch.status.training_building_id = ""
+				if str(ch.get("assignment", "")) == "training" and not first_barracks_id.is_empty():
+					var svc: Dictionary = buildings[first_barracks_id].service
+					if str(svc.get("trainee_id", "")).is_empty():
+						svc.trainee_id = str(cid_v)
+						svc.target_class = str(ch.status.get("training_target_class", "paladin"))
+						svc.clears_done = maxi(0, int(ch.status.get("training_clears_done", 0)))
+						svc.clears_required = maxi(1, int(ch.status.get("training_clears_required", Balance.BARRACKS_TRAIN_CLEARS)))
+						svc.raid_eligible = false
+						svc.banked_clears = maxi(0, int(ch.status.get("training_banked_clears", 0)))
+						ch.status.training_building_id = first_barracks_id
+
+	# 4. Attach building_id to any existing construction projects
+	if rpg.get("projects") is Dictionary:
+		for pid_v: Variant in rpg.projects:
+			var pid := str(pid_v)
+			if rpg.projects[pid] is Dictionary:
+				rpg.projects[pid].raid_eligible = false
+				if not rpg.projects[pid].has("banked_clears"):
+					rpg.projects[pid].banked_clears = 0
+				rpg.projects[pid].building_id = str(plot_to_bid.get(pid, ""))
+
 	return next if valid(next) else {}
 
 static func _is_int(value: Variant, low: int, high: int) -> bool:
@@ -507,7 +641,7 @@ static func _valid_nodes(nodes: Variant) -> bool:
 static func _valid_plots(plots: Variant) -> bool:
 	if not plots is Dictionary or plots.size() != PLOT_KEYS.size():
 		return false
-	var seen_unique: Dictionary = {}
+	var counts: Dictionary = {}
 	for k: String in PLOT_KEYS:
 		var val: Variant = plots.get(k)
 		if not val is String:
@@ -516,17 +650,86 @@ static func _valid_plots(plots: Variant) -> bool:
 		if k == "plot_0":
 			if bkey != "cottage":
 				return false
-		else:
-			if not bkey.is_empty():
-				if bkey not in BUILDING_KEYS or bkey == "cottage" or seen_unique.has(bkey):
+			counts["cottage"] = int(counts.get("cottage", 0)) + 1
+		elif not bkey.is_empty():
+			if bkey not in BUILDING_KEYS:
+				return false
+			var next_c := int(counts.get(bkey, 0)) + 1
+			if next_c > Balance.max_instances_for(bkey):
+				return false
+			counts[bkey] = next_c
+	return true
+
+static func _max_stage_for(bkey: String) -> int:
+	match bkey:
+		"cottage": return MAX_COTTAGE_STAGE
+		"smithy": return MAX_SMITHY_STAGE
+		"town_hall": return MAX_TOWN_HALL_STAGE
+		"barracks": return MAX_BARRACKS_STAGE
+		"medical_camp": return MAX_MEDICAL_CAMP_STAGE
+		"tavern": return MAX_TAVERN_STAGE
+		_: return 1
+
+static func _valid_buildings(buildings: Variant, plots: Variant, chars: Variant) -> bool:
+	if not buildings is Dictionary or buildings.is_empty() or buildings.size() > PLOT_KEYS.size():
+		return false
+	if not plots is Dictionary:
+		return false
+	var counts: Dictionary = {}
+	var seen_plots: Dictionary = {}
+	var seen_trainees: Dictionary = {}
+	for bid_v: Variant in buildings.keys():
+		if not bid_v is String or str(bid_v).is_empty() or str(bid_v).length() > 48:
+			return false
+		var b: Variant = buildings[bid_v]
+		if not b is Dictionary:
+			return false
+		if str(b.get("id", "")) != str(bid_v):
+			return false
+		var bkey := str(b.get("type", ""))
+		if bkey not in BUILDING_KEYS:
+			return false
+		var pid := str(b.get("plot_id", ""))
+		if pid not in PLOT_KEYS or seen_plots.has(pid):
+			return false
+		if str(plots.get(pid, "")) != bkey:
+			return false
+		seen_plots[pid] = true
+		var next_c := int(counts.get(bkey, 0)) + 1
+		if next_c > Balance.max_instances_for(bkey):
+			return false
+		counts[bkey] = next_c
+		if not _is_int(b.get("stage"), 0, _max_stage_for(bkey)):
+			return false
+		var svc: Variant = b.get("service")
+		if not svc is Dictionary:
+			return false
+		if bkey == "barracks":
+			var tid := str(svc.get("trainee_id", ""))
+			if not tid.is_empty():
+				if seen_trainees.has(tid):
 					return false
-				seen_unique[bkey] = true
+				if chars is Dictionary and not chars.has(tid):
+					return false
+				seen_trainees[tid] = true
+			if not _is_int(svc.get("clears_done", 0), 0, 20):
+				return false
+			if not _is_int(svc.get("clears_required", 0), 0, 20):
+				return false
+			if not _is_int(svc.get("banked_clears", 0), 0, 20):
+				return false
+			if not svc.get("raid_eligible", false) is bool:
+				return false
+	# Every occupied plot must have a corresponding building instance
+	for pid: String in PLOT_KEYS:
+		if not str(plots.get(pid, "")).is_empty() and not seen_plots.has(pid):
+			return false
 	return true
 
 static func _valid_projects(projects: Variant) -> bool:
 	if not projects is Dictionary or projects.size() > PLOT_KEYS.size():
 		return false
-	var seen_buildings: Dictionary = {}
+	var counts: Dictionary = {}
 	for pid: Variant in projects.keys():
 		if not pid is String or str(pid) not in PLOT_KEYS:
 			return false
@@ -538,11 +741,12 @@ static func _valid_projects(projects: Variant) -> bool:
 			return false
 		if str(pid) == "plot_0" and str(bkey) != "cottage":
 			return false
-		if str(pid) != "plot_0" and str(bkey) == "cottage":
+		var next_c := int(counts.get(str(bkey), 0)) + 1
+		if next_c > Balance.max_instances_for(str(bkey)):
 			return false
-		if seen_buildings.has(str(bkey)):
+		counts[str(bkey)] = next_c
+		if proj.has("building_id") and not proj.get("building_id") is String:
 			return false
-		seen_buildings[str(bkey)] = true
 		if not _is_int(proj.get("stage_target"), 1, 10):
 			return false
 		if not proj.get("status") is String or str(proj.status) not in PROJECT_STATUSES:
@@ -755,6 +959,10 @@ static func valid_rpg(rpg: Dictionary) -> bool:
 	if not _valid_nodes(rpg.get("nodes")):
 		return false
 	if not _valid_plots(rpg.get("plots")):
+		return false
+	if not _valid_buildings(rpg.get("buildings"), rpg.get("plots"), rpg.get("characters")):
+		return false
+	if not _is_int(rpg.get("next_building_seq"), 1, 1000000):
 		return false
 	if not _valid_projects(rpg.get("projects")):
 		return false

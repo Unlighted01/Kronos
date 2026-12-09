@@ -93,7 +93,7 @@ func _setup_tray() -> void:
 	tray_menu.prefer_native_menu = true
 	tray_menu.add_item("Show Kronos", 0)
 	tray_menu.add_item("Town Panel (320x288)", 1)
-	tray_menu.add_item("Quick Menu (F1)", 4)
+	tray_menu.add_item("Settings (F1)", 4)
 	tray_menu.add_check_item("Always on top", 2)
 	tray_menu.add_separator()
 	tray_menu.add_item("Scale 1x", 10)

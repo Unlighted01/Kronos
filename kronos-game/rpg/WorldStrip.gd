@@ -25,7 +25,9 @@ const FORGE_ARC_DEG := [-56.0, -72.0, -86.0, -94.0, -96.0, -60.0, -32.0, -30.0, 
 
 signal world_changed
 signal camera_pref_changed(cam_mode: String, cam_target: String)
-signal building_clicked(building_key: String)
+signal building_clicked(building_key: String, instance_id: String, plot_id: String)
+signal empty_plot_clicked(plot_id: String)
+signal hero_clicked(char_id: String)
 signal portal_clicked
 signal world_switched(world_id: String)
 
@@ -42,7 +44,11 @@ var camera_x := 0.0
 var ticks := 0
 
 var props: Dictionary = {}
+var plot_props: Dictionary = {}        # plot_id -> Prop (multi-instance building nodes)
+var plot_prop_types: Dictionary = {}   # plot_id -> building_type currently instantiated
+var dummy_props: Dictionary = {}       # plot_id -> Prop (per-Barracks training dummy)
 var decor_props: Array[Node2D] = []
+var hovered_empty_plot := ""
 var hero: Hero
 var companions: Array[Hero] = []
 var brain := Brain.new()
@@ -146,10 +152,15 @@ func _sync_layers_texture() -> void:
 	else:
 		_layers_tex = catalog.acquire("rpg_world_layers") as Texture2D
 
+func _active_world_width() -> float:
+	if state != null and state.is_in_town():
+		return ExpCatalog.TOWN_WIDTH
+	return ExpCatalog.EXPEDITION_WIDTH
+
 func _build_props() -> void:
 	var props_tex := catalog.acquire("rpg_props") as Texture2D
-	# Spacious Town HQ boundary fences (x=8, 1084) + east meadow signpost (x=1052)
-	for fx: float in [8.0, 1084.0]:
+	# Spacious 1600px Town HQ boundary fences (x=8, 1476) + east meadow signpost (x=1448)
+	for fx: float in [8.0, 1476.0]:
 		var fence := Prop.new()
 		fence.position = Vector2(fx, REAR_Y - 1.0)
 		fence.z_index = 1
@@ -158,7 +169,7 @@ func _build_props() -> void:
 		decor_props.append(fence)
 
 	var sign_node := Prop.new()
-	sign_node.position = Vector2(1052.0, REAR_Y - 1.0)
+	sign_node.position = Vector2(1448.0, REAR_Y - 1.0)
 	sign_node.z_index = 1
 	sign_node.setup("signpost", props_tex, manifest.props, 0, reduced_motion)
 	_world_layer.add_child(sign_node)
@@ -172,7 +183,7 @@ func _build_props() -> void:
 		["barrel", "barrel", 246.0, FORE_Y, 3, 0, false],
 		["town_hall", "town_hall", 352.0, REAR_Y, 1, int(state.data.town_hall_stage), false],
 		["notice_board", "notice_board", 390.0, REAR_Y, 1, 0, false],
-		["campfire", "campfire", 918.0, FORE_Y, 3, 0, true],
+		["campfire", "campfire", 1360.0, FORE_Y, 3, 0, true],
 		["barracks", "barracks", 500.0, REAR_Y, 1, int(state.data.barracks_stage), false],
 		["training_dummy", "training_dummy", 534.0, FORE_Y, 3, 0, false],
 		["medical_camp", "medical_camp", 648.0, REAR_Y, 1, int(state.data.medical_camp_stage), false],
@@ -225,63 +236,109 @@ func _sync_building_props() -> void:
 	if in_town:
 		catalog.release("rpg_mobs")
 
-	if props.has("cottage"):
-		props["cottage"].position.x = float(Balance.PLOT_SPECS.plot_0.x)
-		props["cottage"].set_stage(int(state.data.cottage_stage))
-		props["cottage"].visible = in_town
+	# Multi-instance building prop synchronization across all 9 Town plots (plot_0..plot_8)
+	var props_tex := catalog.acquire("rpg_props") as Texture2D
+	var first_of_type: Dictionary = {}
+	var active_dummy_plots: Dictionary = {}
 
-	var guild_keys := ["smithy", "town_hall", "barracks", "medical_camp", "tavern"]
-	for bkey: String in guild_keys:
-		if not props.has(bkey):
+	# Hide legacy singleton building nodes when replaced by plot_props (primary instances alias into props[bkey])
+	for bkey_clean: String in ["cottage", "smithy", "town_hall", "barracks", "medical_camp", "tavern"]:
+		if props.has(bkey_clean):
+			props[bkey_clean].visible = false
+
+	for pid: String in Format.PLOT_KEYS:
+		var inst: Dictionary = state.building_on_plot(pid)
+		var proj: Dictionary = state.data.projects.get(pid, {})
+		var bkey := str(inst.get("type", "")) if not inst.is_empty() else str(proj.get("building", ""))
+		var st := int(inst.get("stage", 0)) if not inst.is_empty() else 0
+		var show_plot := in_town and not bkey.is_empty()
+		if not show_plot:
+			if plot_props.has(pid) and is_instance_valid(plot_props[pid]):
+				plot_props[pid].visible = false
 			continue
-		var pid: String = state.building_plot(bkey)
-		var st: int = state.building_stage(bkey)
-		var has_proj: bool = state.building_has_project(bkey)
-		if (not in_town) or (pid.is_empty() and st <= 0 and not has_proj):
-			props[bkey].visible = false
+		var px := float(Balance.PLOT_SPECS.get(pid, {}).get("x", 204.0))
+		var node: Node2D = null
+		if not first_of_type.has(bkey) and props.has(bkey):
+			# Reuse primary singleton prop for the 1st instance of each building type (100% test compatibility!)
+			node = props[bkey]
+			first_of_type[bkey] = pid
+			if plot_props.has(pid) and plot_props[pid] != node and is_instance_valid(plot_props[pid]):
+				plot_props[pid].visible = false
+			plot_props[pid] = node
+			plot_prop_types[pid] = bkey
 		else:
-			var px := float(Balance.PLOT_SPECS.get(pid, {}).get("x", 204.0))
-			props[bkey].position.x = px
-			props[bkey].set_stage(st)
-			props[bkey].visible = true
-			if bkey == "smithy":
-				var built := st >= 1
-				if props.has("anvil"):
-					props["anvil"].position.x = px + 36.0
-					props["anvil"].visible = built
-				if props.has("barrel"):
-					props["barrel"].position.x = px + 52.0
-					props["barrel"].visible = built
-				if props.has("weapon_rack"):
-					props["weapon_rack"].position.x = px - 54.0
-					props["weapon_rack"].visible = built
-			elif bkey == "town_hall":
-				if props.has("notice_board"):
-					props["notice_board"].position.x = px + 58.0
-					props["notice_board"].visible = st >= 1
-				props[bkey].set_active_state(st >= 1 and not state.data.projects.is_empty())
-			elif bkey == "barracks":
-				if props.has("training_dummy"):
+			if plot_props.has(pid) and is_instance_valid(plot_props[pid]) and str(plot_prop_types.get(pid, "")) == bkey and plot_props[pid] != props.get(bkey):
+				node = plot_props[pid]
+			else:
+				if plot_props.has(pid) and is_instance_valid(plot_props[pid]) and plot_props[pid] != props.get(bkey):
+					plot_props[pid].queue_free()
+				var created := Prop.new()
+				created.z_index = 1
+				created.setup(bkey, props_tex, manifest.props, st, reduced_motion)
+				_world_layer.add_child(created)
+				node = created
+				plot_props[pid] = node
+				plot_prop_types[pid] = bkey
+		node.position = Vector2(px, REAR_Y)
+		node.set_stage(st)
+		node.visible = true
+
+		if bkey == "smithy":
+			var built := st >= 1
+			if props.has("anvil"):
+				props["anvil"].position.x = px + 36.0
+				props["anvil"].visible = built
+			if props.has("barrel"):
+				props["barrel"].position.x = px + 52.0
+				props["barrel"].visible = built
+			if props.has("weapon_rack"):
+				props["weapon_rack"].position.x = px - 54.0
+				props["weapon_rack"].visible = built
+			node.set_active_state(built and brain.is_forging_active())
+		elif bkey == "town_hall":
+			if props.has("notice_board"):
+				props["notice_board"].position.x = px + 58.0
+				props["notice_board"].visible = st >= 1
+			node.set_active_state(st >= 1 and not state.data.projects.is_empty())
+		elif bkey == "barracks":
+			var has_trainee := not str(inst.get("service", {}).get("trainee_id", "")).is_empty()
+			node.set_active_state(st >= 1 and has_trainee)
+			if st >= 1:
+				active_dummy_plots[pid] = px + 56.0
+				if first_of_type.get("barracks", "") == pid and props.has("training_dummy"):
 					props["training_dummy"].position.x = px + 56.0
-					props["training_dummy"].visible = st >= 1
-				props[bkey].set_active_state(st >= 1 and not state.training_character_ids().is_empty())
-			elif bkey == "medical_camp":
-				if props.has("herb_cauldron"):
-					props["herb_cauldron"].position.x = px + 46.0
-					props["herb_cauldron"].visible = st >= 1
-				props[bkey].set_active_state(st >= 1 and not state.med_bed_ids().is_empty())
-			elif bkey == "tavern":
-				props[bkey].set_active_state(st >= 1 and state.tavern_visitors().size() > 0)
-			if bkey == "smithy":
-				props[bkey].set_active_state(st >= 1 and brain.is_forging_active())
+					props["training_dummy"].visible = true
+				else:
+					var dprop: Node2D = dummy_props.get(pid)
+					if dprop == null or not is_instance_valid(dprop):
+						dprop = Prop.new()
+						dprop.z_index = 3
+						dprop.setup("training_dummy", props_tex, manifest.props, 0, reduced_motion)
+						_world_layer.add_child(dprop)
+						dummy_props[pid] = dprop
+					dprop.position = Vector2(px + 56.0, FORE_Y)
+					dprop.visible = true
+		elif bkey == "medical_camp":
+			if props.has("herb_cauldron"):
+				props["herb_cauldron"].position.x = px + 46.0
+				props["herb_cauldron"].visible = st >= 1
+			node.set_active_state(st >= 1 and not state.med_bed_ids().is_empty())
+		elif bkey == "tavern":
+			node.set_active_state(st >= 1 and state.tavern_visitors().size() > 0)
+
+	# Hide unused extra training dummies & stations
+	if not active_dummy_plots.has(first_of_type.get("barracks", "")) and props.has("training_dummy"):
+		props["training_dummy"].visible = false
+	for dpid: String in dummy_props.keys():
+		if is_instance_valid(dummy_props[dpid]):
+			dummy_props[dpid].visible = in_town and active_dummy_plots.has(dpid) and dpid != str(first_of_type.get("barracks", ""))
+
 	if props.has("smithy") and not props["smithy"].visible:
 		for key: String in ["anvil", "barrel", "weapon_rack"]:
 			if props.has(key):
 				props[key].visible = false
 	if props.has("town_hall") and not props["town_hall"].visible and props.has("notice_board"):
 		props["notice_board"].visible = false
-	if props.has("barracks") and not props["barracks"].visible and props.has("training_dummy"):
-		props["training_dummy"].visible = false
 	if props.has("medical_camp") and not props["medical_camp"].visible and props.has("herb_cauldron"):
 		props["herb_cauldron"].visible = false
 	_sync_resource_nodes()
@@ -300,7 +357,7 @@ func _build_party() -> void:
 	companions.clear()
 
 	var heroes_tex := catalog.acquire("rpg_heroes") as Texture2D
-	var lead_x := clampf(float(state.data.get("lead_x", 160.0)), 32.0, WORLD_WIDTH - 40.0)
+	var lead_x := clampf(float(state.data.get("lead_x", 160.0)), 32.0, _active_world_width() - 40.0)
 	var ids: Array[String] = state.active_party_ids()
 	var offsets := [0.0, -24.0, -46.0]
 	var z_order := [6, 5, 4]
@@ -313,7 +370,7 @@ func _build_party() -> void:
 		var cls_spec: Dictionary = Balance.CLASS_SPECS.get(cls_id, Balance.CLASS_SPECS["paladin"])
 		var unit := Hero.new()
 		var off := float(offsets[i]) if i < offsets.size() else -float(i) * 22.0
-		unit.position = Vector2(clampf(lead_x + off, 24.0, WORLD_WIDTH - 40.0), FORE_Y)
+		unit.position = Vector2(clampf(lead_x + off, 24.0, _active_world_width() - 40.0), FORE_Y)
 		unit.z_index = int(z_order[i]) if i < z_order.size() else 4
 		unit.setup(manifest.actors[actor_key], heroes_tex, int(c.hp), int(c.max_hp), cls_id, str(cls_spec.combat_role), true, cid)
 		unit.strike_triggered.connect(_on_unit_strike.bind(unit))
@@ -446,7 +503,7 @@ func pan_camera(delta_x: float) -> void:
 		camera_mode = "free"
 		_saved_cam_mode = "free"
 		camera_pref_changed.emit(_saved_cam_mode, _saved_cam_target)
-	camera_x = clampf(camera_x + delta_x, 0.0, WORLD_WIDTH - VIEW_WIDTH)
+	camera_x = clampf(camera_x + delta_x, 0.0, _active_world_width() - VIEW_WIDTH)
 	if _world_layer != null:
 		_world_layer.position.x = -roundf(camera_x)
 	if _backdrop_layer != null:
@@ -475,14 +532,15 @@ func _frontmost_living_x() -> float:
 	return best_x if found else (hero.position.x if is_instance_valid(hero) else 160.0)
 
 func _desired_camera_x() -> float:
+	var max_cam := maxf(0.0, _active_world_width() - VIEW_WIDTH)
 	if not is_instance_valid(hero):
-		return clampf(camera_x, 0.0, WORLD_WIDTH - VIEW_WIDTH)
+		return clampf(camera_x, 0.0, max_cam)
 	if camera_mode == "combat":
-		return clampf(_frontmost_living_x() - 124.0, 0.0, WORLD_WIDTH - VIEW_WIDTH)
+		return clampf(_frontmost_living_x() - 124.0, 0.0, max_cam)
 	if camera_mode == "free":
-		return clampf(camera_x, 0.0, WORLD_WIDTH - VIEW_WIDTH)
+		return clampf(camera_x, 0.0, max_cam)
 	var unit := _camera_target_unit()
-	return clampf(unit.position.x - VIEW_WIDTH * 0.45, 0.0, WORLD_WIDTH - VIEW_WIDTH)
+	return clampf(unit.position.x - VIEW_WIDTH * 0.45, 0.0, max_cam)
 
 func party_members() -> Array[Hero]:
 	var all: Array[Hero] = []
@@ -727,6 +785,12 @@ func set_reduced_motion(value: bool) -> void:
 		vfx_fx.clear()
 	for key: String in props:
 		props[key].set_reduced_motion(value)
+	for pid: String in plot_props:
+		if is_instance_valid(plot_props[pid]):
+			plot_props[pid].set_reduced_motion(value)
+	for dpid: String in dummy_props:
+		if is_instance_valid(dummy_props[dpid]):
+			dummy_props[dpid].set_reduced_motion(value)
 	for dec: Node2D in decor_props:
 		dec.set_reduced_motion(value)
 	_backdrop_layer.queue_redraw()
@@ -1163,6 +1227,28 @@ func _on_hero_death_finished(_unit: Node2D) -> void:
 	restore_camera_from_raid()
 	_add_popup(Vector2(base_x, FORE_Y - 34.0), "PARTY RECOVERY", Color("a8d8ff"))
 
+func empty_plot_hit_rect(plot_id: String) -> Rect2:
+	var px := float(Balance.PLOT_SPECS.get(plot_id, {}).get("x", 0.0))
+	return Rect2(px - 26.0, REAR_Y - 22.0, 52.0, 26.0)
+
+func update_hover(screen_point: Vector2, allow_hover: bool) -> void:
+	for pid: String in plot_props:
+		var bprop: Node2D = plot_props[pid]
+		if is_instance_valid(bprop) and bprop.visible:
+			bprop.set_hover_pointer(screen_point, allow_hover)
+	var next_empty := ""
+	if allow_hover and state != null and state.is_in_town():
+		var world_pt := screen_point + Vector2(camera_x, 0.0)
+		for pid: String in state.guild_plot_keys():
+			if state.plot_building(pid).is_empty() and not state.data.projects.has(pid):
+				if empty_plot_hit_rect(pid).has_point(world_pt):
+					next_empty = pid
+					break
+	if next_empty != hovered_empty_plot:
+		hovered_empty_plot = next_empty
+		if _shadow_layer != null:
+			_shadow_layer.queue_redraw()
+
 func click_world(screen_point: Vector2) -> bool:
 	var world_pt := screen_point + Vector2(camera_x, 0.0)
 	for enemy: Node2D in enemies:
@@ -1171,54 +1257,75 @@ func click_world(screen_point: Vector2) -> bool:
 				brain.set_priority("enemy", enemy)
 				_add_popup(enemy.position + Vector2(0, -32), "TARGET!", Color("ff9f68"))
 				return true
-	var click_order := ["expedition_portal", "return_portal", "encounter_beacon", "mine_entrance", "anvil", "smithy", "town_hall", "barracks", "medical_camp", "tavern", "oak_1", "oak_2", "stone_deposit_1", "stone_deposit_2", "cottage"]
-	for key: String in click_order:
-		var prop: Node2D = props.get(key)
-		if prop != null and prop.visible and prop.hit_rect().has_point(world_pt - prop.position):
-			if key == "expedition_portal":
+	# Portals & Beacon
+	for pkey: String in ["expedition_portal", "return_portal", "encounter_beacon", "mine_entrance"]:
+		var pprop: Node2D = props.get(pkey)
+		if pprop != null and pprop.visible and pprop.hit_rect().has_point(world_pt - pprop.position):
+			if pkey == "expedition_portal":
 				portal_clicked.emit()
 				return true
-			if key == "return_portal":
+			if pkey == "return_portal":
 				request_return_to_town()
 				return true
-			if key == "mine_entrance" or key == "encounter_beacon":
-				if state.is_safe_phase():
-					start_dungeon_raid()
-				else:
-					_add_popup(prop.position + Vector2(0, -42), "STAGE ACTIVE", Color("ff9f68"))
-				return true
-			if key == "anvil" and int(state.data.smithy_stage) >= 1:
-				brain.queue_forge(2)
-				_add_popup(props["anvil"].position + Vector2(0, -28), "FORGE!", Color("ffd866"))
-				return true
-			if key in ["cottage", "smithy", "town_hall", "barracks", "medical_camp", "tavern"]:
-				return _handle_building_click(key, prop)
+			if state.is_safe_phase():
+				start_dungeon_raid()
+			else:
+				_add_popup(pprop.position + Vector2(0, -42), "STAGE ACTIVE", Color("ff9f68"))
+			return true
+	# Clicking directly on an active hero opens their Character Management + Preview (C + CP)!
+	for u: Hero in party_members():
+		if is_instance_valid(u) and u.hit_rect().has_point(world_pt - u.position):
+			hero_clicked.emit(u.char_id)
+			return true
+	# Town interactive stations, multi-instance buildings & clickable empty plot stakes
+	if state.is_in_town():
+		var anvil_prop: Node2D = props.get("anvil")
+		if anvil_prop != null and anvil_prop.visible and int(state.data.smithy_stage) >= 1 and anvil_prop.hit_rect().has_point(world_pt - anvil_prop.position):
+			brain.queue_forge(2)
+			_add_popup(anvil_prop.position + Vector2(0, -28), "FORGE!", Color("ffd866"))
+			return true
+		for pid: String in Format.PLOT_KEYS:
+			var bprop: Node2D = plot_props.get(pid)
+			if bprop != null and is_instance_valid(bprop) and bprop.visible and bprop.hit_rect().has_point(world_pt - bprop.position):
+				return _handle_plot_building_click(pid, bprop)
+		for pid: String in state.guild_plot_keys():
+			if state.plot_building(pid).is_empty() and not state.data.projects.has(pid):
+				if empty_plot_hit_rect(pid).has_point(world_pt):
+					empty_plot_clicked.emit(pid)
+					return true
+		return false
+	# Expedition resource nodes
+	for nkey: String in Format.NODE_KEYS:
+		var prop: Node2D = props.get(nkey)
+		if prop != null and prop.visible and prop.hit_rect().has_point(world_pt - prop.position):
 			if not prop.is_harvestable():
-				var n: Dictionary = state.node_data(key)
+				var n: Dictionary = state.node_data(nkey)
 				var left_c := maxi(1, int(n.get("replenish_clears", 1)) - int(n.get("clears_since_depleted", 0)))
 				_add_popup(prop.position + Vector2(0, -36), "CLEAR %d RAID" % left_c, Color("f0d8a8"))
 				return true
-			brain.request_safe_priority(key, props, state, party_members())
+			brain.request_safe_priority(nkey, props, state, party_members())
 			_add_popup(prop.position + Vector2(0, -36), "GATHER", Color("c4e68a"))
 			return true
 	return false
 
-func _handle_building_click(key: String, prop: Node2D) -> bool:
-	var pid: String = state.building_plot(key)
-	var stage: int = state.building_stage(key)
-	# Clicking a completed building (or Cottage at any stage) opens its real 320x288 Management Service UI!
-	if key == "cottage" or stage >= 1:
-		building_clicked.emit(key)
+func _handle_plot_building_click(pid: String, prop: Node2D) -> bool:
+	var inst: Dictionary = state.building_on_plot(pid)
+	var proj: Dictionary = state.data.projects.get(pid, {})
+	var bkey := str(inst.get("type", "")) if not inst.is_empty() else str(proj.get("building", ""))
+	var bid := str(inst.get("id", ""))
+	var stage := int(inst.get("stage", 0)) if not inst.is_empty() else 0
+	# Completed buildings (or founding Cottage #1 on plot_0) open their dedicated instance service UI!
+	if stage >= 1 or (pid == "plot_0" and bkey == "cottage"):
+		building_clicked.emit(bkey, bid, pid)
 		return true
-	if not pid.is_empty() and state.data.projects.has(pid):
-		var p: Dictionary = state.data.projects[pid]
-		if str(p.status) == "under_construction":
-			_add_popup(prop.position + Vector2(0, -44), "BUILD %d/%d" % [int(p.clears_done), int(p.clears_required)], Color("ffe28a"))
+	if not proj.is_empty():
+		if str(proj.status) == "under_construction":
+			_add_popup(prop.position + Vector2(0, -44), "BUILD %d/%d" % [int(proj.clears_done), int(proj.clears_required)], Color("ffe28a"))
 		elif state.can_break_ground(pid):
 			brain.request_safe_priority(pid, props, state, party_members())
 			_add_popup(prop.position + Vector2(0, -44), "BREAK GROUND", Color("c4e68a"))
 		else:
-			var c: Dictionary = state.building_cost(key)
+			var c: Dictionary = state.cost_for_plot_build(pid, bkey)
 			_add_popup(prop.position + Vector2(0, -44), "NEED %dW %dS" % [int(c.get("wood", 0)), int(c.get("stone", 0))], Color("f0d8a8"))
 		return true
 	return false
@@ -1258,12 +1365,13 @@ func _draw_backdrop() -> void:
 		mtn_t = rspec.get("mountain_tint", Color.WHITE)
 		fol_t = rspec.get("foliage_tint", Color.WHITE)
 		gnd_t = rspec.get("ground_tint", Color.WHITE)
+	var wrap_town: bool = state != null and state.is_in_town()
 	if view_mode == "scene":
-		_draw_layer_band("sky", 0.0, false, sky_t)
+		_draw_layer_band("sky", 0.0, wrap_town, sky_t)
 		_draw_layer_band("clouds", _cloud_drift, true, sky_t)
-		_draw_layer_band("mountains", 0.0, false, mtn_t)
-		_draw_layer_band("spruces", 0.0, false, fol_t)
-	_draw_layer_band("ground", 0.0, false, gnd_t)
+		_draw_layer_band("mountains", 0.0, wrap_town, mtn_t)
+		_draw_layer_band("spruces", 0.0, wrap_town, fol_t)
+	_draw_layer_band("ground", 0.0, wrap_town, gnd_t)
 
 func _draw_building_shadows() -> void:
 	var shd := Color(0.11, 0.14, 0.16, 0.42)
@@ -1280,7 +1388,16 @@ func _draw_building_shadows() -> void:
 		"monster_portal": [-31.0, 62.0],
 		"mine_entrance": [-41.0, 82.0]
 	}
-	for key: String in building_spans:
+	for pid: String in plot_props:
+		var node: Node2D = plot_props[pid]
+		var bkey := str(plot_prop_types.get(pid, ""))
+		if node != null and is_instance_valid(node) and node.visible and building_spans.has(bkey):
+			var span: Array = building_spans[bkey]
+			var bx := node.position.x + float(span[0])
+			var bw := float(span[1])
+			_shadow_layer.draw_rect(Rect2(bx, REAR_Y - 1.0, bw, 3.0), shd)
+			_shadow_layer.draw_rect(Rect2(bx - 2.0, REAR_Y, bw + 4.0, 2.0), soft)
+	for key: String in ["expedition_portal", "return_portal", "monster_portal", "mine_entrance"]:
 		var node: Node2D = props.get(key)
 		if node != null and node.visible:
 			var span: Array = building_spans[key]
@@ -1292,16 +1409,21 @@ func _draw_building_shadows() -> void:
 		var st: Node2D = props.get(station_key)
 		if st != null and st.visible:
 			_shadow_layer.draw_rect(Rect2(st.position.x - 9.0, FORE_Y - 1.0, 18.0, 2.0), shd)
-	# Subtle plot stakes on unclaimed Town guild plots (Town HQ ONLY!)
+	for dpid: String in dummy_props:
+		var dst: Node2D = dummy_props[dpid]
+		if dst != null and is_instance_valid(dst) and dst.visible:
+			_shadow_layer.draw_rect(Rect2(dst.position.x - 9.0, FORE_Y - 1.0, 18.0, 2.0), shd)
+	# Clickable plot stakes on unclaimed Town plots (Town HQ ONLY!)
 	if state.is_in_town():
 		for pid: String in state.guild_plot_keys():
 			if state.plot_building(pid).is_empty() and not state.data.projects.has(pid):
 				var px := float(Balance.PLOT_SPECS[pid].x)
-				_shadow_layer.draw_rect(Rect2(px - 22.0, REAR_Y - 2.0, 44.0, 3.0), Color(0.28, 0.24, 0.18, 0.42))
-				_shadow_layer.draw_rect(Rect2(px - 21.0, REAR_Y - 8.0, 2.0, 7.0), Color("8c6844"))
-				_shadow_layer.draw_rect(Rect2(px + 19.0, REAR_Y - 8.0, 2.0, 7.0), Color("8c6844"))
-				var tag := str(Balance.PLOT_SPECS[pid].label)
-				Type.text(_shadow_layer, tag, Vector2(px - float(Type.width(tag)) * 0.5, REAR_Y - 12.0), Color(0.86, 0.78, 0.62, 0.78), 1)
+				var is_hov := pid == hovered_empty_plot
+				_shadow_layer.draw_rect(Rect2(px - 22.0, REAR_Y - 2.0, 44.0, 3.0), Color(0.36, 0.32, 0.20, 0.65) if is_hov else Color(0.28, 0.24, 0.18, 0.42))
+				_shadow_layer.draw_rect(Rect2(px - 21.0, REAR_Y - 8.0, 2.0, 7.0), Color("d8a45c") if is_hov else Color("8c6844"))
+				_shadow_layer.draw_rect(Rect2(px + 19.0, REAR_Y - 8.0, 2.0, 7.0), Color("d8a45c") if is_hov else Color("8c6844"))
+				var tag := "BUILD %s" % str(Balance.PLOT_SPECS[pid].label) if is_hov else str(Balance.PLOT_SPECS[pid].label)
+				Type.text(_shadow_layer, tag, Vector2(px - float(Type.width(tag)) * 0.5, REAR_Y - 13.0), Color("ffe89e") if is_hov else Color(0.86, 0.78, 0.62, 0.78), 1)
 
 func _draw_fx() -> void:
 	var shadow := Color(0.11, 0.14, 0.16, 0.45)

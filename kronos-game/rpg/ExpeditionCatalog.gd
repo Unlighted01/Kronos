@@ -4,10 +4,10 @@ extends RefCounted
 ## Expedition objectives, and shared spatial landmarks for Town HQ & Expedition maps.
 const Balance = preload("res://rpg/RpgBalance.gd")
 
-const TOWN_WIDTH := 1280.0
+const TOWN_WIDTH := 1600.0
 const EXPEDITION_WIDTH := 1280.0
-const TOWN_PORTAL_X := 1228.0
-const TOWN_PORTAL_STAND_X := 1178.0
+const TOWN_PORTAL_X := 1548.0
+const TOWN_PORTAL_STAND_X := 1498.0
 const EXPEDITION_RETURN_X := 50.0
 const EXPEDITION_SPAWN_X := 104.0
 const EXPEDITION_STAGING_X := 585.0

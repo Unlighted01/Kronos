@@ -5,6 +5,7 @@ extends RefCounted
 ## distinct Physical Armor (def) vs Magic Resistance (mres), and dungeon stages.
 
 const WORLD_WIDTH := 1280.0
+const TOWN_WIDTH := 1600.0
 const NODE_MAX_HITS := 3
 const NODE_RESPAWN_SECONDS := 11.0 # Legacy constant; M3-C/D use dungeon-clear replenishment
 
@@ -21,8 +22,10 @@ const LEVEL_HEAL_FRACTION := 0.30
 const BARRACKS_CATCHUP_XP_BONUS := 0.15
 
 const MAX_ACTIVE_PARTY := 3
-const MAX_ROSTER_HARD_CAP := 16
+const BASE_ROSTER_CAPACITY := 3
+const MAX_ROSTER_HARD_CAP := 30
 const COTTAGE_ROSTER_CAPS := [3, 5, 7, 9, 12]
+const COTTAGE_INSTANCE_SLOTS := [0, 2, 4, 6, 9]
 
 const COTTAGE_STAGE_NAMES := ["STAKES", "FOOTING", "TIMBER", "PLASTER", "COTTAGE"]
 const COTTAGE_COSTS := [
@@ -50,12 +53,13 @@ const RECRUIT_COSTS := {
 const BARRACKS_TRAIN_GOLD := 40
 const BARRACKS_TRAIN_CLEARS := 1
 const BARRACKS_TRAIN_CAPACITY := 1
+const BARRACKS_SLOTS_PER_BUILDING := 1
 
 const BUILDING_META := {
-	"cottage": {"kind": "upgradeable", "max_stage": 4, "max_instances": 1, "label": "COTTAGE", "bonus": "+15HP +CAP"},
+	"cottage": {"kind": "upgradeable", "max_stage": 4, "max_instances": 3, "label": "COTTAGE", "bonus": "+15HP +CAP"},
 	"smithy": {"kind": "unique", "max_stage": 1, "max_instances": 1, "label": "SMITHY", "bonus": "FORGE +EQUIP"},
 	"town_hall": {"kind": "unique", "max_stage": 1, "max_instances": 1, "label": "TOWN HALL", "bonus": "+25%G CAP20"},
-	"barracks": {"kind": "unique", "max_stage": 1, "max_instances": 1, "label": "BARRACKS", "bonus": "TRAIN +15%XP"},
+	"barracks": {"kind": "repeatable", "max_stage": 1, "max_instances": 2, "label": "BARRACKS", "bonus": "TRAIN +15%XP"},
 	"medical_camp": {"kind": "unique", "max_stage": 1, "max_instances": 1, "label": "MED CAMP", "bonus": "+30HP 2 BEDS"},
 	"tavern": {"kind": "upgradeable", "max_stage": 4, "max_instances": 1, "label": "TAVERN", "bonus": "RECRUITS 1-4"}
 }
@@ -85,13 +89,17 @@ const NODE_SPECS := {
 	"stone_deposit_2": {"kind": "stone_deposit", "res_type": "stone", "x": 550.0, "max_yield": 3, "replenish_clears": 2}
 }
 
+# Spacious permanent Town HQ plots inside 1600px (148px spacing; plot_0..plot_5 preserved identically; Expedition Portal at x=1548)
 const PLOT_SPECS := {
 	"plot_0": {"label": "P0", "x": 64.0, "stand_x": 100.0, "cottage_only": true, "span": [-47.0, 94.0]},
 	"plot_1": {"label": "P1", "x": 204.0, "stand_x": 228.0, "cottage_only": false, "span": [-58.0, 116.0]},
 	"plot_2": {"label": "P2", "x": 352.0, "stand_x": 376.0, "cottage_only": false, "span": [-58.0, 116.0]},
 	"plot_3": {"label": "P3", "x": 500.0, "stand_x": 524.0, "cottage_only": false, "span": [-58.0, 116.0]},
 	"plot_4": {"label": "P4", "x": 648.0, "stand_x": 672.0, "cottage_only": false, "span": [-58.0, 116.0]},
-	"plot_5": {"label": "P5", "x": 796.0, "stand_x": 820.0, "cottage_only": false, "span": [-58.0, 116.0]}
+	"plot_5": {"label": "P5", "x": 796.0, "stand_x": 820.0, "cottage_only": false, "span": [-58.0, 116.0]},
+	"plot_6": {"label": "P6", "x": 944.0, "stand_x": 968.0, "cottage_only": false, "span": [-58.0, 116.0]},
+	"plot_7": {"label": "P7", "x": 1092.0, "stand_x": 1116.0, "cottage_only": false, "span": [-58.0, 116.0]},
+	"plot_8": {"label": "P8", "x": 1240.0, "stand_x": 1264.0, "cottage_only": false, "span": [-58.0, 116.0]}
 }
 
 # Individual Class Baselines & Per-Level Growth (rebalanced for M3-C parity without generic Barracks ATK/Crit!)
@@ -288,6 +296,13 @@ const ENEMY_TABLE := {
 		"weapons": ["demon_boss_blade"]
 	}
 }
+
+static func cottage_instance_slots(stage: int) -> int:
+	var idx := clampi(stage, 0, COTTAGE_INSTANCE_SLOTS.size() - 1)
+	return int(COTTAGE_INSTANCE_SLOTS[idx])
+
+static func max_instances_for(bkey: String) -> int:
+	return maxi(1, int(BUILDING_META.get(bkey, {}).get("max_instances", 1)))
 
 static func cottage_roster_cap(cottage_stage: int) -> int:
 	var idx := clampi(cottage_stage, 0, COTTAGE_ROSTER_CAPS.size() - 1)

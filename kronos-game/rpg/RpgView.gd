@@ -70,6 +70,8 @@ func _ready() -> void:
 	world.world_changed.connect(_sync_hud)
 	world.camera_pref_changed.connect(func(cm: String, ct: String): camera_pref_changed.emit(cm, ct))
 	world.building_clicked.connect(_on_building_clicked)
+	world.empty_plot_clicked.connect(_on_empty_plot_clicked)
+	world.hero_clicked.connect(_on_hero_clicked)
 	world.portal_clicked.connect(_on_portal_clicked)
 	world.world_switched.connect(_on_world_switched)
 
@@ -82,6 +84,7 @@ func _ready() -> void:
 	get_window().mouse_exited.connect(func(): _pointer_in_window = false)
 
 	var icons_tex := catalog.acquire("rpg_icons") as Texture2D
+	var heroes_tex := catalog.acquire("rpg_heroes") as Texture2D
 
 	hud = Hud.new()
 	hud.setup(state, icons_tex, world.manifest.icons.items)
@@ -93,27 +96,24 @@ func _ready() -> void:
 	hud.camera_follow_requested.connect(_on_camera_follow)
 	hud.camera_free_requested.connect(_on_camera_free)
 	hud.character_info_requested.connect(func(cid: String): open_management_screen("character", cid))
-	hud.approve_build_requested.connect(_on_approve_build)
-	hud.cancel_project_requested.connect(_on_cancel_project)
-	hud.item_action_requested.connect(_on_item_action)
-	hud.forge_requested.connect(_on_forge_requested)
 	hud.portal_requested.connect(_on_portal_clicked)
 	hud.return_town_requested.connect(_on_return_to_town)
 	hud.raid_requested.connect(_on_raid_requested)
 	hud.abort_raid_requested.connect(_on_abort_raid_requested)
-	hud.stage_cycled.connect(_on_stage_cycled)
 	hud.scale_requested.connect(func(v: float): scale_requested.emit(v))
 	hud.view_cycled.connect(func(): action_requested.emit("cycle_view"))
 	hud.reduced_motion_toggled.connect(func(): action_requested.emit("toggle_calm"))
 	hud.pin_toggled.connect(func(): action_requested.emit("pin"))
+	hud.save_requested.connect(_on_save_requested)
+	hud.minimize_requested.connect(func(): action_requested.emit("inactive"))
 	hud.reset_confirmed.connect(_on_reset_confirmed)
 	hud.quit_requested.connect(func(): action_requested.emit("quit"))
 	add_child(hud)
 
 	panel = PanelUI.new()
-	panel.setup(state, icons_tex, world.manifest.icons.items)
+	panel.setup(state, icons_tex, world.manifest.icons.items, heroes_tex, world.manifest.actors)
+	panel.reduced_motion = reduced_motion
 	panel.close_requested.connect(func(): panel_mode_requested.emit(false))
-	panel.open_build_tab_requested.connect(_on_open_build_tab_from_panel)
 	panel.approve_build_requested.connect(_on_approve_build)
 	panel.cancel_project_requested.connect(_on_cancel_project)
 	panel.forge_character_requested.connect(_on_forge_character)
@@ -146,10 +146,7 @@ func _process(delta: float) -> void:
 	var point := display.get_local_mouse_position()
 	var over_world := _pointer_in_window and display.get_rect().size.x > 0 and Rect2(Vector2.ZERO, display.size).has_point(point)
 	var allow_hover := over_world and not _world_panning and not _win_dragging and not hud.captures_point(point)
-	for hkey: String in ["cottage", "tavern", "smithy", "town_hall", "barracks", "medical_camp"]:
-		var bprop := world.props.get(hkey) as Node2D
-		if is_instance_valid(bprop) and bprop.visible:
-			bprop.set_hover_pointer(point, allow_hover)
+	world.update_hover(point, allow_hover)
 
 func _sync_hud() -> void:
 	if hud == null or world == null:
@@ -200,6 +197,9 @@ func set_reduced_motion(value: bool) -> void:
 	if hud != null:
 		hud.reduced_motion = value
 		hud.queue_redraw()
+	if panel != null:
+		panel.reduced_motion = value
+		panel.queue_redraw()
 
 func set_ui_scale(value: float) -> void:
 	ui_scale = value
@@ -228,23 +228,22 @@ func set_panel_open(open: bool, default_screen := "") -> void:
 	if open:
 		set_camp_open(false)
 		if panel != null:
-			var target_screen := default_screen
-			if target_screen.is_empty():
-				if panel.panel_open and not panel.active_screen.is_empty():
-					target_screen = panel.active_screen
-				elif state != null and int(state.data.town_hall_stage) >= 1:
-					target_screen = "town_hall"
-				else:
-					target_screen = "cottage"
-			panel.open_screen(target_screen)
+			if default_screen.is_empty() and panel.panel_open and not panel.active_screen.is_empty():
+				panel.visible = true
+				panel.queue_redraw()
+			else:
+				var target_screen := default_screen
+				if target_screen.is_empty():
+					target_screen = "town_hall" if (state != null and int(state.data.town_hall_stage) >= 1) else "cottage"
+				panel.open_screen(target_screen)
 	elif panel != null:
 		panel.close_panel()
 	resize(_size)
 	_sync_hud()
 
-func open_management_screen(screen_id: String, char_id := "") -> void:
+func open_management_screen(screen_id: String, char_id := "", instance_id := "", plot_id := "") -> void:
 	if panel != null:
-		panel.open_screen(screen_id, char_id)
+		panel.open_screen(screen_id, char_id, instance_id, plot_id)
 	panel_open = true
 	set_camp_open(false)
 	panel_mode_requested.emit(true)
@@ -375,8 +374,14 @@ func release_controls() -> void:
 	_pan_left_held = false
 	_pan_right_held = false
 
-func _on_building_clicked(building_key: String) -> void:
-	open_management_screen(building_key)
+func _on_building_clicked(building_key: String, instance_id := "", plot_id := "") -> void:
+	open_management_screen(building_key, "", instance_id, plot_id)
+
+func _on_empty_plot_clicked(plot_id: String) -> void:
+	open_management_screen("plot_build", "", "", plot_id)
+
+func _on_hero_clicked(char_id: String) -> void:
+	open_management_screen("character", char_id)
 
 func _on_portal_clicked() -> void:
 	open_management_screen("expedition")
@@ -415,10 +420,10 @@ func _on_start_stage_from_panel() -> void:
 		panel_mode_requested.emit(false)
 	_on_raid_requested()
 
-func _on_open_build_tab_from_panel() -> void:
+func _on_save_requested() -> void:
+	action_requested.emit("save")
 	if hud != null:
-		hud.set_active_tab(1)
-	action_requested.emit("quick_menu_open")
+		hud.flash_saved()
 
 func _on_camera_follow(hero_id: String) -> void:
 	if world != null:
@@ -502,12 +507,14 @@ func _on_dismiss_visitor(visitor_id: String) -> void:
 	if state != null and state.dismiss_visitor(visitor_id):
 		_sync_hud()
 
-func _on_start_training(char_id: String, target_class: String) -> void:
-	if state != null and state.start_training(char_id, target_class):
+func _on_start_training(char_id: String, target_class: String, barracks_id := "") -> void:
+	if state != null and state.start_training(char_id, target_class, barracks_id):
 		var c: Dictionary = state.character(char_id)
 		var clbl := str(Balance.CLASS_SPECS.get(target_class, {}).get("short", "HERO"))
-		if world != null and world.props.has("barracks"):
-			world._add_popup(world.props["barracks"].position + Vector2(0, -40), "TRAIN %s %s" % [str(c.get("name", "CIV")).left(6), clbl], Color("ffd866"))
+		var bpid: String = state.building_plot("barracks", barracks_id)
+		var bprop: Node2D = world.plot_props.get(bpid, world.props.get("barracks")) if world != null else null
+		if bprop != null and is_instance_valid(bprop):
+			world._add_popup(bprop.position + Vector2(0, -40), "TRAIN %s %s" % [str(c.get("name", "CIV")).left(6), clbl], Color("ffd866"))
 		_sync_hud()
 
 func _on_swap_party(reserve_id: String, active_slot_idx: int) -> void:

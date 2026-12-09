@@ -120,9 +120,12 @@ func move_toward_x(target_x: float, delta: float, stop_dist := 4.0, speed_overri
 		return true
 	actor.set_facing(diff < 0.0)
 	var spd := speed_override if speed_override > 0.0 else walk_speed
-	position.x = clampf(position.x + signf(diff) * spd * delta, 24.0, 1240.0)
+	position.x = clampf(position.x + signf(diff) * spd * delta, 24.0, 1560.0)
 	actor.play("walk")
 	return false
+
+func hit_rect() -> Rect2:
+	return Rect2(-10.0, -25.0, 20.0, 26.0)
 
 func face_x(target_x: float) -> void:
 	if actor != null and absf(target_x - position.x) > 1.0:
@@ -161,7 +164,7 @@ func take_hit(knock_dir: float, new_hp: int) -> void:
 	hp = new_hp
 	if actor != null:
 		actor.flash_hurt(knock_dir)
-	position.x = clampf(position.x + knock_dir * 3.0, 24.0, 1240.0)
+	position.x = clampf(position.x + knock_dir * 3.0, 24.0, 1560.0)
 	queue_redraw()
 	if hp <= 0:
 		alive = false

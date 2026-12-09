@@ -221,6 +221,8 @@ func _action(action: String) -> void:
 				presentation.set_reduced_motion(calm)
 				world.state.preferences.reduced_motion = calm
 				_save_checkpoint()
+		"save":
+			_save_checkpoint()
 		"quit": request_quit()
 
 func _change_scale(value: float) -> void:
