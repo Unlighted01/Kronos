@@ -33,12 +33,31 @@ const COTTAGE_COSTS := [
 ]
 const COTTAGE_CLEARS := [1, 1, 1, 2]
 
+const TAVERN_COSTS := [
+	{"wood": 10, "stone": 5, "gold": 75},
+	{"wood": 14, "stone": 7, "gold": 140},
+	{"wood": 18, "stone": 9, "gold": 240},
+	{"wood": 24, "stone": 12, "gold": 380}
+]
+const TAVERN_CLEARS := [2, 2, 3, 3]
+const RECRUIT_COSTS := {
+	"normal": 100,
+	"rare": 250,
+	"epic": 600,
+	"legendary": 1500,
+	"unique": 0
+}
+const BARRACKS_TRAIN_GOLD := 40
+const BARRACKS_TRAIN_CLEARS := 1
+const BARRACKS_TRAIN_CAPACITY := 1
+
 const BUILDING_META := {
 	"cottage": {"kind": "upgradeable", "max_stage": 4, "max_instances": 1, "label": "COTTAGE", "bonus": "+15HP +CAP"},
 	"smithy": {"kind": "unique", "max_stage": 1, "max_instances": 1, "label": "SMITHY", "bonus": "FORGE +EQUIP"},
 	"town_hall": {"kind": "unique", "max_stage": 1, "max_instances": 1, "label": "TOWN HALL", "bonus": "+25%G CAP20"},
 	"barracks": {"kind": "unique", "max_stage": 1, "max_instances": 1, "label": "BARRACKS", "bonus": "TRAIN +15%XP"},
-	"medical_camp": {"kind": "unique", "max_stage": 1, "max_instances": 1, "label": "MED CAMP", "bonus": "+30HP 2 BEDS"}
+	"medical_camp": {"kind": "unique", "max_stage": 1, "max_instances": 1, "label": "MED CAMP", "bonus": "+30HP 2 BEDS"},
+	"tavern": {"kind": "upgradeable", "max_stage": 4, "max_instances": 1, "label": "TAVERN", "bonus": "RECRUITS 1-4"}
 }
 
 const BUILDING_COSTS := {
@@ -82,28 +101,32 @@ const CLASS_SPECS := {
 		"base_hp": 50.0, "base_patk": 4.0, "base_mpow": 0.0, "base_armor": 0.0, "base_mres": 0.0,
 		"grow_hp": 5.0, "grow_patk": 0.5, "grow_mpow": 0.0, "grow_armor": 0.10, "grow_mres": 0.10,
 		"base_crit": 0.0, "base_cdmg": 1.50, "base_aspd": 1.0, "base_cd": 1.50, "walk_speed": 54.0,
-		"sig_stats": []
+		"sig_stats": [],
+		"default_weapon": "civilian_tool", "default_offhand": ""
 	},
 	"paladin": {
 		"label": "PALADIN", "short": "PAL", "combat_role": "melee", "accent": Color("ffe082"),
 		"base_hp": 100.0, "base_patk": 12.0, "base_mpow": 0.0, "base_armor": 3.0, "base_mres": 2.0,
 		"grow_hp": 13.5, "grow_patk": 2.2, "grow_mpow": 0.0, "grow_armor": 0.60, "grow_mres": 0.35,
 		"base_crit": 0.08, "base_cdmg": 1.50, "base_aspd": 1.0, "base_cd": 0.72, "walk_speed": 56.0,
-		"sig_stats": ["hp", "armor"]
+		"sig_stats": ["hp", "armor"],
+		"default_weapon": "starter_mace", "default_offhand": "paladin_sunshield"
 	},
 	"ranger": {
 		"label": "RANGER", "short": "RNG", "combat_role": "ranged_bow", "accent": Color("9ee69a"),
 		"base_hp": 72.0, "base_patk": 8.0, "base_mpow": 0.0, "base_armor": 1.0, "base_mres": 2.0,
 		"grow_hp": 8.5, "grow_patk": 1.6, "grow_mpow": 0.0, "grow_armor": 0.25, "grow_mres": 0.30,
 		"base_crit": 0.14, "base_cdmg": 1.55, "base_aspd": 1.0, "base_cd": 1.55, "walk_speed": 58.0,
-		"sig_stats": ["patk"]
+		"sig_stats": ["patk"],
+		"default_weapon": "starter_bow", "default_offhand": ""
 	},
 	"mage": {
 		"label": "MAGE", "short": "MAG", "combat_role": "ranged_magic", "accent": Color("8ce8ff"),
 		"base_hp": 62.0, "base_patk": 3.0, "base_mpow": 10.0, "base_armor": 1.0, "base_mres": 4.0,
 		"grow_hp": 7.5, "grow_patk": 0.3, "grow_mpow": 1.9, "grow_armor": 0.20, "grow_mres": 0.55,
 		"base_crit": 0.08, "base_cdmg": 1.55, "base_aspd": 1.0, "base_cd": 2.05, "walk_speed": 55.0,
-		"sig_stats": ["mpow", "mres"]
+		"sig_stats": ["mpow", "mres"],
+		"default_weapon": "starter_staff", "default_offhand": ""
 	}
 }
 
@@ -233,31 +256,36 @@ const ENEMY_TABLE := {
 		"label": "GOBLIN", "actor": "goblin", "kill_key": "goblin",
 		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale": 1.0,
 		"max_hp": 72, "atk": 6, "def": 0, "mres": 0, "xp": 12, "gold": 5, "speed": 40.0, "reach": 22.0,
-		"special": ""
+		"special": "",
+		"weapons": ["goblin_dagger", "goblin_club"]
 	},
 	"orc": {
 		"label": "ORC", "actor": "orc", "kill_key": "orc",
 		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale": 1.0,
 		"max_hp": 142, "atk": 10, "def": 3, "mres": 1, "xp": 20, "gold": 9, "speed": 35.0, "reach": 24.0,
-		"special": ""
+		"special": "",
+		"weapons": ["orc_axe", "orc_cleaver"]
 	},
 	"blood_monster": {
 		"label": "BLOOD", "actor": "blood_monster", "kill_key": "blood_monster",
 		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale": 1.0,
 		"max_hp": 240, "atk": 15, "def": 4, "mres": 5, "xp": 36, "gold": 16, "speed": 38.0, "reach": 25.0,
-		"special": "blood_bolt"
+		"special": "blood_bolt",
+		"weapons": ["blood_scythe"]
 	},
 	"demon": {
 		"label": "DEMON", "actor": "demon", "kill_key": "demon",
 		"tint": Color(1.0, 1.0, 1.0, 1.0), "scale": 1.0,
 		"max_hp": 390, "atk": 19, "def": 5, "mres": 6, "xp": 65, "gold": 28, "speed": 32.0, "reach": 28.0,
-		"special": ""
+		"special": "",
+		"weapons": ["demon_greatsword"]
 	},
 	"demon_boss": {
 		"label": "OVERLORD", "actor": "demon", "kill_key": "demon",
 		"tint": Color(1.22, 0.78, 0.78, 1.0), "scale": 1.18,
 		"max_hp": 1080, "atk": 22, "def": 7, "mres": 10, "xp": 140, "gold": 65, "speed": 30.0, "reach": 30.0,
-		"special": "hellfire_wave"
+		"special": "hellfire_wave",
+		"weapons": ["demon_boss_blade"]
 	}
 }
 
@@ -265,10 +293,22 @@ static func cottage_roster_cap(cottage_stage: int) -> int:
 	var idx := clampi(cottage_stage, 0, COTTAGE_ROSTER_CAPS.size() - 1)
 	return int(COTTAGE_ROSTER_CAPS[idx])
 
+static func tavern_visitor_cap(tavern_stage: int) -> int:
+	return clampi(tavern_stage, 0, 4)
+
+static func tavern_clears_per_visitor(tavern_stage: int) -> int:
+	return 2 if tavern_stage >= 3 else 3
+
+static func recruit_cost(rarity: String) -> int:
+	return int(RECRUIT_COSTS.get(rarity, 100))
+
 static func building_clears_required(key: String, current_stage := 0) -> int:
 	if key == "cottage":
 		var idx := clampi(current_stage, 0, COTTAGE_CLEARS.size() - 1)
 		return int(COTTAGE_CLEARS[idx])
+	if key == "tavern":
+		var idx := clampi(current_stage, 0, TAVERN_CLEARS.size() - 1)
+		return int(TAVERN_CLEARS[idx])
 	return int(BUILDING_CLEARS.get(key, 1))
 
 static func xp_for_level(level: int) -> int:
@@ -333,3 +373,18 @@ static func scaled_enemy_spec(kind: String, hp_mult: float, atk_mult: float, gol
 	base["atk"] = maxi(1, int(round(float(base.atk) * atk_mult)))
 	base["gold"] = maxi(1, int(round(float(base.gold) * gold_mult)))
 	return base
+
+static func default_weapon_for_class(class_id: String) -> String:
+	var spec: Dictionary = CLASS_SPECS.get(class_id, CLASS_SPECS["paladin"])
+	return str(spec.get("default_weapon", "starter_mace"))
+
+static func default_offhand_for_class(class_id: String) -> String:
+	var spec: Dictionary = CLASS_SPECS.get(class_id, CLASS_SPECS["paladin"])
+	return str(spec.get("default_offhand", ""))
+
+static func enemy_weapon_for_spawn(kind: String, spawn_serial: int) -> String:
+	var spec: Dictionary = ENEMY_TABLE.get(kind, ENEMY_TABLE["goblin"])
+	var pool: Array = spec.get("weapons", [])
+	if pool.is_empty():
+		return ""
+	return str(pool[posmod(spawn_serial, pool.size())])

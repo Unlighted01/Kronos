@@ -11,6 +11,8 @@ signal died(enemy: Node2D)
 var kind := "goblin"
 var stats: Dictionary = {}
 var actor: Actor
+var weapon_id := ""
+var offhand_id := ""
 var hp := 26
 var max_hp := 26
 var alive := true
@@ -43,6 +45,12 @@ func setup(enemy_kind: String, enemy_stats: Dictionary, actor_spec: Dictionary, 
 		actor.scale = Vector2(sc, sc)
 	actor.hit_frame_reached.connect(_on_hit_frame)
 	actor.clip_finished.connect(_on_clip_finished)
+
+func set_visual_equipment(equip_tex: Texture2D, equip_meta: Dictionary, new_weapon_id: String, new_offhand_id := "") -> void:
+	weapon_id = new_weapon_id
+	offhand_id = new_offhand_id
+	if actor != null:
+		actor.set_equipment(equip_tex, equip_meta, new_weapon_id, new_offhand_id)
 
 func _pick_nearest_living(party: Array) -> Node2D:
 	var best: Node2D = null

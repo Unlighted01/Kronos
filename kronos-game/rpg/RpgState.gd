@@ -6,6 +6,7 @@ extends RefCounted
 const Format = preload("res://core/StateFormat.gd")
 const Balance = preload("res://rpg/RpgBalance.gd")
 const Stats = preload("res://rpg/CharacterStats.gd")
+const Gen = preload("res://rpg/CharacterGenerator.gd")
 
 const COTTAGE_STAGE_NAMES := Balance.COTTAGE_STAGE_NAMES
 const COTTAGE_COSTS := Balance.COTTAGE_COSTS
@@ -176,11 +177,14 @@ func building_stage(key: String) -> int:
 		"town_hall": return int(data.town_hall_stage)
 		"barracks": return int(data.barracks_stage)
 		"medical_camp": return int(data.medical_camp_stage)
+		"tavern": return int(data.tavern_stage)
 		_: return 0
 
 func building_cost(key: String) -> Dictionary:
 	if key == "cottage":
 		return next_cottage_cost()
+	if key == "tavern":
+		return next_tavern_cost()
 	return Balance.BUILDING_COSTS.get(key, {})
 
 func next_cottage_cost() -> Dictionary:
@@ -189,6 +193,12 @@ func next_cottage_cost() -> Dictionary:
 		return {}
 	return COTTAGE_COSTS[stage]
 
+func next_tavern_cost() -> Dictionary:
+	var stage := int(data.tavern_stage)
+	if stage < 0 or stage >= Balance.TAVERN_COSTS.size():
+		return {}
+	return Balance.TAVERN_COSTS[stage]
+
 func building_unlocked(key: String) -> bool:
 	match key:
 		"cottage": return int(data.cottage_stage) < Format.MAX_COTTAGE_STAGE
@@ -196,6 +206,7 @@ func building_unlocked(key: String) -> bool:
 		"town_hall": return town_hall_unlocked() and int(data.town_hall_stage) < Format.MAX_TOWN_HALL_STAGE
 		"barracks": return barracks_unlocked() and int(data.barracks_stage) < Format.MAX_BARRACKS_STAGE
 		"medical_camp": return medical_camp_unlocked() and int(data.medical_camp_stage) < Format.MAX_MEDICAL_CAMP_STAGE
+		"tavern": return tavern_unlocked() and int(data.tavern_stage) < Format.MAX_TAVERN_STAGE
 		_: return false
 
 func can_build_cottage() -> bool:
@@ -226,6 +237,13 @@ func medical_camp_unlocked() -> bool:
 func can_build_medical_camp() -> bool:
 	return medical_camp_unlocked() and int(data.medical_camp_stage) < int(Balance.BUILDING_META.medical_camp.max_stage) and _can_afford(Balance.BUILDING_COSTS.medical_camp)
 
+func tavern_unlocked() -> bool:
+	return int(data.town_hall_stage) >= 1
+
+func can_build_tavern() -> bool:
+	var cost := next_tavern_cost()
+	return tavern_unlocked() and not cost.is_empty() and _can_afford(cost)
+
 func can_build(key: String) -> bool:
 	match key:
 		"cottage": return can_build_cottage()
@@ -233,6 +251,7 @@ func can_build(key: String) -> bool:
 		"town_hall": return can_build_town_hall()
 		"barracks": return can_build_barracks()
 		"medical_camp": return can_build_medical_camp()
+		"tavern": return can_build_tavern()
 		_: return false
 
 func plot_building(plot_id: String) -> String:
@@ -267,6 +286,11 @@ func available_plots_for(bkey: String) -> Array[String]:
 		return out
 	if not building_unlocked(bkey) or building_has_project(bkey):
 		return out
+	if bkey == "tavern" and int(data.tavern_stage) >= 1:
+		var existing := building_plot("tavern")
+		if not existing.is_empty() and not data.projects.has(existing):
+			out.append(existing)
+		return out
 	for pid: String in guild_plot_keys():
 		if plot_building(pid).is_empty() and not data.projects.has(pid):
 			out.append(pid)
@@ -283,6 +307,8 @@ func can_approve_build(plot_id: String, bkey: String) -> bool:
 		return false
 	if plot_id == "plot_0":
 		return bkey == "cottage"
+	if bkey == "tavern" and int(data.tavern_stage) >= 1:
+		return plot_building(plot_id) == "tavern"
 	return bkey != "cottage" and plot_building(plot_id).is_empty()
 
 func approve_build(plot_id: String, bkey: String) -> bool:
@@ -350,6 +376,8 @@ func _apply_completed_building(next: Dictionary, bkey: String, plot_id: String) 
 		"medical_camp":
 			next.medical_camp_stage = Format.MAX_MEDICAL_CAMP_STAGE
 			_sync_all_max_hp(next, 0)
+		"tavern":
+			next.tavern_stage = mini(Format.MAX_TAVERN_STAGE, int(next.tavern_stage) + 1)
 
 # =============================================================================
 # ITEM SHOP, PER-HERO EQUIPMENT & PER-HERO BLACKSMITH FORGING
@@ -475,7 +503,7 @@ func can_assign_med_bed(char_id: String) -> bool:
 	if not is_safe_phase() or int(data.medical_camp_stage) < 1:
 		return false
 	var c := character(char_id)
-	if c.is_empty() or bool(c.status.get("in_med_bed", false)):
+	if c.is_empty() or bool(c.status.get("in_med_bed", false)) or str(c.get("assignment", "")) == "training":
 		return false
 	if med_bed_ids().size() >= Balance.MEDICAL_BED_CAPACITY:
 		return false
@@ -542,6 +570,8 @@ func respawn_party_after_wipe() -> bool:
 	next.phase = "safe"
 	for pid: String in next.projects:
 		next.projects[pid].raid_eligible = false
+	for cid_v: Variant in next.characters:
+		next.characters[cid_v].status.training_raid_eligible = false
 	var med_pid := building_plot("medical_camp")
 	var med_x := float(Balance.PLOT_SPECS.get(med_pid, {}).get("x", 506.0)) if not med_pid.is_empty() else 506.0
 	next.lead_x = med_x if int(next.medical_camp_stage) >= 1 else 136.0
@@ -642,10 +672,183 @@ func cycle_selected_dungeon(delta_step: int) -> bool:
 	var target := ((cur - 1 + delta_step) % max_u + max_u) % max_u + 1
 	return select_dungeon(target)
 
+# =============================================================================
+# PHASE D3: TAVERN VISITORS, RECRUITMENT, BARRACKS TRAINING & ROSTER SWAPPING
+# =============================================================================
+func tavern_visitor_cap() -> int:
+	return Balance.tavern_visitor_cap(int(data.tavern_stage))
+
+func tavern_clears_required() -> int:
+	return Balance.tavern_clears_per_visitor(int(data.tavern_stage))
+
+func is_tavern_full() -> bool:
+	var cap := tavern_visitor_cap()
+	return cap > 0 and data.tavern_visitors.size() >= cap
+
+func tavern_visitors() -> Array:
+	return data.get("tavern_visitors", [])
+
+func can_recruit_visitor(visitor_id: String) -> bool:
+	if not is_safe_phase() or int(data.tavern_stage) < 1:
+		return false
+	if roster_count() >= roster_capacity() or roster_count() >= Balance.MAX_ROSTER_HARD_CAP:
+		return false
+	for v: Variant in data.tavern_visitors:
+		if v is Dictionary and str(v.get("id", "")) == visitor_id:
+			var cost := Balance.recruit_cost(str(v.get("rarity", "normal")))
+			return int(data.resources.gold) >= cost
+	return false
+
+func recruit_visitor(visitor_id: String) -> Dictionary:
+	if not can_recruit_visitor(visitor_id):
+		return {"ok": false}
+	var next := data.duplicate(true)
+	var picked: Dictionary = {}
+	var picked_idx := -1
+	for i: int in next.tavern_visitors.size():
+		var v: Variant = next.tavern_visitors[i]
+		if v is Dictionary and str(v.get("id", "")) == visitor_id:
+			picked = (v as Dictionary).duplicate(true)
+			picked_idx = i
+			break
+	if picked_idx < 0:
+		return {"ok": false}
+	var cost := Balance.recruit_cost(str(picked.get("rarity", "normal")))
+	next.resources.gold = int(next.resources.gold) - cost
+	next.tavern_visitors.remove_at(picked_idx)
+	picked.assignment = "reserve"
+	picked.party_slot = -1
+	picked.origin = "recruit"
+	next.characters[visitor_id] = picked
+	if not _commit(next):
+		return {"ok": false}
+	return {"ok": true, "char_id": visitor_id, "cost": cost, "character": character(visitor_id)}
+
+func dismiss_visitor(visitor_id: String) -> bool:
+	if not is_safe_phase() or int(data.tavern_stage) < 1:
+		return false
+	var next := data.duplicate(true)
+	var found := -1
+	for i: int in next.tavern_visitors.size():
+		var v: Variant = next.tavern_visitors[i]
+		if v is Dictionary and str(v.get("id", "")) == visitor_id:
+			found = i
+			break
+	if found < 0:
+		return false
+	next.tavern_visitors.remove_at(found)
+	return _commit(next)
+
+func training_character_ids() -> Array[String]:
+	var out: Array[String] = []
+	for cid: String in all_character_ids():
+		if str(character(cid).get("assignment", "")) == "training":
+			out.append(cid)
+	return out
+
+func trainable_civilian_ids() -> Array[String]:
+	var out: Array[String] = []
+	for cid: String in all_character_ids():
+		var c := character(cid)
+		if str(c.get("class_id", "")) == "civilian" and str(c.get("assignment", "")) == "reserve" and not bool(c.get("status", {}).get("in_med_bed", false)):
+			out.append(cid)
+	return out
+
+func can_start_training(char_id: String, target_class: String) -> bool:
+	if not is_safe_phase() or int(data.barracks_stage) < 1:
+		return false
+	if target_class not in ["paladin", "ranger", "mage"]:
+		return false
+	if training_character_ids().size() >= Balance.BARRACKS_TRAIN_CAPACITY:
+		return false
+	if int(data.resources.gold) < Balance.BARRACKS_TRAIN_GOLD:
+		return false
+	var c := character(char_id)
+	if c.is_empty():
+		return false
+	return str(c.get("class_id", "")) == "civilian" and str(c.get("assignment", "")) == "reserve" and not bool(c.get("status", {}).get("in_med_bed", false))
+
+func start_training(char_id: String, target_class: String) -> bool:
+	if not can_start_training(char_id, target_class):
+		return false
+	var next := data.duplicate(true)
+	next.resources.gold = int(next.resources.gold) - Balance.BARRACKS_TRAIN_GOLD
+	var c: Dictionary = next.characters[char_id]
+	c.assignment = "training"
+	c.party_slot = -1
+	c.status.training_target_class = target_class
+	c.status.training_clears_done = 0
+	c.status.training_clears_required = Balance.BARRACKS_TRAIN_CLEARS
+	c.status.training_raid_eligible = false
+	return _commit(next)
+
+func reserve_character_ids() -> Array[String]:
+	var out: Array[String] = []
+	var active := active_party_ids()
+	for cid: String in all_character_ids():
+		if not (cid in active):
+			out.append(cid)
+	return out
+
+func can_swap_into_party(reserve_id: String, active_slot_idx: int) -> bool:
+	if not is_safe_phase():
+		return false
+	if active_slot_idx < 0 or active_slot_idx >= Balance.MAX_ACTIVE_PARTY:
+		return false
+	if reserve_id in active_party_ids():
+		return false
+	var c := character(reserve_id)
+	if c.is_empty():
+		return false
+	if str(c.get("assignment", "")) != "reserve":
+		return false
+	if bool(c.get("status", {}).get("in_med_bed", false)) or bool(c.get("status", {}).get("incapacitated", false)):
+		return false
+	return int(c.get("hp", 0)) > 0
+
+func swap_party_member(reserve_id: String, active_slot_idx: int) -> bool:
+	if not can_swap_into_party(reserve_id, active_slot_idx):
+		return false
+	var next := data.duplicate(true)
+	var ap: Array = next.active_party
+	if active_slot_idx < ap.size():
+		var out_id := str(ap[active_slot_idx])
+		if next.characters.has(out_id):
+			next.characters[out_id].assignment = "reserve"
+			next.characters[out_id].party_slot = -1
+		ap[active_slot_idx] = reserve_id
+		next.characters[reserve_id].assignment = "active_party"
+		next.characters[reserve_id].party_slot = active_slot_idx
+	else:
+		ap.append(reserve_id)
+		next.characters[reserve_id].assignment = "active_party"
+		next.characters[reserve_id].party_slot = ap.size() - 1
+	return _commit(next)
+
+func remove_from_party(char_id: String) -> bool:
+	if not is_safe_phase() or active_party_ids().size() <= 1:
+		return false
+	var idx := active_party_ids().find(char_id)
+	if idx < 0:
+		return false
+	var next := data.duplicate(true)
+	next.active_party.remove_at(idx)
+	if next.characters.has(char_id):
+		next.characters[char_id].assignment = "reserve"
+		next.characters[char_id].party_slot = -1
+	for i: int in next.active_party.size():
+		var cid := str(next.active_party[i])
+		if next.characters.has(cid):
+			next.characters[cid].party_slot = i
+	return _commit(next)
+
 func _cost_for_dict(d: Dictionary, bkey: String) -> Dictionary:
 	if bkey == "cottage":
 		var st := int(d.get("cottage_stage", 0))
 		return COTTAGE_COSTS[st] if st >= 0 and st < COTTAGE_COSTS.size() else {}
+	if bkey == "tavern":
+		var st := int(d.get("tavern_stage", 0))
+		return Balance.TAVERN_COSTS[st] if st >= 0 and st < Balance.TAVERN_COSTS.size() else {}
 	return Balance.BUILDING_COSTS.get(bkey, {})
 
 func compute_objective(d: Dictionary) -> Dictionary:
@@ -737,6 +940,10 @@ func start_dungeon() -> Dictionary:
 	for pid: String in next.projects:
 		var p: Dictionary = next.projects[pid]
 		p.raid_eligible = (str(p.get("status", "")) == "under_construction" and bool(p.get("cost_paid", false)))
+	# Snapshot strict training_raid_eligible at raid start (aborts/wipes never advance training!)
+	for cid_v: Variant in next.characters:
+		var c: Dictionary = next.characters[cid_v]
+		c.status.training_raid_eligible = (str(c.get("assignment", "")) == "training" and not str(c.status.get("training_target_class", "")).is_empty())
 	if not _commit(next):
 		return {"ok": false}
 	spec["ok"] = true
@@ -828,6 +1035,52 @@ func complete_dungeon(clear_id: int) -> Dictionary:
 				next.projects.erase(pid)
 				completed_buildings.append(bkey)
 
+	# 3. Strict training_raid_eligible Barracks graduation
+	var graduated_ids: Array[String] = []
+	for cid_v: Variant in next.characters:
+		var c: Dictionary = next.characters[cid_v]
+		var was_t_elig := bool(c.status.get("training_raid_eligible", false))
+		c.status.training_raid_eligible = false
+		if was_t_elig and str(c.get("assignment", "")) == "training":
+			c.status.training_clears_done = int(c.status.get("training_clears_done", 0)) + 1
+			var req := maxi(1, int(c.status.get("training_clears_required", Balance.BARRACKS_TRAIN_CLEARS)))
+			if int(c.status.training_clears_done) >= req:
+				var target_cls := str(c.status.get("training_target_class", "paladin"))
+				if target_cls in ["paladin", "ranger", "mage"]:
+					c.class_id = target_cls
+				c.assignment = "reserve"
+				c.party_slot = -1
+				c.status.training_target_class = ""
+				c.status.training_clears_done = 0
+				c.status.training_clears_required = 0
+				var new_st: Dictionary = Stats.compute(c, next)
+				c.max_hp = int(new_st.max_hp)
+				c.hp = c.max_hp
+				graduated_ids.append(str(cid_v))
+
+	# 4. Clear-driven Tavern visitor arrival (qualifying clears ONLY; clamps at clears_needed when FULL!)
+	var arrived_visitor: Dictionary = {}
+	if int(next.tavern_stage) >= 1:
+		var v_cap := Balance.tavern_visitor_cap(int(next.tavern_stage))
+		var v_need := Balance.tavern_clears_per_visitor(int(next.tavern_stage))
+		next.tavern_clear_counter = mini(v_need, int(next.tavern_clear_counter) + 1)
+		if int(next.tavern_clear_counter) >= v_need and next.tavern_visitors.size() < v_cap:
+			var used_names: Array = []
+			for cid_v: Variant in next.characters:
+				used_names.append(str(next.characters[cid_v].get("name", "")))
+			for tv: Variant in next.tavern_visitors:
+				if tv is Dictionary:
+					used_names.append(str(tv.get("name", "")))
+			var seq := int(next.next_char_seq)
+			next.next_char_seq = mini(1000000, seq + 1)
+			var vid := "rec_%d" % seq
+			var seed_val := seq * 7919 + int(next.dungeon_clears) * 104729 + 31337
+			var vis: Dictionary = Gen.generate_civilian(vid, seed_val, used_names, next)
+			if not vis.is_empty():
+				next.tavern_visitors.append(vis)
+				next.tavern_clear_counter = 0
+				arrived_visitor = vis
+
 	if not _commit(next):
 		return {"ok": false, "reason": "commit_failed"}
 	var newly_unlocked := int(data.highest_dungeon_unlocked) > unlocked_before
@@ -841,7 +1094,9 @@ func complete_dungeon(clear_id: int) -> Dictionary:
 		"clears": int(data.dungeon_clears),
 		"unlocked_stage": int(data.highest_dungeon_unlocked) if newly_unlocked else 0,
 		"completed_buildings": completed_buildings,
-		"replenished_nodes": replenished_nodes
+		"replenished_nodes": replenished_nodes,
+		"graduated_ids": graduated_ids,
+		"arrived_visitor": arrived_visitor
 	}
 
 func abort_dungeon() -> bool:
@@ -851,6 +1106,8 @@ func abort_dungeon() -> bool:
 	next.phase = "safe"
 	for pid: String in next.projects:
 		next.projects[pid].raid_eligible = false
+	for cid_v: Variant in next.characters:
+		next.characters[cid_v].status.training_raid_eligible = false
 	for cid_v: Variant in next.get("active_party", []):
 		var cid := str(cid_v)
 		if next.characters.has(cid) and int(next.characters[cid].hp) <= 0:
@@ -918,13 +1175,26 @@ func advance_barracks(plot_id := "plot_3") -> bool:
 	next.projects.erase(plot_id)
 	return _commit(next)
 
-func advance_medical_camp(plot_id := "plot_4") -> bool:
+func advance_medical_camp(plot_id := "plot_5") -> bool:
 	if not can_build_medical_camp():
 		return false
 	var next := data.duplicate(true)
 	_spend(next, Balance.BUILDING_COSTS.medical_camp)
 	_apply_completed_building(next, "medical_camp", plot_id)
 	next.projects.erase(plot_id)
+	return _commit(next)
+
+func advance_tavern(plot_id := "plot_4") -> bool:
+	if not can_build_tavern():
+		return false
+	var target_pid := building_plot("tavern") if int(data.tavern_stage) >= 1 else plot_id
+	if target_pid.is_empty():
+		target_pid = plot_id
+	var cost := next_tavern_cost()
+	var next := data.duplicate(true)
+	_spend(next, cost)
+	_apply_completed_building(next, "tavern", target_pid)
+	next.projects.erase(target_pid)
 	return _commit(next)
 
 func apply_offline(seconds: float) -> Dictionary:

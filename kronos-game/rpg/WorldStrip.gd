@@ -51,9 +51,11 @@ var vfx_fx: Array[Dictionary] = []
 
 var _arrow_tex: Texture2D
 var _vfx_tex: Texture2D
+var _equip_tex: Texture2D
 var _layers_tex: Texture2D
 var _cloud_drift := 0.0
 var _spawn_timer := 0.0
+var _enemy_spawn_serial := 0
 var _dungeon_clear_id := 0
 var _dungeon_queue: Array[String] = []
 var _dungeon_hp_mult := 1.0
@@ -95,6 +97,8 @@ func _ready() -> void:
 	_arrow_tex = catalog.acquire("rpg_arrow") as Texture2D
 	if manifest.has("vfx"):
 		_vfx_tex = catalog.acquire("rpg_vfx") as Texture2D
+	if manifest.has("equipment"):
+		_equip_tex = catalog.acquire("rpg_equipment") as Texture2D
 	_sync_layers_texture()
 	_build_props()
 	_build_party()
@@ -111,6 +115,8 @@ func _register_assets() -> void:
 	catalog.register("rpg_arrow", str(manifest.arrow.texture))
 	if manifest.has("vfx"):
 		catalog.register("rpg_vfx", str(manifest.vfx.texture))
+	if manifest.has("equipment"):
+		catalog.register("rpg_equipment", str(manifest.equipment.texture))
 	var registered_sheets: Dictionary = {}
 	for actor_id: String in manifest.actors:
 		var tpath := str(manifest.actors[actor_id].texture)
@@ -162,6 +168,7 @@ func _build_props() -> void:
 		["training_dummy", "training_dummy", 424.0, FORE_Y, 3, 0, false],
 		["medical_camp", "medical_camp", 506.0, REAR_Y, 1, int(state.data.medical_camp_stage), false],
 		["herb_cauldron", "herb_cauldron", 538.0, FORE_Y, 3, 0, false],
+		["tavern", "tavern", 622.0, REAR_Y, 1, int(state.data.tavern_stage), false],
 		["oak_1", "oak", 785.0, REAR_Y, 1, 0, true],
 		["stone_deposit_1", "stone_deposit", 885.0, REAR_Y, 1, 0, true],
 		["oak_2", "oak", 980.0, REAR_Y, 1, 0, true],
@@ -190,7 +197,7 @@ func _sync_building_props() -> void:
 		props["cottage"].set_stage(int(state.data.cottage_stage))
 		props["cottage"].visible = true
 
-	var guild_keys := ["smithy", "town_hall", "barracks", "medical_camp"]
+	var guild_keys := ["smithy", "town_hall", "barracks", "medical_camp", "tavern"]
 	for bkey: String in guild_keys:
 		if not props.has(bkey):
 			continue
@@ -276,10 +283,16 @@ func _build_party() -> void:
 			companions.append(unit)
 
 func _sync_party_stats() -> void:
+	var equip_meta: Dictionary = manifest.get("equipment", {})
+	var equip_items: Dictionary = equip_meta.get("items", {})
 	for unit: Hero in party_members():
 		var c: Dictionary = state.character(unit.char_id)
 		var st: Dictionary = state.character_stats(unit.char_id)
 		unit.sync_from_character(c, st)
+		var equipped_w := str(c.get("equipment", {}).get("weapon", ""))
+		var vis_weapon := equipped_w if (not equipped_w.is_empty() and equip_items.has(equipped_w)) else Balance.default_weapon_for_class(unit.class_id)
+		var vis_offhand := Balance.default_offhand_for_class(unit.class_id)
+		unit.set_visual_equipment(_equip_tex, equip_meta, vis_weapon, vis_offhand)
 
 func refresh_buildings() -> void:
 	_sync_building_props()
@@ -290,6 +303,17 @@ func refresh_buildings() -> void:
 
 func refresh_equipment() -> void:
 	_sync_party_stats()
+	world_changed.emit()
+
+func rebuild_party() -> void:
+	brain.clear_safe_tasks()
+	_build_party()
+	_sync_party_stats()
+	camera_target = _normalize_cam_target(camera_target)
+	if not (camera_target in state.active_party_ids()):
+		camera_target = state.lead_character_id()
+	if _fx_layer != null:
+		_fx_layer.queue_redraw()
 	world_changed.emit()
 
 func _normalize_cam_target(target: String) -> String:
@@ -418,6 +442,7 @@ func start_dungeon_raid() -> bool:
 	_dungeon_gold_mult = float(spec.get("gold_mult", 1.0))
 	_dungeon_spawn_interval = float(spec.get("spawn_interval", 2.2))
 	_spawn_timer = 0.0
+	_enemy_spawn_serial = 0
 	if camera_mode != "combat":
 		_saved_cam_mode = camera_mode
 		_saved_cam_target = camera_target
@@ -456,6 +481,9 @@ func _spawn_next_from_queue(at_x := 1165.0) -> void:
 	unit.position = Vector2(at_x, FORE_Y)
 	unit.z_index = 4
 	unit.setup(kind, spec, manifest.actors[actor_id], tex)
+	var mob_weapon := Balance.enemy_weapon_for_spawn(kind, _enemy_spawn_serial)
+	_enemy_spawn_serial += 1
+	unit.set_visual_equipment(_equip_tex, manifest.get("equipment", {}), mob_weapon, "")
 	unit.strike_hero.connect(_on_enemy_strike)
 	unit.special_triggered.connect(_on_enemy_special)
 	unit.died.connect(_on_enemy_died)
@@ -495,6 +523,7 @@ func reset_world() -> void:
 	_clear_enemies()
 	_dungeon_queue.clear()
 	_dungeon_clear_id = 0
+	_enemy_spawn_serial = 0
 	projectiles.clear()
 	popups.clear()
 	sparks.clear()
@@ -838,6 +867,16 @@ func _on_enemy_died(enemy: Node2D) -> void:
 						_add_popup(props[bkey].position + Vector2(0, -48), "%s BUILT!" % title, Color("ffe28a"))
 					if bkey == "smithy":
 						brain.queue_forge(2)
+				for gid_v: Variant in clear_res.get("graduated_ids", []):
+					var gc: Dictionary = state.character(str(gid_v))
+					var gcls := str(Balance.CLASS_SPECS.get(str(gc.get("class_id", "paladin")), {}).get("short", "HERO"))
+					if props.has("barracks") and props["barracks"].visible:
+						_spawn_vfx("sparkle_burst", props["barracks"].position + Vector2(0, -24), false, Color("8ce8ff"))
+						_add_popup(props["barracks"].position + Vector2(0, -48), "%s %s!" % [str(gc.get("name", "HERO")).left(6), gcls], Color("8ce8ff"))
+				var arrived: Dictionary = clear_res.get("arrived_visitor", {})
+				if not arrived.is_empty() and props.has("tavern") and props["tavern"].visible:
+					_spawn_vfx("sparkle_burst", props["tavern"].position + Vector2(0, -24), false, Color("ffd866"))
+					_add_popup(props["tavern"].position + Vector2(0, -48), "VISITOR %s!" % str(arrived.get("name", "")).left(6), Color("ffd866"))
 				var unlocked_st := int(clear_res.get("unlocked_stage", 0))
 				if unlocked_st > 0:
 					_add_popup(Vector2(_frontmost_living_x(), FORE_Y - 28.0), "UNLOCK %s!" % Balance.stage_tag(unlocked_st), Color("ffe28a"))
@@ -872,7 +911,7 @@ func click_world(screen_point: Vector2) -> bool:
 				brain.set_priority("enemy", enemy)
 				_add_popup(enemy.position + Vector2(0, -32), "TARGET!", Color("ff9f68"))
 				return true
-	var click_order := ["mine_entrance", "anvil", "smithy", "town_hall", "barracks", "medical_camp", "oak_1", "oak_2", "stone_deposit_1", "stone_deposit_2", "cottage"]
+	var click_order := ["mine_entrance", "anvil", "smithy", "town_hall", "barracks", "medical_camp", "tavern", "oak_1", "oak_2", "stone_deposit_1", "stone_deposit_2", "cottage"]
 	for key: String in click_order:
 		var prop: Node2D = props.get(key)
 		if prop != null and prop.visible and prop.hit_rect().has_point(world_pt - prop.position):
@@ -886,7 +925,7 @@ func click_world(screen_point: Vector2) -> bool:
 				brain.queue_forge(2)
 				_add_popup(props["anvil"].position + Vector2(0, -28), "FORGE!", Color("ffd866"))
 				return true
-			if key in ["cottage", "smithy", "town_hall", "barracks", "medical_camp"]:
+			if key in ["cottage", "smithy", "town_hall", "barracks", "medical_camp", "tavern"]:
 				return _handle_building_click(key, prop)
 			if not prop.is_harvestable():
 				var n: Dictionary = state.node_data(key)
@@ -959,6 +998,7 @@ func _draw_building_shadows() -> void:
 		"town_hall": [-47.0, 96.0],
 		"barracks": [-43.0, 88.0],
 		"medical_camp": [-38.0, 76.0],
+		"tavern": [-36.0, 74.0],
 		"mine_entrance": [-41.0, 82.0]
 	}
 	for key: String in building_spans:
@@ -1064,6 +1104,19 @@ func _draw_fx() -> void:
 		_fx_layer.draw_rect(Rect2(bx, by, bw, 10.0), Color(0.10, 0.13, 0.17, 0.86))
 		_fx_layer.draw_rect(Rect2(bx, by, bw, 10.0), Color("e6b05c") if str(p.status) == "under_construction" else Color("8eb07c"), false, 1.0)
 		Type.text(_fx_layer, badge, Vector2(bx + 3.0, by + 2.0), Color("ffe89e") if str(p.status) == "under_construction" else Color("c4e68a"), 1)
+
+	# Tavern visitor / FULL badge above Tavern roof
+	if int(state.data.tavern_stage) >= 1 and props.has("tavern") and props["tavern"].visible:
+		var vcount: int = state.tavern_visitors().size()
+		var is_full: bool = state.is_tavern_full()
+		if vcount > 0:
+			var tbadge := "FULL" if is_full else ("%d VIS" % vcount)
+			var tbw := float(Type.width(tbadge)) + 6.0
+			var tbx := roundf(props["tavern"].position.x - tbw * 0.5)
+			var tby := REAR_Y - 76.0
+			_fx_layer.draw_rect(Rect2(tbx, tby, tbw, 10.0), Color(0.14, 0.12, 0.10, 0.90))
+			_fx_layer.draw_rect(Rect2(tbx, tby, tbw, 10.0), Color("ffb05c") if is_full else Color("ffd866"), false, 1.0)
+			Type.text(_fx_layer, tbadge, Vector2(tbx + 3.0, tby + 2.0), Color("ffd080") if is_full else Color("fff0bc"), 1)
 
 	for pop: Dictionary in popups:
 		var text := str(pop.text)

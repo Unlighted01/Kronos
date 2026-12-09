@@ -290,7 +290,7 @@ def make_legs(c_lit: str, c_dark: str) -> dict[str, list[str]]:
 # =============================================================================
 # GENERIC FULL-SCALE HUMANOID COMPOSITOR (20-22px tall!)
 # =============================================================================
-def build_humanoid_hero(cfg: dict) -> tuple[Image.Image, dict]:
+def build_humanoid_hero(cfg: dict, bake_equipment: bool = False) -> tuple[Image.Image, dict]:
     legs_map = cfg["legs"]
     rim = cfg["smear_rim"]
     sw_peak = recolor_smear(SMEAR_SWEEP_PEAK, rim)
@@ -301,6 +301,8 @@ def build_humanoid_hero(cfg: dict) -> tuple[Image.Image, dict]:
     orb_l = recolor_smear(CAST_ORB_L, rim)
     c_burst = recolor_smear(CAST_BURST, rim)
     c_fade = recolor_smear(CAST_FADE, rim)
+    base_wx, base_wy = cfg.get("hand_w", (5, -10))
+    base_ox, base_oy = cfg.get("hand_o", (-6, -7))
 
     def comp(
         *,
@@ -325,7 +327,7 @@ def build_humanoid_hero(cfg: dict) -> tuple[Image.Image, dict]:
         smear: list[str] | None = None,
         smear_dx: int = 0,
         smear_dy: int = 0,
-    ) -> Image.Image:
+    ) -> tuple[Image.Image, dict]:
         cx, foot_y = 50, 60
         cell = Image.new("RGBA", (100, 100), (0, 0, 0, 0))
         draw_shadow(cell, cx, foot_y - 2, shadow_rx, 2)
@@ -338,8 +340,8 @@ def build_humanoid_hero(cfg: dict) -> tuple[Image.Image, dict]:
             bl_grid, bl_ox, bl_oy = cfg["back_layer"]
             paste_layer(cell, bl_grid, bx + bl_ox, by + bl_oy)
 
-        # Weapon layer (drawn behind or alongside right hand)
-        if weapon_key is not None and weapon_key in cfg["weapons"]:
+        # Weapon layer (only baked when bake_equipment=True; modular paper-doll renders dynamically!)
+        if bake_equipment and weapon_key is not None and weapon_key in cfg["weapons"]:
             wg, wox, woy = cfg["weapons"][weapon_key]
             paste_layer(cell, wg, bx + wox + weapon_dx, by + woy + weapon_dy)
 
@@ -351,8 +353,8 @@ def build_humanoid_hero(cfg: dict) -> tuple[Image.Image, dict]:
         tg = cfg["torsos"][torso_key]
         paste_layer(cell, tg, bx - (len(tg[0]) // 2), by - 10)
 
-        # Offhand (shield / bow / orb)
-        if offhand_key is not None and offhand_key in cfg["offhands"]:
+        # Offhand (only baked when bake_equipment=True; Paladin Sunshield rendered modularly!)
+        if bake_equipment and offhand_key is not None and offhand_key in cfg["offhands"]:
             og, oox, ooy = cfg["offhands"][offhand_key]
             paste_layer(cell, og, bx + oox + offhand_dx, by + ooy + offhand_dy)
 
@@ -368,9 +370,17 @@ def build_humanoid_hero(cfg: dict) -> tuple[Image.Image, dict]:
         # Foreground smear FX
         if smear is not None:
             paste_layer(cell, smear, cx + smear_dx, foot_y + smear_dy)
-        return cell
 
-    rows: list[tuple[str, list[Image.Image], int, bool, int]] = []
+        sock = {
+            "w": [weapon_key or "", base_wx + body_dx + weapon_dx, base_wy + body_dy + weapon_dy],
+            "o": [offhand_key or "", base_ox + body_dx + offhand_dx, base_oy + body_dy + offhand_dy],
+        }
+        return cell, sock
+
+    def tint_frame(ft: tuple[Image.Image, dict], strong: bool) -> tuple[Image.Image, dict]:
+        return tint_hurt(ft[0], strong), ft[1]
+
+    rows: list[tuple[str, list[tuple[Image.Image, dict]], int, bool, int]] = []
 
     # 0. IDLE (6f, 8fps)
     rows.append(("idle", [
@@ -430,8 +440,8 @@ def build_humanoid_hero(cfg: dict) -> tuple[Image.Image, dict]:
     # 5. HURT (4f, 10fps)
     rows.append(("hurt", [
         comp(),
-        tint_hurt(comp(body_dx=-2, head_dx=-1, head_key="back", acc_key="high", offhand_key="raised", offhand_dx=-1, weapon_key="dip", weapon_dx=-1), True),
-        tint_hurt(comp(body_dx=-1, body_dy=1, torso_key="squash", head_key="back", acc_key="stream", weapon_key="dip"), False),
+        tint_frame(comp(body_dx=-2, head_dx=-1, head_key="back", acc_key="high", offhand_key="raised", offhand_dx=-1, weapon_key="dip", weapon_dx=-1), True),
+        tint_frame(comp(body_dx=-1, body_dy=1, torso_key="squash", head_key="back", acc_key="stream", weapon_key="dip"), False),
         comp(),
     ], 10, False, -1))
 
@@ -444,17 +454,18 @@ def build_humanoid_hero(cfg: dict) -> tuple[Image.Image, dict]:
     draw_shadow(d3, 51, 58, 11, 2)
     paste_layer(d3, cfg["death_fallen"], 38, 49)
 
+    hidden_sock = {"w": ["", 0, 0], "o": ["", 0, 0]}
     rows.append(("death", [
         comp(),
         comp(body_dx=1, body_dy=1, head_dx=1, head_key="fwd", torso_key="squash", legs_key="crouch", acc_key="down", weapon_key="dip", weapon_dy=2),
-        d2,
-        d3,
+        (d2, hidden_sock),
+        (d3, hidden_sock),
     ], 8, False, -1))
 
     return _pack_rows(cfg["id"], rows)
 
 
-def build_mob_sheet(cfg: dict) -> tuple[Image.Image, dict]:
+def build_mob_sheet(cfg: dict, bake_equipment: bool = False) -> tuple[Image.Image, dict]:
     """Assemble 6-clip custom mob sheet (idle 6f, walk 8f, attack01 6f, attack02 6f, hurt 4f, death 4f)."""
     legs_map = cfg["legs"]
     rim = cfg["smear_rim"]
@@ -464,6 +475,8 @@ def build_mob_sheet(cfg: dict) -> tuple[Image.Image, dict]:
     sl_fade = recolor_smear(SMEAR_SLAM_FADE, rim)
     torso_off = cfg["torso_off"]
     head_overlap = cfg.get("head_overlap", 1)
+    base_wx, base_wy = cfg.get("hand_w", (5, -9))
+    base_ox, base_oy = cfg.get("hand_o", (-6, -7))
 
     def comp(
         *,
@@ -478,11 +491,14 @@ def build_mob_sheet(cfg: dict) -> tuple[Image.Image, dict]:
         weapon_key: str | None = "rest",
         weapon_dx: int = 0,
         weapon_dy: int = 0,
+        offhand_key: str | None = "idle",
+        offhand_dx: int = 0,
+        offhand_dy: int = 0,
         shadow_rx: int = cfg.get("shadow_rx", 8),
         smear: list[str] | None = None,
         smear_dx: int = 0,
         smear_dy: int = 0,
-    ) -> Image.Image:
+    ) -> tuple[Image.Image, dict]:
         cx, foot_y = 50, 60
         cell = Image.new("RGBA", (100, 100), (0, 0, 0, 0))
         draw_shadow(cell, cx, foot_y - 2, shadow_rx, 2)
@@ -493,7 +509,7 @@ def build_mob_sheet(cfg: dict) -> tuple[Image.Image, dict]:
             bl_grid, bl_ox, bl_oy = cfg["back_layer"]
             paste_layer(cell, bl_grid, bx + bl_ox, by + bl_oy)
 
-        if weapon_key is not None and weapon_key in cfg["weapons"]:
+        if bake_equipment and weapon_key is not None and weapon_key in cfg["weapons"]:
             wg, wox, woy = cfg["weapons"][weapon_key]
             paste_layer(cell, wg, bx + wox + weapon_dx, by + woy + weapon_dy)
 
@@ -510,9 +526,17 @@ def build_mob_sheet(cfg: dict) -> tuple[Image.Image, dict]:
 
         if smear is not None:
             paste_layer(cell, smear, cx + smear_dx, foot_y + smear_dy)
-        return cell
 
-    rows: list[tuple[str, list[Image.Image], int, bool, int]] = []
+        sock = {
+            "w": [weapon_key or "", base_wx + body_dx + weapon_dx, base_wy + body_dy + weapon_dy],
+            "o": [offhand_key or "", base_ox + body_dx + offhand_dx, base_oy + body_dy + offhand_dy],
+        }
+        return cell, sock
+
+    def tint_frame(ft: tuple[Image.Image, dict], strong: bool) -> tuple[Image.Image, dict]:
+        return tint_hurt(ft[0], strong), ft[1]
+
+    rows: list[tuple[str, list[tuple[Image.Image, dict]], int, bool, int]] = []
     # 0. IDLE (6f)
     rows.append(("idle", [
         comp(head_key="a"),
@@ -558,8 +582,8 @@ def build_mob_sheet(cfg: dict) -> tuple[Image.Image, dict]:
     # 4. HURT (4f)
     rows.append(("hurt", [
         comp(),
-        tint_hurt(comp(body_dx=-2, head_dx=-1, head_key="back", weapon_key="dip", weapon_dx=-1), True),
-        tint_hurt(comp(body_dx=-1, body_dy=1, torso_key="squash", head_key="back", weapon_key="dip"), False),
+        tint_frame(comp(body_dx=-2, head_dx=-1, head_key="back", weapon_key="dip", weapon_dx=-1), True),
+        tint_frame(comp(body_dx=-1, body_dy=1, torso_key="squash", head_key="back", weapon_key="dip"), False),
         comp(),
     ], 10, False, -1))
 
@@ -572,24 +596,27 @@ def build_mob_sheet(cfg: dict) -> tuple[Image.Image, dict]:
     draw_shadow(d3, 51, 58, 11, 2)
     paste_layer(d3, cfg["death_fallen"], 38, 50)
 
+    hidden_sock = {"w": ["", 0, 0], "o": ["", 0, 0]}
     rows.append(("death", [
         comp(),
         comp(body_dx=1, body_dy=1, head_dx=1, head_key="fwd", torso_key="squash", legs_key="crouch", weapon_key="dip", weapon_dy=2),
-        d2,
-        d3,
+        (d2, hidden_sock),
+        (d3, hidden_sock),
     ], 8, False, -1))
 
     return _pack_rows(cfg["id"], rows)
 
 
-def _pack_rows(actor_id: str, rows: list[tuple[str, list[Image.Image], int, bool, int]]) -> tuple[Image.Image, dict]:
+def _pack_rows(actor_id: str, rows: list[tuple[str, list[tuple[Image.Image, dict]], int, bool, int]]) -> tuple[Image.Image, dict]:
     max_f = max(len(frames) for _, frames, _, _, _ in rows)
     atlas = Image.new("RGBA", (max_f * 100, len(rows) * 100), (0, 0, 0, 0))
     clips_meta: dict[str, dict] = {}
     for r_i, (clip_name, frames, fps, loop, hit_frame) in enumerate(rows):
-        for f_i, cell in enumerate(frames):
+        sockets: list[dict] = []
+        for f_i, (cell, sock) in enumerate(frames):
             atlas.paste(cell, (f_i * 100, r_i * 100))
-        entry: dict = {"row": r_i, "frames": len(frames), "fps": fps, "loop": loop}
+            sockets.append(sock)
+        entry: dict = {"row": r_i, "frames": len(frames), "fps": fps, "loop": loop, "sockets": sockets}
         if hit_frame >= 0:
             entry["hit_frame"] = hit_frame
         clips_meta[clip_name] = entry
@@ -979,6 +1006,8 @@ GOBLIN_CFG = {
     "torso_off": 8,
     "head_overlap": 1,
     "shadow_rx": 7,
+    "hand_w": (5, -7),
+    "hand_o": (-6, -6),
     "legs": make_legs("N", "n"),
     "heads": {
         "a": [
@@ -1069,6 +1098,8 @@ ORC_CFG = {
     "torso_off": 10,
     "head_overlap": 1,
     "shadow_rx": 9,
+    "hand_w": (6, -10),
+    "hand_o": (-7, -8),
     "legs": make_legs("N", "n"),
     "heads": {
         "a": [
@@ -1169,6 +1200,8 @@ BLOOD_CFG = {
     "torso_off": 10,
     "head_overlap": 1,
     "shadow_rx": 8,
+    "hand_w": (6, -10),
+    "hand_o": (-6, -8),
     "legs": make_legs("M", "m"),
     "heads": {
         "a": [
@@ -1269,6 +1302,8 @@ DEMON_CFG = {
     "torso_off": 11,
     "head_overlap": 1,
     "shadow_rx": 10,
+    "hand_w": (7, -12),
+    "hand_o": (-8, -10),
     "legs": make_legs("M", "m"),
     "back_layer": (["kk..........kk", "kMk........kMk", "kmmk......kmmk", ".kmmk....kmmk.", "..kk......kk.."], -7, -18),
     "heads": {
@@ -1369,79 +1404,1034 @@ DEMON_CFG = {
 }
 
 
-def build_all_unified_actors() -> dict[str, tuple[Image.Image, dict]]:
+# =============================================================================
+# MODULAR PAPER-DOLL EQUIPMENT ATLAS (Heroes + Mobs, packed into 1 equipment.png!)
+# Each pose stores (pixel_grid, (anchor_x, anchor_y)) where anchor is the hand grip pixel.
+# =============================================================================
+EQUIPMENT_SPECS: dict[str, dict] = {
+    # --- HERO OFFHAND (Paladin exclusive; Ranger & Mage have NO shield!) ---
+    "paladin_sunshield": {
+        "slot": "offhand",
+        "poses": {
+            "idle": ([
+                ".kkkk.",
+                "kGYYGk",
+                "kGWWGk",
+                "kGRWGk",
+                "kGWWGk",
+                "kGWWGk",
+                ".kGGk.",
+                "..kk..",
+            ], (3, 3)),
+            "raised": ([
+                "..kkkk",
+                ".kGYYG",
+                "kGWWWG",
+                "kGWRWG",
+                "kGWWWG",
+                ".kGGGk",
+                "..kkk.",
+            ], (3, 4)),
+            "fwd": ([
+                ".kkk..",
+                "kGYGk.",
+                "kGWGk.",
+                "kGRGk.",
+                "kGWGk.",
+                ".kGk..",
+                "..k...",
+            ], (2, 3)),
+        },
+    },
+
+    # --- PALADIN WEAPONS (Steel Starter Mace vs Radiant Golden Sunforged Mace) ---
+    "starter_mace": {
+        "slot": "weapon",
+        "poses": {
+            "rest": ([
+                "....kkk.",
+                "...k343k",
+                "...k232k",
+                "...k121k",
+                "..kLk...",
+                ".kLk....",
+                "klk.....",
+                ".k......",
+            ], (1, 6)),
+            "dip": ([
+                ".....kkk",
+                "....k343",
+                "....k232",
+                "...kL12k",
+                "..kLk...",
+                ".klk....",
+            ], (1, 5)),
+            "raised": ([
+                ".kkk..",
+                "k343k.",
+                "k232k.",
+                "k121k.",
+                ".kLk..",
+                ".kLk..",
+                ".k2k..",
+                ".klk..",
+            ], (2, 7)),
+            "cocked": ([
+                ".kkk..",
+                "k343k.",
+                "k232k.",
+                ".k1k..",
+                ".kLk..",
+                ".kLk..",
+                ".klk..",
+            ], (2, 6)),
+            "follow": ([
+                "klk......",
+                ".k2k.....",
+                "..kLk....",
+                "...k12k..",
+                "...k234k.",
+                "....kkk..",
+            ], (1, 1)),
+            "plant": ([
+                "klk.....",
+                ".k2k....",
+                "..kLk...",
+                "..k12k..",
+                "..k232k.",
+                "..k343k.",
+                "...kkk..",
+            ], (1, 1)),
+            "cast": ([
+                "...kkk..",
+                "..k343k.",
+                "..k232k.",
+                "..k121k.",
+                "..kLk...",
+                ".kLk....",
+                "klk.....",
+            ], (1, 6)),
+        },
+    },
+    "sunforged_mace": {
+        "slot": "weapon",
+        "poses": {
+            "rest": ([
+                ".....k...",
+                "....kYk..",
+                "...kGYGk.",
+                "..kYGGYYk",
+                "...kGGgk.",
+                "..kRk....",
+                ".kGk.....",
+                "kRk......",
+                ".k.......",
+            ], (1, 7)),
+            "dip": ([
+                ".....k...",
+                "....kGYk.",
+                "...kYGGYk",
+                "...kRGGgk",
+                "..kGk....",
+                ".kRk.....",
+            ], (1, 5)),
+            "raised": ([
+                "..k...",
+                ".kYk..",
+                "kYGYk.",
+                "kGGGYk",
+                ".kGGk.",
+                ".kRk..",
+                ".kGk..",
+                ".kRk..",
+                "..k...",
+            ], (2, 7)),
+            "cocked": ([
+                "..k...",
+                ".kYk..",
+                "kYGYk.",
+                ".kGGk.",
+                ".kRk..",
+                ".kGk..",
+                ".kRk..",
+            ], (2, 6)),
+            "follow": ([
+                "kRk.......",
+                ".kGk......",
+                "..kRk.....",
+                "...kGGgk..",
+                "...kYGGYYk",
+                "....kGYGk.",
+                ".....kkk..",
+            ], (1, 1)),
+            "plant": ([
+                "kRk......",
+                ".kGk.....",
+                "..kRk....",
+                "..kGGgk..",
+                "..kYGGYk.",
+                "..kGYYGk.",
+                "...kkkk..",
+            ], (1, 1)),
+            "cast": ([
+                "....k....",
+                "...kYk...",
+                "..kGYGk..",
+                "..kYGGYk.",
+                "..kGGgk..",
+                "..kRk....",
+                ".kGk.....",
+                "kRk......",
+            ], (1, 7)),
+        },
+    },
+
+    # --- RANGER WEAPONS (Open Curved Recurve Bows — ZERO shield silhouette!) ---
+    "starter_bow": {
+        "slot": "weapon",
+        "poses": {
+            "rest": ([
+                ".kk......",
+                ".kLkk....",
+                "..w.khk..",
+                "..w..khk.",
+                "..w...kLk",
+                "..w...khk",
+                "..w...kLk",
+                "..w...khk",
+                "..w..khk.",
+                "..w.khk..",
+                ".kLkk....",
+                ".kk......",
+            ], (3, 6)),
+            "dip": ([
+                ".kk.....",
+                ".kLkk...",
+                "..w.khk.",
+                "..w..kLk",
+                "..w..khk",
+                "..w..kLk",
+                "..w.khk.",
+                ".kLkk...",
+                ".kk.....",
+            ], (2, 5)),
+            "raised": ([
+                "..kk.....",
+                "..kLkk...",
+                "...w.khk.",
+                "...w..kLk",
+                "...w..khk",
+                "...w..kLk",
+                "...w.khk.",
+                "..kLkk...",
+                "..kk.....",
+            ], (3, 6)),
+            "cocked": ([
+                ".kk......",
+                ".kLkk....",
+                "..w.khk..",
+                "..w..khk.",
+                "..w...kLk",
+                "..w...khk",
+                "..w..khk.",
+                ".kLkk....",
+                ".kk......",
+            ], (3, 5)),
+            "follow": ([
+                ".kk.....",
+                ".kLkk...",
+                "..w.khk.",
+                "..w..kLk",
+                "..w..khk",
+                "..w.khk.",
+                ".kLkk...",
+                ".kk.....",
+            ], (2, 4)),
+            "plant": ([
+                ".kk.....",
+                ".kLkk...",
+                "..w.khk.",
+                "..w..kLk",
+                "..w..khk",
+                "..w.khk.",
+                ".kLkk...",
+                ".kk.....",
+            ], (2, 4)),
+            "cast": ([
+                ".kk.........",
+                ".kLkk.......",
+                "..w.khk.....",
+                "..w..khk....",
+                "..w...kLk...",
+                "kkWLLhLLkYYk",
+                "..w...kLk...",
+                "..w..khk....",
+                "..w.khk.....",
+                ".kLkk.......",
+                ".kk.........",
+            ], (3, 5)),
+        },
+    },
+    "whisperwood_bow": {
+        "slot": "weapon",
+        "poses": {
+            "rest": ([
+                ".kGk.....",
+                ".kVkk....",
+                "..W.kFk..",
+                "..W..kVk.",
+                "..W...kFk",
+                "..W...kGk",
+                "..W...kYk",
+                "..W...kGk",
+                "..W...kFk",
+                "..W..kVk.",
+                "..W.kFk..",
+                ".kVkk....",
+                ".kGk.....",
+            ], (3, 6)),
+            "dip": ([
+                ".kGk....",
+                ".kVkk...",
+                "..W.kFk.",
+                "..W..kVk",
+                "..W..kGk",
+                "..W..kVk",
+                "..W.kFk.",
+                ".kVkk...",
+                ".kGk....",
+            ], (2, 5)),
+            "raised": ([
+                "..kGk....",
+                "..kVkk...",
+                "...W.kFk.",
+                "...W..kVk",
+                "...W..kGk",
+                "...W..kVk",
+                "...W.kFk.",
+                "..kVkk...",
+                "..kGk....",
+            ], (3, 6)),
+            "cocked": ([
+                ".kGk.....",
+                ".kVkk....",
+                "..W.kFk..",
+                "..W..kVk.",
+                "..W...kGk",
+                "..W...kYk",
+                "..W..kVk.",
+                ".kVkk....",
+                ".kGk.....",
+            ], (3, 5)),
+            "follow": ([
+                ".kGk....",
+                ".kVkk...",
+                "..W.kFk.",
+                "..W..kGk",
+                "..W..kVk",
+                "..W.kFk.",
+                ".kVkk...",
+                ".kGk....",
+            ], (2, 4)),
+            "plant": ([
+                ".kGk....",
+                ".kVkk...",
+                "..W.kFk.",
+                "..W..kGk",
+                "..W..kVk",
+                "..W.kFk.",
+                ".kVkk...",
+                ".kGk....",
+            ], (2, 4)),
+            "cast": ([
+                ".kGk.........",
+                ".kVkk........",
+                "..W.kFk......",
+                "..W..kVk.....",
+                "..W...kFk....",
+                "kkCVVVVGkCVVk",
+                "..W...kFk....",
+                "..W..kVk.....",
+                "..W.kFk......",
+                ".kVkk........",
+                ".kGk.........",
+            ], (3, 5)),
+        },
+    },
+
+    # --- MAGE WEAPONS (Tall Wizard Staves — Apprentice Oak vs Azure Focus Archmage Staff) ---
+    "starter_staff": {
+        "slot": "weapon",
+        "poses": {
+            "rest": ([
+                ".kkk.",
+                "kGYYk",
+                "kggGk",
+                ".kLk.",
+                ".khk.",
+                ".kLk.",
+                ".kLk.",
+                ".kLk.",
+                ".kLk.",
+                ".klk.",
+                ".kLk.",
+                ".klk.",
+                ".klk.",
+                "..k..",
+            ], (2, 8)),
+            "dip": ([
+                "..kkk",
+                ".kGYY",
+                ".kggG",
+                ".kLk.",
+                ".kLk.",
+                ".kLk.",
+                ".kLk.",
+                ".klk.",
+                ".klk.",
+                ".klk.",
+                "..k..",
+            ], (2, 6)),
+            "raised": ([
+                ".kkk.",
+                "kGYYk",
+                "kggGk",
+                ".kLk.",
+                ".khk.",
+                ".kLk.",
+                ".kLk.",
+                ".kLk.",
+                ".klk.",
+                ".klk.",
+                ".klk.",
+                ".klk.",
+                "..k..",
+            ], (2, 10)),
+            "cocked": ([
+                ".kkk.",
+                "kGYYk",
+                "kggGk",
+                ".kLk.",
+                ".kLk.",
+                ".kLk.",
+                ".klk.",
+                ".klk.",
+                ".klk.",
+                "..k..",
+            ], (2, 8)),
+            "follow": ([
+                "klk.........",
+                ".kLk........",
+                "..kLk.......",
+                "...kLk......",
+                "....kggGk...",
+                "....kGYYk...",
+                ".....kkk....",
+            ], (1, 1)),
+            "plant": ([
+                "klk......",
+                ".kLk.....",
+                "..kLk....",
+                "..kLk....",
+                "..kggGk..",
+                "..kGYYk..",
+                "...kkk...",
+            ], (1, 1)),
+            "cast": ([
+                "..kkk.",
+                ".kGYYk",
+                ".kYGGk",
+                "..kLk.",
+                "..khk.",
+                ".kLk..",
+                ".kLk..",
+                ".kLk..",
+                ".klk..",
+                "klk...",
+                ".k....",
+            ], (2, 7)),
+        },
+    },
+    "azure_focus_staff": {
+        "slot": "weapon",
+        "poses": {
+            "rest": ([
+                ".k...k.",
+                "kGkCkGk",
+                "kGCCCGk",
+                ".kGcGk.",
+                "..kGk..",
+                "..kUk..",
+                "..kbk..",
+                "..kUk..",
+                "..kGk..",
+                "..kUk..",
+                "..kbk..",
+                "..kUk..",
+                "..kuk..",
+                "..kGk..",
+                "..kuk..",
+                "...k...",
+            ], (3, 9)),
+            "dip": ([
+                "..k...k",
+                ".kGkCkG",
+                ".kGCCCG",
+                "..kGcGk",
+                "..kGk..",
+                "..kUk..",
+                "..kbk..",
+                "..kUk..",
+                "..kGk..",
+                "..kuk..",
+                "..kuk..",
+                "...k...",
+            ], (3, 7)),
+            "raised": ([
+                ".k...k.",
+                "kGkCkGk",
+                "kGCCCGk",
+                ".kGcGk.",
+                "..kGk..",
+                "..kUk..",
+                "..kbk..",
+                "..kUk..",
+                "..kGk..",
+                "..kUk..",
+                "..kuk..",
+                "..kuk..",
+                "..kGk..",
+                "...k...",
+            ], (3, 11)),
+            "cocked": ([
+                ".k...k.",
+                "kGkCkGk",
+                "kGCCCGk",
+                ".kGcGk.",
+                "..kGk..",
+                "..kUk..",
+                "..kUk..",
+                "..kuk..",
+                "..kuk..",
+                "...k...",
+            ], (3, 8)),
+            "follow": ([
+                "kuk..........",
+                ".kUk.........",
+                "..kGk........",
+                "...kUk.......",
+                "....kGcGk....",
+                "....kGCCCGk..",
+                ".....kGkCkGk.",
+                "......k...k..",
+            ], (1, 1)),
+            "plant": ([
+                "kuk.......",
+                ".kUk......",
+                "..kGk.....",
+                "..kUk.....",
+                "..kGcGk...",
+                "..kGCCCGk.",
+                "...kGkCk..",
+            ], (1, 1)),
+            "cast": ([
+                "..k...k.",
+                ".kGkCkGk",
+                ".kGCCCGk",
+                "..kGcGk.",
+                "..kGGk..",
+                "..kUk...",
+                ".kbk....",
+                ".kUk....",
+                ".kGk....",
+                "kuk.....",
+                ".k......",
+            ], (2, 8)),
+        },
+    },
+
+    # --- CIVILIAN WALKING STAFF / MALLET ---
+    "civilian_tool": {
+        "slot": "weapon",
+        "poses": {
+            "rest": ([
+                ".kkk.",
+                "khLhk",
+                ".kLk.",
+                ".kLk.",
+                ".klk.",
+                ".kLk.",
+                ".klk.",
+                ".klk.",
+                "..k..",
+            ], (2, 5)),
+            "dip": ([
+                "..kkk",
+                ".khLh",
+                ".kLk.",
+                ".klk.",
+                ".klk.",
+                ".klk.",
+            ], (2, 4)),
+            "raised": ([
+                ".kkk.",
+                "khLhk",
+                ".kLk.",
+                ".kLk.",
+                ".klk.",
+                ".klk.",
+                "..k..",
+            ], (2, 6)),
+            "follow": ([
+                "klk....",
+                ".kLk...",
+                "..khLhk",
+                "...kkk.",
+            ], (1, 1)),
+        },
+    },
+
+    # --- MOB WEAPONS: GOBLINS (Swappable Dagger & Spiked Club!) ---
+    "goblin_dagger": {
+        "slot": "weapon",
+        "poses": {
+            "rest": ([
+                "....kk.",
+                "...k43k",
+                "..k432k",
+                "..k321k",
+                ".kGk...",
+                "klk....",
+            ], (1, 5)),
+            "dip": ([
+                ".....kk",
+                "....k43",
+                "...k321",
+                "..kGk..",
+                ".klk...",
+            ], (1, 4)),
+            "raised": ([
+                ".kk...",
+                "k43k..",
+                "k432k.",
+                "k321k.",
+                ".kGk..",
+                ".klk..",
+            ], (2, 5)),
+            "follow": ([
+                "klk....",
+                ".kGk...",
+                "..k321k",
+                "..k432k",
+                "...k43k",
+                "....kk.",
+            ], (1, 1)),
+        },
+    },
+    "goblin_club": {
+        "slot": "weapon",
+        "poses": {
+            "rest": ([
+                "...k4k.",
+                "..khLhk",
+                ".k4LLLk",
+                "..kLL4k",
+                ".kLk...",
+                "klk....",
+                ".k.....",
+            ], (1, 5)),
+            "dip": ([
+                "....k4k",
+                "...khLh",
+                "..k4LLk",
+                "..kLk..",
+                ".klk...",
+            ], (1, 4)),
+            "raised": ([
+                ".k4k..",
+                "khLhk.",
+                "k4LL4k",
+                ".kLLk.",
+                ".kLk..",
+                ".klk..",
+            ], (2, 5)),
+            "follow": ([
+                "klk....",
+                ".kLk...",
+                "..kLL4k",
+                "..k4LLk",
+                "...khLk",
+                "....k4k",
+            ], (1, 1)),
+        },
+    },
+
+    # --- MOB WEAPONS: ORCS (Heavy Battle-Axe & Brutal Iron Cleaver) ---
+    "orc_axe": {
+        "slot": "weapon",
+        "poses": {
+            "rest": ([
+                "...kkkk..",
+                "..k4432k.",
+                "..k4321k.",
+                "..k321k..",
+                "..kLk....",
+                ".kLk.....",
+                "klk......",
+                ".k.......",
+            ], (1, 6)),
+            "dip": ([
+                "....kkkk.",
+                "...k4432k",
+                "...k321k.",
+                "..kLk....",
+                ".klk.....",
+            ], (1, 4)),
+            "raised": ([
+                ".kkkk..",
+                "k4432k.",
+                "k4321k.",
+                ".kLk...",
+                ".kLk...",
+                ".klk...",
+                "..k....",
+            ], (2, 5)),
+            "follow": ([
+                "klk......",
+                ".kLk.....",
+                "..k321k..",
+                "..k4321k.",
+                "...kkkk..",
+            ], (1, 1)),
+        },
+    },
+    "orc_cleaver": {
+        "slot": "weapon",
+        "poses": {
+            "rest": ([
+                "....kkk.",
+                "...k443k",
+                "..k4332k",
+                "..k3221k",
+                ".k221k..",
+                ".kRk....",
+                "krk.....",
+                ".k......",
+            ], (1, 6)),
+            "dip": ([
+                ".....kkk",
+                "....k443",
+                "...k4321",
+                "..k321k.",
+                ".kRk....",
+                "krk.....",
+            ], (1, 5)),
+            "raised": ([
+                ".kkk..",
+                "k443k.",
+                "k432k.",
+                "k321k.",
+                ".kRk..",
+                ".krk..",
+                "..k...",
+            ], (2, 5)),
+            "follow": ([
+                "krk......",
+                ".kRk.....",
+                "..k221k..",
+                "..k3221k.",
+                "...k443k.",
+                "....kkk..",
+            ], (1, 1)),
+        },
+    },
+
+    # --- MOB WEAPON: BLOOD FIEND (Jagged Glowing Crimson Scythe) ---
+    "blood_scythe": {
+        "slot": "weapon",
+        "poses": {
+            "rest": ([
+                "..kkkk..",
+                ".kXXXxk.",
+                "kXxkMxk.",
+                ".kk.kMk.",
+                "...kMk..",
+                "..kMk...",
+                ".kmk....",
+                "kmk.....",
+            ], (1, 7)),
+            "dip": ([
+                "...kkkk.",
+                "..kXXXxk",
+                ".kXxkMxk",
+                "...kMk..",
+                "..kMk...",
+                ".kmk....",
+            ], (1, 5)),
+            "raised": ([
+                ".kkkk..",
+                "kXXXxk.",
+                "kXxkMk.",
+                ".kk.kMk",
+                "....kMk",
+                "...kmk.",
+                "...kmk.",
+            ], (4, 6)),
+            "follow": ([
+                "kmk......",
+                ".kMk.....",
+                "..kMk....",
+                "...kXxMk.",
+                "...kXXXxk",
+                "....kkkk.",
+            ], (1, 1)),
+        },
+    },
+
+    # --- MOB WEAPONS: DEMONS & DEMON OVERLORD BOSS ---
+    "demon_greatsword": {
+        "slot": "weapon",
+        "poses": {
+            "rest": ([
+                "......kk.",
+                ".....kOYk",
+                "....kOxOk",
+                "...kMxOOk",
+                "..kMMOOk.",
+                ".kGGk....",
+                "kLk......",
+                ".k.......",
+            ], (1, 6)),
+            "dip": ([
+                "......kk.",
+                ".....kOYk",
+                "....kMxOk",
+                "...kMMOk.",
+                "..kGGk...",
+                ".kLk.....",
+            ], (1, 5)),
+            "raised": ([
+                ".kk....",
+                "kOYk...",
+                "kOxOk..",
+                "kMxOOk.",
+                "kMMOk..",
+                "kGGk...",
+                ".kLk...",
+                ".klk...",
+            ], (2, 7)),
+            "follow": ([
+                "kLk.......",
+                ".kGGk.....",
+                "..kMMOOk..",
+                "...kMxOOk.",
+                "....kOxOk.",
+                "....kOYk..",
+                ".....kk...",
+            ], (1, 1)),
+        },
+    },
+    "demon_boss_blade": {
+        "slot": "weapon",
+        "poses": {
+            "rest": ([
+                ".......kk.",
+                "......kYYk",
+                ".....kYOYk",
+                "....kXOYYk",
+                "...kMxOOk.",
+                "..kMMXOk..",
+                "kGkGGkGk..",
+                ".kRk......",
+                "kRk.......",
+            ], (1, 8)),
+            "dip": ([
+                ".......kk.",
+                "......kYYk",
+                ".....kXOOk",
+                "....kMxOOk",
+                "..kGkGGk..",
+                ".kRk......",
+            ], (1, 5)),
+            "raised": ([
+                "..kk....",
+                ".kYYk...",
+                ".kYOYk..",
+                "kXOYYk..",
+                "kMxOOk..",
+                "kGkGGkGk",
+                "..kRk...",
+                "..kRk...",
+                "...k....",
+            ], (3, 7)),
+            "follow": ([
+                "kRk........",
+                ".kGkGGk....",
+                "..kMMXOk...",
+                "...kMxOOk..",
+                "....kXOYYk.",
+                ".....kYOYk.",
+                "......kYYk.",
+                ".......kk..",
+            ], (1, 1)),
+        },
+    },
+}
+
+
+def build_equipment_atlas() -> tuple[Image.Image, dict]:
+    """Pack all modular weapon & offhand poses into ONE crisp equipment.png atlas (1 ContentCatalog slot!)."""
+    rendered: list[tuple[str, str, dict[str, tuple[Image.Image, tuple[int, int]]]]] = []
+    pad = 2
+    row_widths: list[int] = []
+    row_heights: list[int] = []
+    for item_id, spec in EQUIPMENT_SPECS.items():
+        poses_im: dict[str, tuple[Image.Image, tuple[int, int]]] = {}
+        rw = 0
+        rh = 0
+        for pname, (grid, anchor) in spec["poses"].items():
+            im = render_grid(grid)
+            poses_im[pname] = (im, anchor)
+            rw += im.width + pad
+            rh = max(rh, im.height)
+        rendered.append((item_id, str(spec["slot"]), poses_im))
+        row_widths.append(max(1, rw))
+        row_heights.append(max(1, rh))
+
+    atlas_w = max(row_widths)
+    atlas_h = sum(h + pad for h in row_heights)
+    atlas = Image.new("RGBA", (atlas_w, atlas_h), (0, 0, 0, 0))
+    items_meta: dict[str, dict] = {}
+    y = 0
+    for (item_id, slot, poses_im), rh in zip(rendered, row_heights):
+        x = 0
+        poses_meta: dict[str, dict] = {}
+        for pname, (im, anchor) in poses_im.items():
+            atlas.paste(im, (x, y))
+            poses_meta[pname] = {
+                "rect": [x, y, im.width, im.height],
+                "anchor": [anchor[0], anchor[1]],
+            }
+            x += im.width + pad
+        items_meta[item_id] = {"slot": slot, "poses": poses_meta}
+        y += rh + pad
+
+    meta = {
+        "texture": "res://content/rpg/equipment.png",
+        "items": items_meta,
+    }
+    return atlas, meta
+
+
+def _composite_modular_frame(
+    body_atlas: Image.Image,
+    actor_meta: dict,
+    clip_name: str,
+    frame_idx: int,
+    equip_atlas: Image.Image,
+    equip_meta: dict,
+    weapon_id: str = "",
+    offhand_id: str = "",
+) -> Image.Image:
+    """Composite a single 100x100 frame + modular weapon/offhand using the exact SpriteActor socket math."""
+    cinfo = actor_meta["clips"][clip_name]
+    row = int(cinfo["row"])
+    cell = body_atlas.crop((frame_idx * 100, row * 100, (frame_idx + 1) * 100, (row + 1) * 100)).copy()
+    sockets = cinfo.get("sockets", [])
+    if frame_idx >= len(sockets):
+        return cell
+    sock = sockets[frame_idx]
+    cx, foot_y = int(actor_meta["center_x"]), int(actor_meta["foot_y"])
+    items = equip_meta.get("items", {})
+    for key, item_id, fallback in (("o", offhand_id, "idle"), ("w", weapon_id, "rest")):
+        if not item_id or item_id not in items:
+            continue
+        s = sock.get(key)
+        if not s or not s[0]:
+            continue
+        pose = s[0]
+        poses = items[item_id]["poses"]
+        pmeta = poses.get(pose) or poses.get(fallback)
+        if not pmeta:
+            continue
+        rx, ry, rw, rh = pmeta["rect"]
+        ax, ay = pmeta["anchor"]
+        piece = equip_atlas.crop((rx, ry, rx + rw, ry + rh))
+        cell.alpha_composite(piece, (cx + int(s[1]) - ax, foot_y + int(s[2]) - ay))
+    return cell
+
+
+def build_all_unified_actors(bake_equipment: bool = False) -> dict[str, tuple[Image.Image, dict]]:
     out: dict[str, tuple[Image.Image, dict]] = {}
     for cfg in (PALADIN_CFG, RANGER_CFG, MAGE_CFG):
-        out[cfg["id"]] = build_humanoid_hero(cfg)
+        out[cfg["id"]] = build_humanoid_hero(cfg, bake_equipment=bake_equipment)
     for cfg in (GOBLIN_CFG, ORC_CFG, BLOOD_CFG, DEMON_CFG):
-        out[cfg["id"]] = build_mob_sheet(cfg)
+        out[cfg["id"]] = build_mob_sheet(cfg, bake_equipment=bake_equipment)
     return out
 
 
-def render_showcase(actors: dict[str, tuple[Image.Image, dict]], artifact_dir: Path) -> None:
-    """Render 4x unified lineup + animated GIF of all 3 Heroes & 4 Mobs!"""
-    order = ["paladin", "ranger", "mage", "goblin", "orc", "blood_monster", "demon"]
-    labels = ["Paladin", "Ranger", "Mage", "Goblin", "Orc Brute", "Blood Fiend", "Demon Boss"]
-    colors = ["#ffe07d", "#9ee37d", "#89e8ff", "#b5d468", "#e8b468", "#ff7a8a", "#ff9f5a"]
+def render_showcase(
+    actors: dict[str, tuple[Image.Image, dict]],
+    artifact_dir: Path,
+    equip_atlas: Image.Image | None = None,
+    equip_meta: dict | None = None,
+) -> None:
+    """Render 4x modular paper-doll lineup showing Starter vs Shop Hero gear + Mob weapon variants!"""
+    if equip_atlas is None or equip_meta is None:
+        equip_atlas, equip_meta = build_equipment_atlas()
 
-    # 1. Static 4x full cast lineup on same ground line
-    w, h = 248, 60
+    # Showcase 1: Heroes Starter vs Shop Upgraded + All Mob Modular Weapons
+    slots = [
+        ("paladin", "starter_mace", "paladin_sunshield", "PAL Starter", "#cdd7e3"),
+        ("paladin", "sunforged_mace", "paladin_sunshield", "PAL Sunforged", "#ffe07d"),
+        ("ranger", "starter_bow", "", "RNG Starter", "#c98b55"),
+        ("ranger", "whisperwood_bow", "", "RNG Whisper", "#9ee37d"),
+        ("mage", "starter_staff", "", "MAG Starter", "#edb83e"),
+        ("mage", "azure_focus_staff", "", "MAG Azure", "#89e8ff"),
+        ("goblin", "goblin_dagger", "", "GOB Dagger", "#b5d468"),
+        ("goblin", "goblin_club", "", "GOB Club", "#d4b468"),
+        ("orc", "orc_axe", "", "ORC Axe", "#e8b468"),
+        ("orc", "orc_cleaver", "", "ORC Cleaver", "#e88468"),
+        ("blood_monster", "blood_scythe", "", "BLD Scythe", "#ff7a8a"),
+        ("demon", "demon_greatsword", "", "DMN Sword", "#ff9f5a"),
+        ("demon", "demon_boss_blade", "", "BOSS Blade", "#ff5a5a"),
+    ]
+    step_x = 34
+    w = step_x * len(slots) + 16
+    h = 62
     card = Image.new("RGBA", (w, h), "#202733")
     d = ImageDraw.Draw(card)
-    d.rectangle((0, 42, w, h), fill="#445c40")
-    d.line([(0, 42), (w, 42)], fill="#7ca362")
-    d.line([(106, 12), (106, 42)], fill="#394456")
+    d.rectangle((0, 44, w, h), fill="#445c40")
+    d.line([(0, 44), (w, 44)], fill="#7ca362")
+    # Divider between Heroes (0..5) and Mobs (6..12)
+    div_x = 8 + 6 * step_x
+    d.line([(div_x, 12), (div_x, 44)], fill="#394456")
 
-    xs = [18, 52, 86, 124, 158, 192, 228]
-    for idx, aid in enumerate(order):
-        atlas = actors[aid][0]
-        crop = atlas.crop((22, 24, 78, 66))
-        card.alpha_composite(crop, (xs[idx] - 28, 8))
+    for idx, (aid, wid, oid, _lbl, _col) in enumerate(slots):
+        body_img, meta = actors[aid]
+        comp_cell = _composite_modular_frame(body_img, meta, "idle", 0, equip_atlas, equip_meta, wid, oid)
+        crop = comp_cell.crop((26, 22, 74, 66))
+        cx_card = 8 + idx * step_x + step_x // 2
+        card.alpha_composite(crop, (cx_card - 24, 6))
 
-    big = card.resize((w * 4, h * 4), Image.Resampling.NEAREST)
+    big = card.resize((w * 3, h * 3), Image.Resampling.NEAREST)
     bd = ImageDraw.Draw(big)
-    bd.text((16, 10), "KRONOS 100% UNIFIED CUSTOM CAST (4x) - 3 HEROES (20-22px) + 4 MOBS (17-24px)", fill="#ffe07d")
-    for idx, (lbl, col) in enumerate(zip(labels, colors)):
-        bd.text((xs[idx] * 4 - len(lbl) * 3, 214), lbl, fill=col)
-    big.save(artifact_dir / "unified_cast_showcase_4x.png")
-
-    # 2. Animated 4x GIF showing ALL 7 characters walking + swinging simultaneously!
-    gif_frames: list[Image.Image] = []
-    timeline = [("IDLE", 0, i) for i in range(6)] + [("WALK (8f)", 1, i) for i in range(8)] + [("ATTACK (6f)", 2, i) for i in range(6)] + [("LEAP SLAM (6f)", 3, i) for i in range(6)]
-    for phase, row, f_i in timeline:
-        fr = Image.new("RGBA", (w, h), "#202733")
-        fd = ImageDraw.Draw(fr)
-        fd.rectangle((0, 42, w, h), fill="#445c40")
-        fd.line([(0, 42), (w, 42)], fill="#7ca362")
-        for idx, aid in enumerate(order):
-            atlas = actors[aid][0]
-            crop = atlas.crop((f_i * 100 + 20, row * 100 + 20, f_i * 100 + 82, row * 100 + 66))
-            fr.alpha_composite(crop, (xs[idx] - 30, 4))
-        b = fr.resize((w * 4, h * 4), Image.Resampling.NEAREST)
-        bd2 = ImageDraw.Draw(b)
-        bd2.text((16, 10), f"UNIFIED CAST MOTION: {phase}", fill="#ffe07d")
-        for idx, (lbl, col) in enumerate(zip(labels, colors)):
-            bd2.text((xs[idx] * 4 - len(lbl) * 3, 214), lbl, fill=col)
-        gif_frames.append(b.convert("P", palette=Image.Palette.ADAPTIVE))
-
-    gif_frames[0].save(
-        artifact_dir / "unified_cast_anim_4x.gif",
-        save_all=True,
-        append_images=gif_frames[1:],
-        duration=100,
-        loop=0,
-        disposal=2,
-    )
-    print("Saved unified_cast_showcase_4x.png and unified_cast_anim_4x.gif")
+    bd.text((12, 8), "KRONOS MODULAR PAPER-DOLL SYSTEM (3x) - HERO STARTER VS SHOP + MOB WEAPON VARIANTS", fill="#ffe07d")
+    for idx, (_aid, _wid, _oid, lbl, col) in enumerate(slots):
+        cx_card = (8 + idx * step_x + step_x // 2) * 3
+        bd.text((cx_card - len(lbl) * 3, 166), lbl, fill=col)
+    big.save(artifact_dir / "paperdoll_weapons_3x.png")
+    print("Saved paperdoll_weapons_3x.png")
 
 
 if __name__ == "__main__":
     OUT_ACTORS.mkdir(parents=True, exist_ok=True)
     actors = build_all_unified_actors()
+    equip_img, equip_meta = build_equipment_atlas()
     for aid, (img, _) in actors.items():
         p = OUT_ACTORS / f"{aid}.png"
         img.save(p)
         print(f"  {aid}.png: {img.size[0]}x{img.size[1]} ({p.stat().st_size} bytes)")
     art = Path(r"C:\Users\netne\.gemini\antigravity\brain\6951abe0-6269-4537-9153-4f82d9b577dd")
     if art.exists():
-        render_showcase(actors, art)
+        render_showcase(actors, art, equip_img, equip_meta)

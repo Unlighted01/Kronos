@@ -114,6 +114,11 @@ func _ready() -> void:
 	panel.assign_med_bed_requested.connect(_on_assign_med_bed)
 	panel.remove_med_bed_requested.connect(_on_remove_med_bed)
 	panel.camera_follow_requested.connect(_on_camera_follow)
+	panel.recruit_visitor_requested.connect(_on_recruit_visitor)
+	panel.dismiss_visitor_requested.connect(_on_dismiss_visitor)
+	panel.start_training_requested.connect(_on_start_training)
+	panel.swap_party_requested.connect(_on_swap_party)
+	panel.remove_party_requested.connect(_on_remove_party)
 	add_child(panel)
 
 	resize(_size)
@@ -424,6 +429,43 @@ func _on_assign_med_bed(char_id: String) -> void:
 
 func _on_remove_med_bed(char_id: String) -> void:
 	if state != null and state.remove_med_bed(char_id):
+		_sync_hud()
+
+func _on_recruit_visitor(visitor_id: String) -> void:
+	if state == null:
+		return
+	var res: Dictionary = state.recruit_visitor(visitor_id)
+	if res.get("ok", false):
+		var c: Dictionary = res.get("character", {})
+		if world != null and world.props.has("tavern"):
+			world._add_popup(world.props["tavern"].position + Vector2(0, -40), "HIRED %s!" % str(c.get("name", "HERO")).left(6), Color("9ee69a"))
+		_sync_hud()
+
+func _on_dismiss_visitor(visitor_id: String) -> void:
+	if state != null and state.dismiss_visitor(visitor_id):
+		_sync_hud()
+
+func _on_start_training(char_id: String, target_class: String) -> void:
+	if state != null and state.start_training(char_id, target_class):
+		var c: Dictionary = state.character(char_id)
+		var clbl := str(Balance.CLASS_SPECS.get(target_class, {}).get("short", "HERO"))
+		if world != null and world.props.has("barracks"):
+			world._add_popup(world.props["barracks"].position + Vector2(0, -40), "TRAIN %s %s" % [str(c.get("name", "CIV")).left(6), clbl], Color("ffd866"))
+		_sync_hud()
+
+func _on_swap_party(reserve_id: String, active_slot_idx: int) -> void:
+	if state != null and state.swap_party_member(reserve_id, active_slot_idx):
+		if world != null:
+			world.rebuild_party()
+			var c: Dictionary = state.character(reserve_id)
+			if world.hero != null:
+				world._add_popup(world.hero.position + Vector2(0, -36), "DEPLOY %s!" % str(c.get("name", "HERO")).left(6), Color("8ce8ff"))
+		_sync_hud()
+
+func _on_remove_party(char_id: String) -> void:
+	if state != null and state.remove_from_party(char_id):
+		if world != null:
+			world.rebuild_party()
 		_sync_hud()
 
 func _on_raid_requested() -> void:

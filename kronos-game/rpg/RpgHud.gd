@@ -24,13 +24,14 @@ signal reset_confirmed
 signal quit_requested
 
 const TABS := ["TOWN", "BUILD", "ITEMS", "PARTY", "DNG", "SET"]
-const BUILDING_KEYS := ["cottage", "smithy", "town_hall", "barracks", "medical_camp"]
+const BUILDING_KEYS := ["cottage", "smithy", "town_hall", "barracks", "medical_camp", "tavern"]
 const BUILDING_SHORT := {
 	"cottage": "COT",
 	"smithy": "SMTH",
 	"town_hall": "HALL",
 	"barracks": "BRKS",
-	"medical_camp": "MED"
+	"medical_camp": "MED",
+	"tavern": "TAV"
 }
 
 # Top bar (always live)
@@ -140,7 +141,7 @@ func _tab_rect(idx: int) -> Rect2:
 	return Rect2(4 + idx * 49, 3, 47, 14)
 
 func _build_pill_rect(idx: int) -> Rect2:
-	return Rect2(8 + idx * 61, 23, 59, 14)
+	return Rect2(8 + idx * 51, 23, 49, 14)
 
 func _plot_btn_rect(idx: int) -> Rect2:
 	return Rect2(8 + idx * 61, 66, 59, 20)
@@ -234,6 +235,11 @@ func _handle_build_click(point: Vector2) -> void:
 	if selected_building == "cottage":
 		if _cottage_btn_rect().has_point(point) and state.can_approve_build("plot_0", "cottage"):
 			approve_build_requested.emit("plot_0", "cottage")
+		return
+	if selected_building == "tavern" and int(state.data.tavern_stage) >= 1:
+		var tpid: String = state.building_plot("tavern")
+		if not tpid.is_empty() and _cottage_btn_rect().has_point(point) and state.can_approve_build(tpid, "tavern"):
+			approve_build_requested.emit(tpid, "tavern")
 		return
 	var guild_plots: Array[String] = state.guild_plot_keys()
 	for i: int in guild_plots.size():
@@ -476,6 +482,8 @@ func _draw_tab_town() -> void:
 	var s1 := int(state.node_data("stone_deposit_1").get("remaining", 0))
 	var s2 := int(state.node_data("stone_deposit_2").get("remaining", 0))
 	Type.text(self, "OAK1:%d/4 OAK2:%d/4 STN1:%d/3 STN2:%d/3" % [o1, o2, s1, s2], Vector2(9, 35), Color("b8d8b0"), 1)
+	if state.is_tavern_full():
+		Type.text(self, "TAV FULL", Vector2(262, 35), Color("ffb05c"), 1)
 
 	var row := 0
 	for pid: String in Format.PLOT_KEYS:
@@ -523,6 +531,8 @@ func _draw_tab_build() -> void:
 		var lbl: String = BUILDING_SHORT[bkey]
 		if bkey == "cottage":
 			lbl = "COT%d" % st
+		elif bkey == "tavern":
+			lbl = "TAV%d" % st
 		elif built:
 			lbl += " OK"
 		_draw_centered(r, lbl, fg)
@@ -543,7 +553,7 @@ func _draw_tab_build() -> void:
 			req_txt = "LOCKED - UPGRADE COTTAGE TO STAGE 1"
 		elif selected_building == "town_hall":
 			req_txt = "LOCKED - BUILD BLACKSMITH FIRST"
-		elif selected_building in ["barracks", "medical_camp"]:
+		elif selected_building in ["barracks", "medical_camp", "tavern"]:
 			req_txt = "LOCKED - BUILD TOWN HALL FIRST"
 		Type.text(self, req_txt, Vector2(10, 53), Color("c48a8a"), 1)
 	else:
@@ -560,6 +570,17 @@ func _draw_tab_build() -> void:
 		draw_rect(r, Color("385234") if hov else (Color("283e28") if ok else Color("1f242a")))
 		draw_rect(r, Color("a8e69a") if hov else (Color("6ea868") if ok else Color("404850")), false, 1)
 		var lbl := "APPROVE P0 UPGRADE" if ok else ("PROJECT ACTIVE" if state.building_has_project("cottage") else "COTTAGE MAXED")
+		_draw_centered(r, lbl, Color("e8ffd8") if ok else Color("858d94"))
+		return
+	if selected_building == "tavern" and cur_st >= 1:
+		var tpid: String = state.building_plot("tavern")
+		var ttag := str(Balance.PLOT_SPECS.get(tpid, {}).get("label", "P4"))
+		var r := _cottage_btn_rect()
+		var ok: bool = not tpid.is_empty() and state.can_approve_build(tpid, "tavern")
+		var hov := ok and r.has_point(_drawer_hover_pos)
+		draw_rect(r, Color("385234") if hov else (Color("283e28") if ok else Color("1f242a")))
+		draw_rect(r, Color("a8e69a") if hov else (Color("6ea868") if ok else Color("404850")), false, 1)
+		var lbl := "APPROVE %s LV%d" % [ttag, cur_st + 1] if ok else ("PROJECT ACTIVE" if state.building_has_project("tavern") else "TAVERN MAXED")
 		_draw_centered(r, lbl, Color("e8ffd8") if ok else Color("858d94"))
 		return
 

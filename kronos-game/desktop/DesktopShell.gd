@@ -41,6 +41,9 @@ func build() -> void:
 	companion.transparent_bg = true
 	companion.unresizable = true
 	companion.transient = false
+	companion.unfocusable = true
+	companion.minimize_disabled = true
+	companion.maximize_disabled = true
 	companion.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	companion.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	companion.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
@@ -191,7 +194,7 @@ func set_panel_layout(target_menu_height: int, scale_value: float, force_above :
 	var new_y := strip_top - _strip_offset_y * int_scale
 	companion.position = Vector2i(companion.position.x, new_y)
 	clamp_to_display()
-	if was_visible:
+	if was_visible and not companion.visible:
 		show_companion()
 
 func _display_watch() -> void:
@@ -212,34 +215,28 @@ func clamp_to_display() -> void:
 	if companion == null or DisplayServer.get_name() == "headless":
 		return
 	var usable := DisplayServer.screen_get_usable_rect(companion.current_screen)
+	if usable.size.x < 64 or usable.size.y < 64:
+		return
 	if companion.size.x > usable.size.x or companion.size.y > usable.size.y:
-		var was_visible := companion.visible
 		companion.size = companion.size.min(usable.size)
-		if was_visible:
-			show_companion()
 	var bounded := bounded_position(companion.position, companion.size, usable)
 	if companion.position != bounded:
 		companion.position = bounded
 
 func set_pinned(value: bool) -> void:
 	pinned = value
-	var was_visible := companion.visible
 	companion.always_on_top = value
-	if was_visible:
-		show_companion()
 	if tray_menu != null:
 		tray_menu.set_item_checked(tray_menu.get_item_index(2), value)
 
 func show_companion() -> void:
 	if companion.visible and companion.mode == Window.MODE_WINDOWED:
-		companion.grab_focus()
 		return
 	if companion.visible:
 		companion.hide()
 	companion.mode = Window.MODE_WINDOWED
 	clamp_to_display()
 	companion.show()
-	companion.grab_focus()
 
 func hide_companion() -> void:
 	_dragging = false

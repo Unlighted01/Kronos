@@ -68,6 +68,8 @@ func _run() -> void:
 	var world: Node2D = view.world
 
 	check("compact 320x144 logical window", app.shell.companion.content_scale_size == Vector2i(320, 144))
+	check("companion window is non-activating (WS_EX_NOACTIVATE) so it never blocks Alt+Tab over fullscreen apps",
+		app.shell.companion.unfocusable and app.shell.companion.minimize_disabled and app.shell.companion.maximize_disabled)
 	check("transparent SubViewport 320x144", view.viewport.transparent_bg and view.viewport.size == Vector2i(320, 144))
 	check("nearest-neighbor filtering on hero", world.hero.actor.sprite.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST)
 	check("all initial textures loaded within 8-slot cache limit", app.catalog.cached_count() > 0 and app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
@@ -415,10 +417,133 @@ func _run() -> void:
 	app._action("escape")
 	await process_frame
 
+	# 15c. M3-D Phase D3 Full Live E2E Loop: Build Tavern -> Arrive -> Recruit -> Train -> Graduate -> Swap -> Raid -> Recover!
+	app.rpg.reset_run()
+	world.reset_world()
+	app.rpg.add_resource("wood", 120)
+	app.rpg.add_resource("stone", 90)
+	app.rpg.add_resource("gold", 2000)
+	app.rpg.advance_cottage()
+	app.rpg.advance_smithy("plot_1")
+	app.rpg.advance_town_hall("plot_2")
+	app.rpg.advance_barracks("plot_3")
+	app.rpg.advance_tavern("plot_4")
+	app.rpg.advance_medical_camp("plot_5")
+	world.refresh_buildings()
+	check("M3-D D3 Tavern prop visible on plot_4 (x=506) alongside all 5 other buildings with <= 7/8 cache",
+		world.props.has("tavern") and world.props["tavern"].visible
+		and is_equal_approx(world.props["tavern"].position.x, 506.0)
+		and app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
+	# Clicking completed Tavern opens 320x288 Tavern management screen!
+	world.building_clicked.emit("tavern")
+	await process_frame
+	check("M3-D D3 clicking Tavern opens Tavern ManagementPanel cleanly",
+		view.panel_open and view.panel.active_screen == "tavern")
+	app._action("escape")
+	await process_frame
+
+	# Trigger 3 qualifying clears -> 1 Civilian visitor arrives -> Recruit -> Train to Ranger -> 1 Clear -> Graduate!
+	app.rpg.complete_dungeon(int(app.rpg.start_dungeon().clear_id))
+	app.rpg.complete_dungeon(int(app.rpg.start_dungeon().clear_id))
+	app.rpg.complete_dungeon(int(app.rpg.start_dungeon().clear_id))
+	var v_id := str(app.rpg.tavern_visitors()[0].id)
+	view._on_recruit_visitor(v_id)
+	view._on_start_training(v_id, "ranger")
+	app.rpg.complete_dungeon(int(app.rpg.start_dungeon().clear_id))
+	check("M3-D D3 live Recruit -> Barracks Train -> Graduate produces trained Ranger recruit",
+		app.rpg.data.characters.has(v_id) and str(app.rpg.character(v_id).class_id) == "ranger" and str(app.rpg.character(v_id).assignment) == "reserve")
+
+	# Injure Lyra, admit to Medical Camp Bed, swap graduated recruit into Slot 1 -> WorldStrip rebuilds party live!
+	app.rpg.damage_character("founder_ranger", 35, "physical")
+	view._on_assign_med_bed("founder_ranger")
+	view._on_swap_party(v_id, 1)
+	check("M3-D D3 live Party Swap updates WorldStrip companions & keeps injured Lyra in Medical Camp bed",
+		world.companions[0].char_id == v_id and world.companions[0].class_id == "ranger"
+		and "founder_ranger" in app.rpg.med_bed_ids())
+
+	# Step SAFE world -> Reserve Lyra heals in bed; then run live D1 raid with swapped-in recruit!
+	var lyra_hp_pre_bed := int(app.rpg.character("founder_ranger").hp)
+	_step_world(world, 1.5)
+	var lyra_healed_in_reserve_bed := int(app.rpg.character("founder_ranger").hp) > lyra_hp_pre_bed
+	var rec_xp_pre_raid := int(app.rpg.character(v_id).xp)
+	var rec_lv_pre_raid := int(app.rpg.character(v_id).level)
+	var lyra_xp_pre_raid := int(app.rpg.character("founder_ranger").xp)
+	world.start_dungeon_raid()
+	_step_world(world, 45.0)
+	check("M3-D D3 Reserve hero heals in Med Bed while swapped-in recruit clears live D1 raid & gains XP (benched Lyra gains 0 XP)",
+		lyra_healed_in_reserve_bed and app.rpg.is_safe_phase()
+		and (int(app.rpg.character(v_id).xp) > rec_xp_pre_raid or int(app.rpg.character(v_id).level) > rec_lv_pre_raid)
+		and int(app.rpg.character("founder_ranger").xp) == lyra_xp_pre_raid)
+
+	# 15B. Modular Paper-Doll Layering (Heroes starter vs shop swap + Mob swappable weapons + pixel-mirror + cache budget)
+	var pd_snapshot: Dictionary = app.rpg.data.duplicate(true)
+	app.rpg.data.selected_dungeon = 1
+	app.rpg.data.resources.gold = 900
+	app.rpg.data.owned_items = []
+	for cid_pd: String in app.rpg.active_party_ids():
+		app.rpg.data.characters[cid_pd]["equipment"]["weapon"] = ""
+	world.rebuild_party()
+	world.refresh_equipment()
+	var u_pal: Node2D = world.hero
+	var u_rng: Node2D = world.companions[0]
+	var u_mag: Node2D = world.companions[1]
+	check("paper-doll starters: Paladin mace+sunshield, Ranger open bow (no shield), Mage tall staff (no shield)",
+		u_pal.actor.get_weapon_id() == "starter_mace" and u_pal.actor.get_offhand_id() == "paladin_sunshield"
+		and u_pal.actor.weapon_sprite.visible and u_pal.actor.offhand_sprite.visible
+		and u_rng.actor.get_weapon_id() == "starter_bow" and u_rng.actor.get_offhand_id() == ""
+		and u_rng.actor.weapon_sprite.visible and not u_rng.actor.offhand_sprite.visible
+		and u_mag.actor.get_weapon_id() == "starter_staff" and u_mag.actor.get_offhand_id() == ""
+		and u_mag.actor.weapon_sprite.visible and not u_mag.actor.offhand_sprite.visible)
+
+	# Live shop weapon equip & unequip visual swap
+	view._on_item_action_for_char("sunforged_mace", u_pal.char_id)
+	view._on_item_action_for_char("whisperwood_bow", u_rng.char_id)
+	view._on_item_action_for_char("azure_focus_staff", u_mag.char_id)
+	var swapped_ok: bool = (
+		u_pal.actor.get_weapon_id() == "sunforged_mace" and u_pal.actor.weapon_sprite.visible
+		and u_rng.actor.get_weapon_id() == "whisperwood_bow" and u_rng.actor.weapon_sprite.visible
+		and u_mag.actor.get_weapon_id() == "azure_focus_staff" and u_mag.actor.weapon_sprite.visible
+	)
+	# Unequip Ranger's whisperwood_bow -> visually reverts immediately to starter_bow!
+	view._on_item_action_for_char("whisperwood_bow", u_rng.char_id)
+	check("paper-doll live swap updates hero weapon sprites on buy/equip and reverts on unequip",
+		swapped_ok and u_rng.actor.get_weapon_id() == "starter_bow" and u_rng.actor.weapon_sprite.visible)
+
+	# Live Goblin raid mob weapons (normal Goblins get swappable dagger & spiked club + exact left/right flip)
+	world.start_dungeon_raid()
+	_step_world(world, 2.6)
+	var gob_weapons: Array[String] = []
+	var gob_vis_ok := true
+	var gob_flip_ok := false
+	for e_mob: Node2D in world.enemies:
+		if is_instance_valid(e_mob) and e_mob.kind == "goblin":
+			var wid: String = e_mob.actor.get_weapon_id()
+			if not (wid in gob_weapons):
+				gob_weapons.append(wid)
+			if not e_mob.actor.weapon_sprite.visible:
+				gob_vis_ok = false
+			if not gob_flip_ok:
+				e_mob.actor.play("idle", true)
+				e_mob.actor.set_facing(false)
+				var pos_r: Vector2 = e_mob.actor.weapon_sprite.position
+				var fh_r: bool = e_mob.actor.weapon_sprite.flip_h
+				e_mob.actor.set_facing(true)
+				var pos_l: Vector2 = e_mob.actor.weapon_sprite.position
+				var fh_l: bool = e_mob.actor.weapon_sprite.flip_h
+				gob_flip_ok = (not fh_r) and fh_l and pos_l.x < 0.0 and pos_r.x > 0.0 and is_equal_approx(pos_l.y, pos_r.y)
+	check("paper-doll mobs: D1 Goblins wield varied modular weapons (dagger & club) with exact flip mirror",
+		gob_vis_ok and gob_flip_ok and ("goblin_dagger" in gob_weapons) and ("goblin_club" in gob_weapons))
+	check("paper-doll equipment.png stays within 8-slot ContentCatalog cache cap during live combat",
+		app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
+	world.abort_dungeon_raid()
+	app.rpg.data = pd_snapshot.duplicate(true)
+	world.rebuild_party()
+	world.refresh_equipment()
+
 	# Restore snapshot + set camera pref to Follow Lyra before INACTIVE/restore persistence check
 	app.rpg.data = saved_rpg_snapshot.duplicate(true)
 	world.brain.forge_cycles_left = 0
-	world.brain.clear_safe_tasks()
+	world.rebuild_party()
 	world.refresh_buildings()
 	world.refresh_equipment()
 	world.set_camera_follow("founder_ranger")

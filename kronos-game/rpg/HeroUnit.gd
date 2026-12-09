@@ -63,6 +63,10 @@ func sync_from_character(char_dict: Dictionary, derived_stats: Dictionary) -> vo
 		actor.play("idle", true)
 	queue_redraw()
 
+func set_visual_equipment(equip_tex: Texture2D, equip_meta: Dictionary, weapon_id: String, offhand_id := "") -> void:
+	if actor != null:
+		actor.set_equipment(equip_tex, equip_meta, weapon_id, offhand_id)
+
 func is_melee_role() -> bool:
 	return combat_role == "melee"
 

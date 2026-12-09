@@ -17,7 +17,7 @@ const ENEMY_KEYS := ["goblin", "orc", "blood_monster", "demon"]
 const RESOURCE_KEYS := ["wood", "stone", "gold"]
 const NODE_KEYS := ["oak_1", "oak_2", "stone_deposit_1", "stone_deposit_2"]
 const PLOT_KEYS := ["plot_0", "plot_1", "plot_2", "plot_3", "plot_4", "plot_5"]
-const BUILDING_KEYS := ["cottage", "smithy", "town_hall", "barracks", "medical_camp"]
+const BUILDING_KEYS := ["cottage", "smithy", "town_hall", "barracks", "medical_camp", "tavern"]
 const PROJECT_STATUSES := ["approved", "under_construction"]
 const VALID_SCALES := [1.0, 2.0, 3.0]
 const MAX_COTTAGE_STAGE := 4
@@ -549,6 +549,37 @@ static func _valid_characters(chars: Variant, active_party: Variant, owned_items
 			return false
 	return true
 
+static func _valid_visitors(visitors: Variant) -> bool:
+	if not visitors is Array or visitors.size() > 4:
+		return false
+	var seen_ids: Dictionary = {}
+	for v: Variant in visitors:
+		if not v is Dictionary:
+			return false
+		var vd: Dictionary = v
+		var vid := str(vd.get("id", ""))
+		if vid.is_empty() or vid.length() > 40 or seen_ids.has(vid):
+			return false
+		seen_ids[vid] = true
+		if not vd.get("name") is String or str(vd.name).is_empty() or str(vd.name).length() > 24:
+			return false
+		if str(vd.get("class_id", "")) != "civilian":
+			return false
+		if str(vd.get("rarity", "")) not in Balance.RARITY_ORDER:
+			return false
+		if not vd.get("potential") is Dictionary or not vd.get("traits") is Array:
+			return false
+		var pot: Dictionary = vd.potential
+		for pk: String in Balance.POTENTIAL_START_KEYS:
+			if not _is_num(pot.get(pk), Balance.POTENTIAL_START_MIN - 0.0001, Balance.POTENTIAL_START_MAX + 0.0001):
+				return false
+		for pk: String in Balance.POTENTIAL_GROWTH_KEYS:
+			if not _is_num(pot.get(pk), Balance.POTENTIAL_GROWTH_MIN - 0.0001, Balance.POTENTIAL_GROWTH_MAX + 0.0001):
+				return false
+		if not Stats.are_traits_compatible(vd.traits):
+			return false
+	return true
+
 static func valid_rpg(rpg: Dictionary) -> bool:
 	if not _is_int(rpg.get("version"), VERSION, VERSION):
 		return false
@@ -615,7 +646,7 @@ static func valid_rpg(rpg: Dictionary) -> bool:
 		return false
 	if not _is_int(rpg.get("tavern_clear_counter"), 0, 20):
 		return false
-	if not rpg.get("tavern_visitors") is Array or rpg.tavern_visitors.size() > 4:
+	if not _valid_visitors(rpg.get("tavern_visitors")):
 		return false
 	if not _is_int(rpg.get("next_char_seq"), 1, 1000000):
 		return false

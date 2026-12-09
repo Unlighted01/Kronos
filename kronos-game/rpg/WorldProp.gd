@@ -51,6 +51,8 @@ func _item_key() -> String:
 			return "barracks_site" if stage <= 0 else "barracks_%d" % (0 if reduced_motion else (_anim_frame % 4))
 		"medical_camp":
 			return "medical_camp_site" if stage <= 0 else "medical_camp_%d" % (0 if reduced_motion else (_anim_frame % 4))
+		"tavern":
+			return "cottage_1" if stage <= 0 else "cottage_4"
 		"oak":
 			return "oak_%d" % (0 if reduced_motion else (_anim_frame % 2))
 		"stone_deposit":
@@ -82,6 +84,8 @@ func _apply_visual() -> void:
 	_base_offset = Vector2(-float(anchor[0]), -float(anchor[1]))
 	if _shake <= 0.0:
 		sprite.position = _base_offset
+	if kind == "tavern" and sprite != null:
+		sprite.modulate = Color("ffd8a0") if stage <= 0 else Color("f8c98a")
 
 func set_stage(value: int) -> void:
 	stage = maxi(0, value)
@@ -154,6 +158,7 @@ func _frame_period() -> float:
 		"town_hall": return 0.34
 		"barracks": return 0.26
 		"medical_camp": return 0.32
+		"tavern": return 0.45
 		"campfire": return 0.22
 		"herb_cauldron": return 0.28
 		"mine_entrance": return 0.55
@@ -190,6 +195,14 @@ func _draw() -> void:
 		draw_rect(Rect2(-4, -18, 2, 2), color)
 		draw_rect(Rect2(4, -22, 2, 2), color)
 		draw_rect(Rect2(1, -14, 1, 2), Color("fff0bc"))
+	if kind == "tavern" and stage >= 1:
+		# Crisp hanging tavern lantern & sign on right awning (0 extra textures!)
+		draw_rect(Rect2(24, -36, 9, 2), Color("5a3b24"))
+		draw_rect(Rect2(27, -34, 6, 7), Color("3a2416"))
+		draw_rect(Rect2(28, -33, 4, 5), Color("ffd866"))
+		draw_rect(Rect2(29, -32, 2, 3), Color("fff4c8"))
+		if not reduced_motion and (_anim_frame % 2) == 1:
+			draw_rect(Rect2(27, -27, 6, 1), Color(1.0, 0.85, 0.45, 0.45))
 	if kind in ["oak", "stone_deposit"]:
 		if remaining_yield <= 0:
 			# Dungeon-clear replenishment pips (amber = clears remaining; bright green = ready)

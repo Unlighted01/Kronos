@@ -18,7 +18,7 @@ OUT = REPO / "kronos-game" / "content" / "rpg"
 
 sys.path.insert(0, str(HERE))
 from GenerateWorldArt import build_props_atlas, build_world_layers_atlas
-from GenerateUnifiedCast import build_all_unified_actors, render_showcase
+from GenerateUnifiedCast import build_all_unified_actors, build_equipment_atlas, render_showcase
 
 
 def pack_icons() -> dict:
@@ -174,14 +174,17 @@ def main() -> None:
         if old_p.name not in ("heroes.png", "heroes.png.import", "mobs.png", "mobs.png.import"):
             old_p.unlink()
 
-    built_actors = build_all_unified_actors()
+    built_actors = build_all_unified_actors(bake_equipment=False)
     actors_meta: dict[str, dict] = {}
     actors_meta.update(pack_combined_atlas("heroes.png", ["paladin", "ranger", "mage"], built_actors))
     actors_meta.update(pack_combined_atlas("mobs.png", ["goblin", "orc", "blood_monster", "demon"], built_actors))
 
+    equip_img, equip_meta = build_equipment_atlas()
+    equip_img.save(OUT / "equipment.png")
+
     art_dir = Path(r"C:\Users\netne\.gemini\antigravity\brain\6951abe0-6269-4537-9153-4f82d9b577dd")
     if art_dir.exists():
-        render_showcase(built_actors, art_dir)
+        render_showcase(built_actors, art_dir, equip_img, equip_meta)
 
     props_img, props_meta = build_props_atlas()
     props_img.save(OUT / "props.png")
@@ -190,8 +193,9 @@ def main() -> None:
     layers_img.save(OUT / "world_layers.png")
 
     manifest = {
-        "version": 4,
+        "version": 5,
         "actors": actors_meta,
+        "equipment": equip_meta,
         "vfx": pack_vfx_atlas(),
         "props": props_meta,
         "world_layers": layers_meta,

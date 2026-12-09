@@ -603,6 +603,139 @@ func _run() -> void:
 		and int(ind_rpg.node_data("oak_1").remaining) == 0
 		and int(off_ind.wood) == 0 and int(off_ind.stone) == 0)
 
+	# =========================================================================
+	# M3-D PHASE D3: TAVERN RECRUITMENT, BARRACKS TRAINING & ROSTER SWAPPING
+	# =========================================================================
+	var d3 := RpgState.new()
+	check("M3-D D3 Tavern locked before Town Hall", not d3.tavern_unlocked() and not d3.can_approve_build("plot_4", "tavern"))
+	d3.add_resource("wood", 200)
+	d3.add_resource("stone", 150)
+	d3.add_resource("gold", 3000)
+	d3.advance_cottage() # cap -> 5
+	d3.advance_smithy("plot_1")
+	d3.advance_town_hall("plot_2")
+	d3.advance_barracks("plot_3")
+	d3.advance_medical_camp("plot_5")
+	check("M3-D D3 Tavern unlocks after Town Hall, approves on plot_4 & builds Lv1",
+		d3.tavern_unlocked() and d3.can_approve_build("plot_4", "tavern")
+		and d3.advance_tavern("plot_4") and int(d3.data.tavern_stage) == 1 and str(d3.data.plots.plot_4) == "tavern")
+	check("M3-D D3 Tavern Lv2 upgrade reuses plot_4 and cannot place a 2nd Tavern on another plot",
+		d3.can_approve_build("plot_4", "tavern") and not d3.can_approve_build("plot_1", "tavern"))
+
+	# Aborts & wipes NEVER increment tavern_clear_counter
+	d3.start_dungeon()
+	d3.abort_dungeon()
+	d3.start_dungeon()
+	d3.respawn_party_after_wipe()
+	check("M3-D D3 aborted and wiped raids grant 0 Tavern arrival progress", int(d3.data.tavern_clear_counter) == 0 and d3.tavern_visitors().is_empty())
+
+	# 3 qualifying clears spawn 1 valid Civilian visitor at Tavern Lv 1
+	d3.complete_dungeon(int(d3.start_dungeon().clear_id))
+	d3.complete_dungeon(int(d3.start_dungeon().clear_id))
+	check("M3-D D3 Tavern Lv1 waits until 3rd qualifying clear (2/3)", int(d3.data.tavern_clear_counter) == 2 and d3.tavern_visitors().is_empty())
+	var vis_clear := d3.complete_dungeon(int(d3.start_dungeon().clear_id))
+	check("M3-D D3 3rd clear spawns 1 Civilian visitor (never Unique), resets counter, and Tavern Lv1 is FULL",
+		vis_clear.ok and not vis_clear.arrived_visitor.is_empty()
+		and d3.tavern_visitors().size() == 1 and d3.is_tavern_full()
+		and int(d3.data.tavern_clear_counter) == 0
+		and str(vis_clear.arrived_visitor.class_id) == "civilian"
+		and str(vis_clear.arrived_visitor.rarity) != "unique")
+
+	# Full-Tavern blocking safeguard: additional clears clamp counter at 3 without rotating; Dismiss in SAFE does NOT spawn!
+	var first_vid := str(d3.tavern_visitors()[0].id)
+	for _fc: int in 4:
+		d3.complete_dungeon(int(d3.start_dungeon().clear_id))
+	check("M3-D D3 full Tavern preserves visitor (no auto-rotation) and clamps clear counter at 3",
+		d3.tavern_visitors().size() == 1 and str(d3.tavern_visitors()[0].id) == first_vid and int(d3.data.tavern_clear_counter) == 3)
+	check("M3-D D3 dismissing visitor in SAFE removes it with 0 instant respawn exploit",
+		d3.dismiss_visitor(first_vid) and d3.tavern_visitors().is_empty() and int(d3.data.tavern_clear_counter) == 3)
+	var after_dismiss := d3.complete_dungeon(int(d3.start_dungeon().clear_id))
+	check("M3-D D3 very next qualifying clear triggers waiting visitor immediately",
+		after_dismiss.ok and d3.tavern_visitors().size() == 1 and str(d3.tavern_visitors()[0].id) != first_vid)
+
+	# Upgrade Tavern to Lv 3 -> 3 slots & 2 clears/visitor cadence!
+	d3.advance_tavern("plot_4") # Lv 2
+	d3.advance_tavern("plot_4") # Lv 3
+	check("M3-D D3 Tavern Lv3 expands capacity to 3 slots & speeds cadence to 2 clears/visitor",
+		int(d3.data.tavern_stage) == 3 and d3.tavern_visitor_cap() == 3 and d3.tavern_clears_required() == 2)
+	d3.complete_dungeon(int(d3.start_dungeon().clear_id))
+	d3.complete_dungeon(int(d3.start_dungeon().clear_id))
+	check("M3-D D3 Tavern Lv3 spawns 2nd visitor in 2 clears", d3.tavern_visitors().size() == 2)
+
+	# Cottage housing cap enforcement & Recruitment cost
+	var vis_hire: Dictionary = d3.tavern_visitors()[0]
+	var hire_id := str(vis_hire.id)
+	var hire_cost := Balance.recruit_cost(str(vis_hire.rarity))
+	var gold_pre_hire := int(d3.data.resources.gold)
+	var rec_res := d3.recruit_visitor(hire_id)
+	check("M3-D D3 recruiting visitor spends rarity Gold cost and adds Reserve Civilian",
+		rec_res.ok and int(d3.data.resources.gold) == gold_pre_hire - hire_cost
+		and d3.data.characters.has(hire_id) and str(d3.character(hire_id).class_id) == "civilian"
+		and str(d3.character(hire_id).assignment) == "reserve" and d3.roster_count() == 4)
+
+	# Fill Cottage 1 cap (5/5) -> blocks hiring a 6th character!
+	var vis2_id := str(d3.tavern_visitors()[0].id)
+	d3.recruit_visitor(vis2_id)
+	d3.complete_dungeon(int(d3.start_dungeon().clear_id))
+	d3.complete_dungeon(int(d3.start_dungeon().clear_id))
+	check("M3-D D3 Cottage Stage 1 cap (5/5) blocks hiring 6th hero cleanly",
+		d3.roster_count() == 5 and d3.tavern_visitors().size() >= 1 and not d3.can_recruit_visitor(str(d3.tavern_visitors()[0].id)))
+
+	# Barracks Civilian Training (40G, 1 slot, strict training_raid_eligible, aborts/wipes = 0 progress!)
+	var gold_pre_train := int(d3.data.resources.gold)
+	check("M3-D D3 Barracks starts Civilian -> Ranger training for 40G & enforces 1-slot cap",
+		d3.start_training(hire_id, "ranger")
+		and int(d3.data.resources.gold) == gold_pre_train - 40
+		and str(d3.character(hire_id).assignment) == "training"
+		and not d3.can_start_training(vis2_id, "mage"))
+	# Abort and wipe must NOT graduate trainee
+	d3.start_dungeon()
+	d3.abort_dungeon()
+	d3.start_dungeon()
+	d3.respawn_party_after_wipe()
+	check("M3-D D3 aborted and wiped raids do NOT graduate Barracks trainee",
+		str(d3.character(hire_id).assignment) == "training" and str(d3.character(hire_id).class_id) == "civilian")
+	# Qualifying clear graduates Civilian -> Ranger preserving traits & potential!
+	var saved_traits: Array = d3.character(hire_id).traits.duplicate()
+	var saved_pot: Dictionary = d3.character(hire_id).potential.duplicate(true)
+	var grad_clear := d3.complete_dungeon(int(d3.start_dungeon().clear_id))
+	check("M3-D D3 qualifying raid clear graduates Civilian to Ranger preserving traits & potential",
+		grad_clear.ok and hire_id in grad_clear.graduated_ids
+		and str(d3.character(hire_id).class_id) == "ranger"
+		and str(d3.character(hire_id).assignment) == "reserve"
+		and d3.character(hire_id).traits == saved_traits and d3.character(hire_id).potential == saved_pot)
+
+	# Roster Swapping: put injured Lyra in Medical Camp bed, swap graduated Ranger in -> Lyra keeps bed & level/gear, Reserve gets 0 XP, New Ranger gets +15% catch-up XP!
+	d3.damage_character("founder_ranger", 35, "physical")
+	d3.assign_med_bed("founder_ranger")
+	var lyra_lv := int(d3.character("founder_ranger").level)
+	var lyra_xp_before := int(d3.character("founder_ranger").xp)
+	check("M3-D D3 swap_party_member swaps graduated Ranger into slot 1 while injured Lyra stays in Med Camp bed as Reserve",
+		d3.swap_party_member(hire_id, 1)
+		and d3.active_party_ids()[1] == hire_id
+		and str(d3.character("founder_ranger").assignment) == "reserve"
+		and bool(d3.character("founder_ranger").status.in_med_bed)
+		and int(d3.character("founder_ranger").level) == lyra_lv)
+	check("M3-D D3 remove_from_party allows 1..3 active heroes and prevents removing last active hero",
+		d3.remove_from_party("founder_mage") and d3.active_party_ids().size() == 2
+		and d3.remove_from_party(hire_id) and d3.active_party_ids().size() == 1
+		and not d3.remove_from_party("founder_paladin")
+		and d3.swap_party_member(hire_id, 1) and d3.swap_party_member("founder_mage", 2) and d3.active_party_ids().size() == 3)
+	# New Lv1 Ranger is below Alden's level -> gets Barracks +15% catch-up XP while benched Lyra gets 0 XP!
+	var new_xp_pre := int(d3.character(hire_id).xp)
+	var new_lv_pre := int(d3.character(hire_id).level)
+	d3.award_kill("goblin")
+	check("M3-D D3 swapped-in recruit gains Barracks catch-up combat XP while benched Reserve gets 0 XP",
+		(int(d3.character(hire_id).xp) > new_xp_pre or int(d3.character(hire_id).level) > new_lv_pre)
+		and int(d3.character("founder_ranger").xp) == lyra_xp_before
+		and bool(d3.character_stats(hire_id).has_catchup_xp))
+	# Persist full D3 state (with Tavern, visitors, reserve heroes, swapped party) cleanly!
+	var d3_repo := Repo.new(test_root.path_join("d3_roundtrip"))
+	var d3_save := Format.fresh(5000)
+	d3_save.rpg = d3.data.duplicate(true)
+	check("M3-D D3 full state (Tavern, visitors, recruits, swapped party) passes schema validation & disk roundtrip",
+		d3_repo.save_state(d3_save) == OK and d3_repo.load_state(5000).ok and d3_repo.load_state(5000).state.rpg.characters.size() == 5)
+
 	# Catalog, bounds & lease
 	var catalog := Catalog.new()
 	check("catalog rejects traversal", not catalog.register("bad", "res://content/../../legacy.gd"))
