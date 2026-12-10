@@ -7,6 +7,7 @@ const Balance = preload("res://rpg/RpgBalance.gd")
 const Combat = preload("res://rpg/CombatResolver.gd")
 const Format = preload("res://core/StateFormat.gd")
 const ExpCatalog = preload("res://rpg/ExpeditionCatalog.gd")
+const Equip = preload("res://rpg/EquipmentCatalog.gd")
 const Prop = preload("res://rpg/WorldProp.gd")
 const Hero = preload("res://rpg/HeroUnit.gd")
 const Enemy = preload("res://rpg/EnemyUnit.gd")
@@ -391,11 +392,11 @@ func _sync_party_stats() -> void:
 		var c: Dictionary = state.character(unit.char_id)
 		var st: Dictionary = state.character_stats(unit.char_id)
 		unit.sync_from_character(c, st)
-		var equipped_w := str(c.get("equipment", {}).get("weapon", ""))
-		var vis_weapon := equipped_w if (not equipped_w.is_empty() and equip_items.has(equipped_w)) else Balance.default_weapon_for_class(unit.class_id)
+		var equipped_w_tid: String = state.equipped_item_template_id(unit.char_id, "weapon")
+		var vis_weapon := equipped_w_tid if (not equipped_w_tid.is_empty() and equip_items.has(equipped_w_tid)) else Balance.default_weapon_for_class(unit.class_id)
 		var vis_offhand := Balance.default_offhand_for_class(unit.class_id)
 		if unit.actor != null and unit.actor.is_paperdoll_6layer():
-			var pd := _hero_paperdoll_layers(c, unit.class_id, vis_weapon)
+			var pd := Equip.paperdoll_layers(c, state.data)
 			unit.set_paperdoll_loadout(
 				str(pd.back), str(pd.armor), str(pd.head), str(pd.weapon), str(pd.offhand),
 				vis_weapon, vis_offhand
@@ -403,43 +404,8 @@ func _sync_party_stats() -> void:
 		else:
 			unit.set_visual_equipment(_equip_tex, equip_meta, vis_weapon, vis_offhand)
 
-func _hero_paperdoll_layers(c: Dictionary, class_id: String, logical_weapon: String) -> Dictionary:
-	var ft := int(c.get("forge_tier", 0))
-	var tier := 3 if ft >= 4 else (2 if ft >= 2 else 1)
-	if class_id == "civilian":
-		return {"back": "", "armor": "", "head": "", "weapon": "", "offhand": ""}
-	if class_id == "paladin":
-		var back := "" if tier == 1 else ("crimson_cape" if tier == 2 else "royal_mantle")
-		var offh := "sunshield" if tier == 1 else ("radiant_kite" if tier == 2 else "aegis_tower")
-		var weap := "iron_mace"
-		if logical_weapon == "sunforged_mace":
-			weap = "runehammer" if ft >= 4 else "sunblade"
-		elif ft >= 5:
-			weap = "runehammer"
-		elif ft >= 2:
-			weap = "sunblade"
-		return {"back": back, "armor": "paladin_t%d" % tier, "head": "paladin_t%d" % tier, "weapon": weap, "offhand": offh}
-	if class_id == "ranger":
-		var back := "oak_quiver" if tier == 1 else ("leaf_cloak" if tier == 2 else "shadow_mantle")
-		var weap := "oak_bow"
-		if logical_weapon == "whisperwood_bow":
-			weap = "void_bow" if ft >= 4 else "elven_bow"
-		elif ft >= 5:
-			weap = "void_bow"
-		elif ft >= 2:
-			weap = "elven_bow"
-		return {"back": back, "armor": "ranger_t%d" % tier, "head": "ranger_t%d" % tier, "weapon": weap, "offhand": ""}
-	# Mage
-	var m_back := "" if tier == 1 else ("arcane_stole" if tier == 2 else "sage_cloak")
-	var m_offh := "floating_tome" if tier >= 3 else ""
-	var m_weap := "sapphire_staff"
-	if logical_weapon == "azure_focus_staff":
-		m_weap = "astral_staff" if ft >= 4 else "star_staff"
-	elif ft >= 5:
-		m_weap = "astral_staff"
-	elif ft >= 2:
-		m_weap = "star_staff"
-	return {"back": m_back, "armor": "mage_t%d" % tier, "head": "mage_t%d" % tier, "weapon": m_weap, "offhand": m_offh}
+func _hero_paperdoll_layers(c: Dictionary, _class_id: String, _logical_weapon: String) -> Dictionary:
+	return Equip.paperdoll_layers(c, state.data if state != null else {})
 
 func refresh_buildings() -> void:
 	_sync_building_props()

@@ -4,6 +4,7 @@ extends RefCounted
 ## Equipment + Per-Hero Forge + Town HP Passives -> Rate Clamps.
 const Balance = preload("res://rpg/RpgBalance.gd")
 const Combat = preload("res://rpg/CombatResolver.gd")
+const Equip = preload("res://rpg/EquipmentCatalog.gd")
 
 static func compute(char_dict: Dictionary, rpg_data: Dictionary = {}) -> Dictionary:
 	var cls_id := str(char_dict.get("class_id", "paladin"))
@@ -47,8 +48,12 @@ static func compute(char_dict: Dictionary, rpg_data: Dictionary = {}) -> Diction
 		gather_delta += int(mods.get("gather_hits_delta", 0))
 		build_delta += int(mods.get("build_swings_delta", 0))
 
-	# Equipment bonuses (weapon slot active in F1; armor/accessory slots launch in F2)
+	# Equipment bonuses across all 3 functional slots (weapon, armor, accessory) via item_uid instances
 	var eq_dict: Dictionary = char_dict.get("equipment", {})
+	var inv_items: Dictionary = {}
+	var inv_v: Variant = rpg_data.get("inventory", {})
+	if inv_v is Dictionary and inv_v.get("items") is Dictionary:
+		inv_items = inv_v.items
 	var eq_hp := 0
 	var eq_patk := 0
 	var eq_mpow := 0
@@ -60,28 +65,30 @@ static func compute(char_dict: Dictionary, rpg_data: Dictionary = {}) -> Diction
 	var eq_crit := 0.0
 	var eq_cdmg := 0.0
 	for slot_key: String in ["weapon", "armor", "accessory"]:
-		var item_id := str(eq_dict.get(slot_key, ""))
-		if not item_id.is_empty() and Balance.ITEM_CATALOG.has(item_id):
-			var it: Dictionary = Balance.ITEM_CATALOG[item_id]
-			eq_hp += int(it.get("max_hp", 0))
-			eq_patk += int(it.get("phys_atk", 0))
-			eq_mpow += int(it.get("magic_power", 0))
-			eq_arm += int(it.get("armor", 0))
-			eq_mres += int(it.get("mres", 0))
-			eq_aspd += float(it.get("attack_speed_pct", 0.0))
-			eq_apen += float(it.get("armor_pen_pct", 0.0))
-			eq_mpen += float(it.get("magic_pen_pct", 0.0))
-			eq_crit += float(it.get("crit_add", 0.0))
-			eq_cdmg += float(it.get("crit_dmg_add", 0.0))
+		var ref_id := str(eq_dict.get(slot_key, ""))
+		if ref_id.is_empty():
+			continue
+		var st_src: Dictionary = {}
+		if inv_items.has(ref_id) and inv_items[ref_id] is Dictionary:
+			st_src = Equip.instance_stats(inv_items[ref_id])
+		elif Equip.has_template(ref_id):
+			st_src = Equip.template(ref_id).get("stats", {})
+		elif Balance.ITEM_CATALOG.has(ref_id):
+			st_src = Balance.ITEM_CATALOG[ref_id]
+		if not st_src.is_empty():
+			eq_hp += int(st_src.get("max_hp", 0))
+			eq_patk += int(st_src.get("phys_atk", 0))
+			eq_mpow += int(st_src.get("magic_power", 0))
+			eq_arm += int(st_src.get("armor", 0))
+			eq_mres += int(st_src.get("mres", 0))
+			eq_aspd += float(st_src.get("attack_speed_pct", 0.0))
+			eq_apen += float(st_src.get("armor_pen_pct", 0.0))
+			eq_mpen += float(st_src.get("magic_pen_pct", 0.0))
+			eq_crit += float(st_src.get("crit_add", 0.0))
+			eq_cdmg += float(st_src.get("crit_dmg_add", 0.0))
 
-	# Explicit, isolated F1 temporary defensive bridge (ONLY when armor slot is empty; remove in F2!)
-	var bridge_arm := 0
-	var bridge_mres := 0
-	var armor_slot_empty := str(eq_dict.get("armor", "")).is_empty()
-	if Balance.F1_TEMP_ARMOR_BRIDGE_ENABLED and armor_slot_empty and Balance.F1_TEMP_ARMOR_BRIDGE.has(cls_id):
-		var br: Dictionary = Balance.F1_TEMP_ARMOR_BRIDGE[cls_id]
-		bridge_arm = int(br.get("armor", 0))
-		bridge_mres = int(br.get("mres", 0))
+	# F1 temporary armor bridge is RETIRED in F2 (replaced 1:1 by real T0 Starter Armor items).
+	# Zero invisible defensive bonuses when armor slot is empty.
 
 	# Per-hero Forge Tier (+2 Primary Offense per tier; +3 Primary Defense per tier under K=100 until F4 retirement)
 	var ft := maxi(0, int(char_dict.get("forge_tier", 0)))
@@ -98,8 +105,8 @@ static func compute(char_dict: Dictionary, rpg_data: Dictionary = {}) -> Diction
 	var max_hp := maxi(1, int(roundf(_layer_stat(float(cls.base_hp), float(cls.grow_hp), lv, float(pot.get("start_hp", 0.0)), float(pot.get("growth_hp", 0.0)), r_sig if "hp" in sig_stats else 0.0, t_hp))) + eq_hp + town_hp)
 	var patk := maxi(1, int(roundf(_layer_stat(float(cls.base_patk), float(cls.grow_patk), lv, float(pot.get("start_patk", 0.0)), float(pot.get("growth_patk", 0.0)), r_sig if "patk" in sig_stats else 0.0, t_patk))) + eq_patk + (0 if is_magic_cls else forge_off))
 	var mpow := maxi(0, int(roundf(_layer_stat(float(cls.base_mpow), float(cls.grow_mpow), lv, float(pot.get("start_mpow", 0.0)), float(pot.get("growth_mpow", 0.0)), r_sig if "mpow" in sig_stats else 0.0, t_mpow))) + eq_mpow + (forge_off if is_magic_cls else 0))
-	var armor := maxi(0, int(roundf(_layer_stat(float(cls.base_armor), float(cls.grow_armor), lv, float(pot.get("start_armor", 0.0)), float(pot.get("growth_armor", 0.0)), r_sig if "armor" in sig_stats else 0.0, t_arm))) + eq_arm + bridge_arm + (0 if is_magic_cls else forge_def))
-	var mres := maxi(0, int(roundf(_layer_stat(float(cls.base_mres), float(cls.grow_mres), lv, float(pot.get("start_mres", 0.0)), float(pot.get("growth_mres", 0.0)), r_sig if "mres" in sig_stats else 0.0, t_mres))) + eq_mres + bridge_mres + (forge_def if is_magic_cls else 0))
+	var armor := maxi(0, int(roundf(_layer_stat(float(cls.base_armor), float(cls.grow_armor), lv, float(pot.get("start_armor", 0.0)), float(pot.get("growth_armor", 0.0)), r_sig if "armor" in sig_stats else 0.0, t_arm))) + eq_arm + (0 if is_magic_cls else forge_def))
+	var mres := maxi(0, int(roundf(_layer_stat(float(cls.base_mres), float(cls.grow_mres), lv, float(pot.get("start_mres", 0.0)), float(pot.get("growth_mres", 0.0)), r_sig if "mres" in sig_stats else 0.0, t_mres))) + eq_mres + (forge_def if is_magic_cls else 0))
 
 	# Additive capped rate stats (caps owned authoritatively by CombatResolver)
 	var crit_chance := Combat.clamp_crit_chance(float(cls.base_crit) + t_crit + eq_crit)
@@ -129,7 +136,7 @@ static func compute(char_dict: Dictionary, rpg_data: Dictionary = {}) -> Diction
 		"attack_speed": attack_speed,
 		"armor_pen": armor_pen,
 		"magic_pen": magic_pen,
-		"f1_armor_bridge_active": bridge_arm > 0 or bridge_mres > 0,
+		"f1_armor_bridge_active": false,
 		"walk_speed": walk_speed,
 		"safe_walk_speed": safe_walk_speed,
 		"xp_mult": xp_mult,

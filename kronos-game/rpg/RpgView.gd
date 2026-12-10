@@ -6,6 +6,7 @@ const Strip = preload("res://rpg/WorldStrip.gd")
 const Hud = preload("res://rpg/RpgHud.gd")
 const PanelUI = preload("res://rpg/ManagementPanel.gd")
 const Balance = preload("res://rpg/RpgBalance.gd")
+const Equip = preload("res://rpg/EquipmentCatalog.gd")
 
 signal camp_requested
 signal panel_mode_requested(open: bool)
@@ -118,6 +119,10 @@ func _ready() -> void:
 	panel.cancel_project_requested.connect(_on_cancel_project)
 	panel.forge_character_requested.connect(_on_forge_character)
 	panel.item_action_for_char_requested.connect(_on_item_action_for_char)
+	panel.buy_equipment_requested.connect(_on_buy_equipment)
+	panel.equip_item_requested.connect(_on_equip_item)
+	panel.unequip_slot_requested.connect(_on_unequip_slot)
+	panel.recover_starter_requested.connect(_on_recover_starter)
 	panel.assign_med_bed_requested.connect(_on_assign_med_bed)
 	panel.remove_med_bed_requested.connect(_on_remove_med_bed)
 	panel.camera_follow_requested.connect(_on_camera_follow)
@@ -464,10 +469,55 @@ func _on_item_action_for_char(item_id: String, char_id: String) -> void:
 		changed = state.buy_item(item_id, char_id)
 	if changed and world != null:
 		world.refresh_equipment()
-		var spec: Dictionary = Balance.ITEM_CATALOG.get(item_id, {})
+		var spec: Dictionary = Equip.template(item_id)
 		var verb := "EQUIPPED" if state.is_item_equipped(item_id) else "UNEQUIPPED"
 		var anchor: Vector2 = world.hero.position if world.hero != null else Vector2(120, 114)
 		world._add_popup(anchor + Vector2(0, -36), "%s %s" % [verb, str(spec.get("short", item_id))], Color("ffd866"))
+		_sync_hud()
+
+func _on_buy_equipment(template_id: String, char_id: String) -> void:
+	if state == null:
+		return
+	var res: Dictionary = state.buy_equipment(template_id, char_id)
+	if res.get("ok", false) and world != null:
+		world.refresh_equipment()
+		var tpl: Dictionary = Equip.template(template_id)
+		var eq_by := str(res.get("equipped_by", ""))
+		var verb := "EQUIPPED" if not eq_by.is_empty() else "STASHED"
+		var anchor: Vector2 = world.hero.position if world.hero != null else Vector2(120, 114)
+		world._add_popup(anchor + Vector2(0, -36), "%s %s" % [verb, str(tpl.get("short", template_id))], Equip.rarity_color(str(tpl.get("rarity", "normal"))))
+		_sync_hud()
+
+func _on_equip_item(char_id: String, item_uid: String) -> void:
+	if state == null:
+		return
+	var res: Dictionary = state.equip_item(char_id, item_uid)
+	if res.get("ok", false) and world != null:
+		world.refresh_equipment()
+		var tpl: Dictionary = state.item_template(item_uid)
+		var verb := "MOVED" if not str(res.get("transferred_from", "")).is_empty() else "EQUIPPED"
+		var anchor: Vector2 = world.hero.position if world.hero != null else Vector2(120, 114)
+		world._add_popup(anchor + Vector2(0, -36), "%s %s" % [verb, str(tpl.get("short", item_uid))], Color("9ee69a"))
+		_sync_hud()
+
+func _on_unequip_slot(char_id: String, slot: String) -> void:
+	if state == null:
+		return
+	var res: Dictionary = state.unequip_slot(char_id, slot)
+	if res.get("ok", false) and world != null:
+		world.refresh_equipment()
+		var anchor: Vector2 = world.hero.position if world.hero != null else Vector2(120, 114)
+		world._add_popup(anchor + Vector2(0, -36), "UNEQUIPPED %s" % slot.to_upper().left(3), Color("d5dce4"))
+		_sync_hud()
+
+func _on_recover_starter(char_id: String) -> void:
+	if state == null:
+		return
+	var res: Dictionary = state.recover_starter_armor(char_id)
+	if res.get("ok", false) and world != null:
+		world.refresh_equipment()
+		var anchor: Vector2 = world.hero.position if world.hero != null else Vector2(120, 114)
+		world._add_popup(anchor + Vector2(0, -36), "STARTER RESTORED", Color("9ee69a"))
 		_sync_hud()
 
 func _on_forge_requested() -> void:

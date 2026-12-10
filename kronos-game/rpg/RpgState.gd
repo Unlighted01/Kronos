@@ -9,6 +9,7 @@ const Stats = preload("res://rpg/CharacterStats.gd")
 const Combat = preload("res://rpg/CombatResolver.gd")
 const Gen = preload("res://rpg/CharacterGenerator.gd")
 const ExpCatalog = preload("res://rpg/ExpeditionCatalog.gd")
+const Equip = preload("res://rpg/EquipmentCatalog.gd")
 
 const COTTAGE_STAGE_NAMES := Balance.COTTAGE_STAGE_NAMES
 const COTTAGE_COSTS := Balance.COTTAGE_COSTS
@@ -32,6 +33,7 @@ func _init(initial: Dictionary = {}, persist: Callable = Callable()) -> void:
 
 func _commit(candidate: Dictionary) -> bool:
 	_sync_building_summary_scalars(candidate)
+	Format.sync_owned_items_mirror(candidate)
 	_sync_all_max_hp(candidate, 0)
 	candidate.highest_dungeon_unlocked = _compute_unlocked_stage(candidate)
 	candidate.selected_dungeon = clampi(int(candidate.selected_dungeon), 1, int(candidate.highest_dungeon_unlocked))
@@ -598,80 +600,359 @@ func _apply_completed_building(next: Dictionary, bkey: String, plot_id: String, 
 		_sync_all_max_hp(next, 0)
 
 # =============================================================================
-# ITEM SHOP, PER-HERO EQUIPMENT & PER-HERO BLACKSMITH FORGING
+# M3-F PHASE F2: INSTANCE-BASED EQUIPMENT, TRANSFERS, STASH & STARTER RECOVERY
 # =============================================================================
-func is_item_owned(item_id: String) -> bool:
-	return item_id in data.get("owned_items", [])
+func inventory_items() -> Dictionary:
+	var inv: Variant = data.get("inventory", {})
+	if inv is Dictionary and inv.get("items") is Dictionary:
+		return inv.items
+	return {}
 
-func item_owner_id(item_id: String) -> String:
-	for cid_v: Variant in data.get("characters", {}):
-		var c: Dictionary = data.characters[cid_v]
-		var eq: Dictionary = c.get("equipment", {})
-		for sk: String in ["weapon", "armor", "accessory"]:
-			if str(eq.get(sk, "")) == item_id:
-				return str(cid_v)
+func item_instance(uid: String) -> Dictionary:
+	return inventory_items().get(uid, {})
+
+func item_template(uid_or_tpl: String) -> Dictionary:
+	var inst := item_instance(uid_or_tpl)
+	if not inst.is_empty():
+		return Equip.template(str(inst.get("template_id", "")))
+	return Equip.template(uid_or_tpl)
+
+func stash_used() -> int:
+	return Equip.stash_used(data.get("inventory", {}))
+
+func stash_capacity() -> int:
+	return Equip.stash_capacity(data.get("inventory", {}))
+
+func equipped_item_uid(char_id: String, slot: String) -> String:
+	var c := character(char_id)
+	return str(c.get("equipment", {}).get(slot, ""))
+
+func equipped_item_instance(char_id: String, slot: String) -> Dictionary:
+	var uid := equipped_item_uid(char_id, slot)
+	return {} if uid.is_empty() else item_instance(uid)
+
+func equipped_item_template_id(char_id: String, slot: String) -> String:
+	var inst := equipped_item_instance(char_id, slot)
+	return str(inst.get("template_id", ""))
+
+func is_item_owned(template_id: String) -> bool:
+	for uid_v: Variant in inventory_items():
+		var rec: Dictionary = inventory_items()[uid_v]
+		if str(rec.get("template_id", "")) == template_id:
+			return true
+	return false
+
+func owned_count_for_template(template_id: String) -> int:
+	var n := 0
+	for uid_v: Variant in inventory_items():
+		var rec: Dictionary = inventory_items()[uid_v]
+		if str(rec.get("template_id", "")) == template_id:
+			n += 1
+	return n
+
+func item_owner_id(uid_or_tpl: String) -> String:
+	var direct := item_instance(uid_or_tpl)
+	if not direct.is_empty():
+		return str(direct.get("equipped_by", ""))
+	for uid_v: Variant in inventory_items():
+		var rec: Dictionary = inventory_items()[uid_v]
+		if str(rec.get("template_id", "")) == uid_or_tpl and not str(rec.get("equipped_by", "")).is_empty():
+			return str(rec.get("equipped_by", ""))
 	return ""
 
-func is_item_equipped(item_id: String) -> bool:
-	return not item_owner_id(item_id).is_empty()
+func is_item_equipped(uid_or_tpl: String) -> bool:
+	return not item_owner_id(uid_or_tpl).is_empty()
 
 func equipped_weapon_spec(char_id: String) -> Dictionary:
-	var c := character(char_id)
-	var item_id := str(c.get("equipment", {}).get("weapon", ""))
-	if item_id.is_empty() or not Balance.ITEM_CATALOG.has(item_id):
+	var tid := equipped_item_template_id(char_id, "weapon")
+	if tid.is_empty():
 		return {}
-	return Balance.ITEM_CATALOG[item_id]
+	if Equip.has_template(tid):
+		return Equip.template(tid)
+	return Balance.ITEM_CATALOG.get(tid, {})
 
-func _default_char_for_item(item_id: String) -> String:
-	var spec: Dictionary = Balance.ITEM_CATALOG.get(item_id, {})
-	var req_cls := str(spec.get("class_id", spec.get("hero", "")))
+func _default_char_for_item(template_id: String) -> String:
+	if not Equip.has_template(template_id):
+		return ""
 	for cid: String in active_party_ids():
-		if str(character(cid).get("class_id", "")) == req_cls:
+		var cls_id := str(character(cid).get("class_id", ""))
+		if Equip.can_class_equip(template_id, cls_id):
 			return cid
 	for cid: String in all_character_ids():
-		if str(character(cid).get("class_id", "")) == req_cls:
+		var cls_id := str(character(cid).get("class_id", ""))
+		if Equip.can_class_equip(template_id, cls_id):
 			return cid
 	return ""
 
-func can_buy_item(item_id: String) -> bool:
-	if not Balance.ITEM_CATALOG.has(item_id) or is_item_owned(item_id):
-		return false
-	return int(data.resources.gold) >= int(Balance.ITEM_CATALOG[item_id].price)
+func compatible_items_for_slot(char_id: String, slot: String) -> Array[Dictionary]:
+	var c := character(char_id)
+	if c.is_empty() or slot not in Equip.SLOTS:
+		return []
+	var cls_id := str(c.get("class_id", "civilian"))
+	if cls_id == "civilian":
+		return []
+	var current_uid := equipped_item_uid(char_id, slot)
+	var unequipped: Array[Dictionary] = []
+	var worn_other: Array[Dictionary] = []
+	var items := inventory_items()
+	var uids := items.keys()
+	uids.sort()
+	for uid_v: Variant in uids:
+		var uid := str(uid_v)
+		if uid == current_uid:
+			continue
+		var rec: Dictionary = items[uid]
+		var tid := str(rec.get("template_id", ""))
+		if Equip.slot_of(tid) != slot or not Equip.can_class_equip(tid, cls_id):
+			continue
+		if str(rec.get("equipped_by", "")).is_empty():
+			unequipped.append(rec)
+		else:
+			worn_other.append(rec)
+	var out: Array[Dictionary] = []
+	out.append_array(unequipped)
+	out.append_array(worn_other)
+	return out
 
-func buy_item(item_id: String, target_char_id := "") -> bool:
-	if not can_buy_item(item_id):
-		return false
-	var spec: Dictionary = Balance.ITEM_CATALOG[item_id]
+func _allocate_uid(next: Dictionary) -> String:
+	var inv: Dictionary = next.inventory
+	var seq := maxi(1, int(inv.get("next_uid", 1)))
+	var uid := "itm_%d" % seq
+	while inv.items.has(uid):
+		seq += 1
+		uid = "itm_%d" % seq
+	inv.next_uid = seq + 1
+	return uid
+
+func can_buy_equipment(template_id: String, auto_equip_char_id := "") -> Dictionary:
+	if not Equip.has_template(template_id):
+		return {"ok": false, "reason": "invalid"}
+	var tpl: Dictionary = Equip.template(template_id)
+	if not bool(tpl.get("shop", false)):
+		return {"ok": false, "reason": "not_for_sale"}
+	if bool(tpl.get("requires_town_hall", false)) and int(data.town_hall_stage) < 1:
+		return {"ok": false, "reason": "need_town_hall"}
+	var price := int(tpl.get("price", 0))
+	if int(data.resources.gold) < price:
+		return {"ok": false, "reason": "need_gold"}
+	# Check whether auto-equip into an empty compatible slot avoids consuming a stash slot
+	var direct_equip_ok := false
+	if not auto_equip_char_id.is_empty() and data.characters.has(auto_equip_char_id):
+		var c: Dictionary = data.characters[auto_equip_char_id]
+		var slot := str(tpl.slot)
+		if Equip.can_class_equip(template_id, str(c.get("class_id", ""))) and str(c.equipment.get(slot, "")).is_empty():
+			direct_equip_ok = true
+	if not direct_equip_ok and stash_used() >= stash_capacity():
+		return {"ok": false, "reason": "stash_full"}
+	return {"ok": true, "reason": "", "direct_equip": direct_equip_ok}
+
+func buy_equipment(template_id: String, auto_equip_char_id := "") -> Dictionary:
+	var chk := can_buy_equipment(template_id, auto_equip_char_id)
+	if not bool(chk.get("ok", false)):
+		return chk
+	var tpl: Dictionary = Equip.template(template_id)
 	var next := data.duplicate(true)
-	next.resources.gold = int(next.resources.gold) - int(spec.price)
-	next.owned_items.append(item_id)
+	next.resources.gold = int(next.resources.gold) - int(tpl.price)
+	var uid := _allocate_uid(next)
+	var slot := str(tpl.slot)
+	var equip_to := ""
+	if bool(chk.get("direct_equip", false)):
+		equip_to = auto_equip_char_id
+	elif not auto_equip_char_id.is_empty() and next.characters.has(auto_equip_char_id):
+		var tc: Dictionary = next.characters[auto_equip_char_id]
+		if Equip.can_class_equip(template_id, str(tc.get("class_id", ""))):
+			var prev_uid := str(tc.equipment.get(slot, ""))
+			if not prev_uid.is_empty() and next.inventory.items.has(prev_uid):
+				next.inventory.items[prev_uid].equipped_by = ""
+			equip_to = auto_equip_char_id
+	next.inventory.items[uid] = Equip.make_instance(uid, template_id, equip_to, "shop", "")
+	if not equip_to.is_empty():
+		next.characters[equip_to].equipment[slot] = uid
+	if not _commit(next):
+		return {"ok": false, "reason": "commit_failed"}
+	return {"ok": true, "uid": uid, "template_id": template_id, "equipped_by": equip_to}
+
+func can_equip_item(char_id: String, item_uid: String) -> Dictionary:
+	if not is_safe_phase():
+		return {"ok": false, "reason": "in_combat"}
+	if not data.characters.has(char_id):
+		return {"ok": false, "reason": "no_char"}
+	var items := inventory_items()
+	if not items.has(item_uid):
+		return {"ok": false, "reason": "no_item"}
+	var c: Dictionary = data.characters[char_id]
+	var cls_id := str(c.get("class_id", "civilian"))
+	var rec: Dictionary = items[item_uid]
+	var tid := str(rec.get("template_id", ""))
+	if not Equip.can_class_equip(tid, cls_id):
+		return {"ok": false, "reason": "wrong_class"}
+	var slot := Equip.slot_of(tid)
+	if str(c.equipment.get(slot, "")) == item_uid:
+		return {"ok": false, "reason": "already_equipped"}
+	var prev_owner := str(rec.get("equipped_by", ""))
+	var displaced_uid := str(c.equipment.get(slot, ""))
+	var swap_to_prev := false
+	if not prev_owner.is_empty() and not displaced_uid.is_empty():
+		if stash_used() >= stash_capacity():
+			# Full stash edge case: swap displaced item onto prev_owner if compatible, else refuse safely!
+			var disp_tpl := str(items.get(displaced_uid, {}).get("template_id", ""))
+			var prev_cls := str(data.characters.get(prev_owner, {}).get("class_id", ""))
+			if Equip.can_class_equip(disp_tpl, prev_cls):
+				swap_to_prev = true
+			else:
+				return {"ok": false, "reason": "stash_full"}
+	return {"ok": true, "reason": "", "slot": slot, "prev_owner": prev_owner, "displaced_uid": displaced_uid, "swap_to_prev": swap_to_prev}
+
+func equip_item(char_id: String, item_uid: String) -> Dictionary:
+	var chk := can_equip_item(char_id, item_uid)
+	if not bool(chk.get("ok", false)):
+		return chk
+	var slot := str(chk.slot)
+	var prev_owner := str(chk.prev_owner)
+	var displaced_uid := str(chk.displaced_uid)
+	var swap_to_prev := bool(chk.swap_to_prev)
+	var next := data.duplicate(true)
+	# 1. Detach item from previous wearer (atomic cross-hero transfer)
+	if not prev_owner.is_empty() and next.characters.has(prev_owner):
+		next.characters[prev_owner].equipment[slot] = ""
+	# 2. Handle target hero's displaced item (to stash OR atomic swap onto prev_owner if stash full)
+	if not displaced_uid.is_empty() and next.inventory.items.has(displaced_uid):
+		if swap_to_prev and not prev_owner.is_empty() and next.characters.has(prev_owner):
+			next.characters[prev_owner].equipment[slot] = displaced_uid
+			next.inventory.items[displaced_uid].equipped_by = prev_owner
+		else:
+			next.inventory.items[displaced_uid].equipped_by = ""
+	# 3. Equip item onto target hero
+	next.characters[char_id].equipment[slot] = item_uid
+	next.inventory.items[item_uid].equipped_by = char_id
+	if not _commit(next):
+		return {"ok": false, "reason": "commit_failed"}
+	return {"ok": true, "slot": slot, "uid": item_uid, "transferred_from": prev_owner, "displaced_uid": displaced_uid, "swapped": swap_to_prev}
+
+func can_unequip_slot(char_id: String, slot: String) -> Dictionary:
+	if not is_safe_phase():
+		return {"ok": false, "reason": "in_combat"}
+	if not data.characters.has(char_id) or slot not in Equip.SLOTS:
+		return {"ok": false, "reason": "invalid"}
+	var uid := equipped_item_uid(char_id, slot)
+	if uid.is_empty():
+		return {"ok": false, "reason": "empty"}
+	if stash_used() >= stash_capacity():
+		return {"ok": false, "reason": "stash_full"}
+	return {"ok": true, "reason": "", "uid": uid}
+
+func unequip_slot(char_id: String, slot: String) -> Dictionary:
+	var chk := can_unequip_slot(char_id, slot)
+	if not bool(chk.get("ok", false)):
+		return chk
+	var uid := str(chk.uid)
+	var next := data.duplicate(true)
+	next.characters[char_id].equipment[slot] = ""
+	if next.inventory.items.has(uid):
+		next.inventory.items[uid].equipped_by = ""
+	if not _commit(next):
+		return {"ok": false, "reason": "commit_failed"}
+	return {"ok": true, "uid": uid, "slot": slot}
+
+func can_discard_item(item_uid: String) -> bool:
+	var rec := item_instance(item_uid)
+	if rec.is_empty():
+		return false
+	if not str(rec.get("equipped_by", "")).is_empty():
+		return false
+	return not Equip.is_protected_item(rec)
+
+func can_recover_starter_armor(char_id: String) -> bool:
+	if not is_safe_phase() or not data.characters.has(char_id):
+		return false
+	var c: Dictionary = data.characters[char_id]
+	var cls_id := str(c.get("class_id", "civilian"))
+	var st_tpl := Equip.starter_armor_template_for(cls_id)
+	if st_tpl.is_empty():
+		return false
+	# Only recoverable when hero has NO starter armor owned for them AND no unequipped copy in stash
+	for uid_v: Variant in inventory_items():
+		var rec: Dictionary = inventory_items()[uid_v]
+		if str(rec.get("template_id", "")) == st_tpl:
+			var so := str(rec.get("starter_owner", ""))
+			var eb := str(rec.get("equipped_by", ""))
+			if so == char_id or eb == char_id or eb.is_empty():
+				return false
+	# Need either an empty armor slot or stash space
+	if not str(c.equipment.get("armor", "")).is_empty() and stash_used() >= stash_capacity():
+		return false
+	return true
+
+func recover_starter_armor(char_id: String) -> Dictionary:
+	if not can_recover_starter_armor(char_id):
+		return {"ok": false, "reason": "not_missing"}
+	var c: Dictionary = data.characters[char_id]
+	var cls_id := str(c.get("class_id", "civilian"))
+	var st_tpl := Equip.starter_armor_template_for(cls_id)
+	var next := data.duplicate(true)
+	var uid := _allocate_uid(next)
+	var equip_direct := str(next.characters[char_id].equipment.get("armor", "")).is_empty()
+	next.inventory.items[uid] = Equip.make_instance(uid, st_tpl, char_id if equip_direct else "", "starter_recovery", char_id)
+	if equip_direct:
+		next.characters[char_id].equipment.armor = uid
+	if not _commit(next):
+		return {"ok": false, "reason": "commit_failed"}
+	return {"ok": true, "uid": uid, "equipped": equip_direct}
+
+func preview_equip_delta(char_id: String, slot: String, candidate_uid := "") -> Dictionary:
+	var c := character(char_id)
+	if c.is_empty() or slot not in Equip.SLOTS:
+		return {}
+	var before := character_stats(char_id)
+	var sim_char := c.duplicate(true)
+	sim_char.equipment[slot] = candidate_uid
+	var after: Dictionary = Stats.compute(sim_char, data)
+	return {
+		"before": before,
+		"after": after,
+		"max_hp": int(after.max_hp) - int(before.max_hp),
+		"patk": int(after.patk) - int(before.patk),
+		"mpow": int(after.mpow) - int(before.mpow),
+		"armor": int(after.armor) - int(before.armor),
+		"mres": int(after.mres) - int(before.mres),
+		"crit_chance": float(after.crit_chance) - float(before.crit_chance),
+		"crit_dmg": float(after.crit_dmg) - float(before.crit_dmg),
+		"attack_speed": float(after.attack_speed) - float(before.attack_speed),
+		"armor_pen": float(after.armor_pen) - float(before.armor_pen),
+		"magic_pen": float(after.magic_pen) - float(before.magic_pen)
+	}
+
+# Legacy convenience facades (routed atomically through F2 item_uid inventory!)
+func can_buy_item(template_id: String) -> bool:
+	var cid := _default_char_for_item(template_id)
+	return bool(can_buy_equipment(template_id, cid).get("ok", false))
+
+func buy_item(template_id: String, target_char_id := "") -> bool:
 	var cid := target_char_id
-	var req_cls := str(spec.get("class_id", spec.get("hero", "")))
-	if cid.is_empty() or not next.characters.has(cid) or str(next.characters[cid].class_id) != req_cls:
-		cid = _default_char_for_item(item_id)
-	if not cid.is_empty() and next.characters.has(cid):
-		next.characters[cid].equipment.weapon = item_id
-	return _commit(next)
+	if cid.is_empty() or not data.characters.has(cid) or not Equip.can_class_equip(template_id, str(character(cid).get("class_id", ""))):
+		cid = _default_char_for_item(template_id)
+	return bool(buy_equipment(template_id, cid).get("ok", false))
 
-func toggle_equip(item_id: String, target_char_id := "") -> bool:
-	if not is_item_owned(item_id) or not Balance.ITEM_CATALOG.has(item_id):
+func toggle_equip(uid_or_tpl: String, target_char_id := "") -> bool:
+	# Resolve either an exact item_uid or the first matching owned template_id
+	var uid := uid_or_tpl
+	if not inventory_items().has(uid):
+		uid = ""
+		for u_v: Variant in inventory_items():
+			if str(inventory_items()[u_v].get("template_id", "")) == uid_or_tpl:
+				uid = str(u_v)
+				break
+	if uid.is_empty():
 		return false
-	var spec: Dictionary = Balance.ITEM_CATALOG[item_id]
-	var req_cls := str(spec.get("class_id", spec.get("hero", "")))
-	var cid := target_char_id if not target_char_id.is_empty() else _default_char_for_item(item_id)
-	if cid.is_empty() or not data.characters.has(cid) or str(data.characters[cid].class_id) != req_cls:
+	var rec := item_instance(uid)
+	var tid := str(rec.get("template_id", ""))
+	var slot := Equip.slot_of(tid)
+	var cid := target_char_id if not target_char_id.is_empty() else _default_char_for_item(tid)
+	if cid.is_empty() or not data.characters.has(cid):
 		return false
-	var next := data.duplicate(true)
-	var currently := str(next.characters[cid].equipment.get("weapon", ""))
-	if currently == item_id:
-		next.characters[cid].equipment.weapon = ""
-	else:
-		# Unequip from any other hero first (1 physical copy owned)
-		for other_v: Variant in next.characters:
-			if str(next.characters[other_v].equipment.get("weapon", "")) == item_id:
-				next.characters[other_v].equipment.weapon = ""
-		next.characters[cid].equipment.weapon = item_id
-	return _commit(next)
+	if equipped_item_uid(cid, slot) == uid:
+		return bool(unequip_slot(cid, slot).get("ok", false))
+	return bool(equip_item(cid, uid).get("ok", false))
 
 func max_gear_level() -> int:
 	return Balance.GEAR_CAP_TOWN_HALL if int(data.town_hall_stage) >= 1 else Balance.GEAR_CAP_BASE
@@ -1252,6 +1533,13 @@ func _graduate_trainee_in_barracks(next: Dictionary, bid: String, cid: String) -
 		next.buildings[bid].service = Format.fresh_barracks_service()
 	if target_cls in ["paladin", "ranger", "mage"]:
 		c.class_id = target_cls
+		# Grant free protected T0 Starter Armor to newly graduated recruits (replaces F1 bridge!)
+		if str(c.equipment.get("armor", "")).is_empty():
+			var st_tpl := Equip.starter_armor_template_for(target_cls)
+			if not st_tpl.is_empty():
+				var st_uid := _allocate_uid(next)
+				next.inventory.items[st_uid] = Equip.make_instance(st_uid, st_tpl, cid, "starter", cid)
+				c.equipment.armor = st_uid
 	c.assignment = "reserve"
 	c.party_slot = -1
 	c.status.training_building_id = ""

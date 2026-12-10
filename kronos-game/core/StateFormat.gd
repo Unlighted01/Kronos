@@ -4,8 +4,9 @@ extends RefCounted
 const Balance = preload("res://rpg/RpgBalance.gd")
 const Stats = preload("res://rpg/CharacterStats.gd")
 const ExpCatalog = preload("res://rpg/ExpeditionCatalog.gd")
+const Equip = preload("res://rpg/EquipmentCatalog.gd")
 
-const VERSION := 8
+const VERSION := 9
 const MAX_CATCHUP_SECONDS := 28800.0
 const MAX_WORLD_X := 1600.0
 const VIEW_MODES := ["ground", "scene", "clear"]
@@ -200,6 +201,42 @@ static func fresh_campaign(legacy_unlocked := 1) -> Dictionary:
 		}
 	return {"regions": regions}
 
+static func fresh_inventory() -> Dictionary:
+	return {
+		"next_uid": 1,
+		"capacity": Equip.STASH_CAPACITY,
+		"items": {}
+	}
+
+static func sync_owned_items_mirror(rpg: Dictionary) -> void:
+	var seen: Dictionary = {}
+	var out: Array = []
+	var inv: Variant = rpg.get("inventory", {})
+	if inv is Dictionary and inv.get("items") is Dictionary:
+		for uid_v: Variant in inv.items:
+			var rec: Variant = inv.items[uid_v]
+			if rec is Dictionary:
+				var tid := str(rec.get("template_id", ""))
+				if not tid.is_empty() and not Equip.is_starter_template(tid) and not seen.has(tid):
+					seen[tid] = true
+					out.append(tid)
+	rpg.owned_items = out
+
+static func _grant_starter_armor_into(rpg: Dictionary, char_id: String, cls_id: String) -> String:
+	var tpl_id := Equip.starter_armor_template_for(cls_id)
+	if tpl_id.is_empty():
+		return ""
+	var inv: Dictionary = rpg.inventory
+	var seq := maxi(1, int(inv.get("next_uid", 1)))
+	var uid := "itm_%d" % seq
+	while inv.items.has(uid):
+		seq += 1
+		uid = "itm_%d" % seq
+	inv.next_uid = seq + 1
+	inv.items[uid] = Equip.make_instance(uid, tpl_id, char_id, "starter", char_id)
+	rpg.characters[char_id].equipment.armor = uid
+	return uid
+
 static func fresh_rpg() -> Dictionary:
 	var base := {
 		"version": VERSION,
@@ -224,6 +261,7 @@ static func fresh_rpg() -> Dictionary:
 		"buildings": fresh_buildings(),
 		"next_building_seq": 1,
 		"projects": {},
+		"inventory": fresh_inventory(),
 		"owned_items": [],
 		"cottage_stage": 0,
 		"smithy_stage": 0,
@@ -237,6 +275,10 @@ static func fresh_rpg() -> Dictionary:
 		"wave": 1
 	}
 	base.characters = fresh_characters(base)
+	for f: Dictionary in Balance.FOUNDER_SPECS:
+		var cid := str(f.id)
+		_grant_starter_armor_into(base, cid, str(f.class_id))
+	sync_owned_items_mirror(base)
 	return base
 
 static func migrate_v1(state: Dictionary) -> Dictionary:
@@ -576,6 +618,116 @@ static func migrate_v7(state: Dictionary) -> Dictionary:
 					rpg.projects[pid].banked_clears = 0
 				rpg.projects[pid].building_id = str(plot_to_bid.get(pid, ""))
 
+	return migrate_v8(next)
+
+static func migrate_v8(state: Dictionary) -> Dictionary:
+	## Idempotent Schema v8 -> v9 migration (M3-F Phase F2 Equipment Foundation):
+	##  1. Converts legacy owned_items catalog IDs into persistent unique item_uid instances.
+	##  2. Preserves exact weapon ownership & stats for Sunforged Mace, Whisperwood Bow & Azure Focus Staff.
+	##  3. Grants free T0 Starter Armor to trained characters with an empty armor slot (exact F1 parity).
+	##  4. Preserves all forge_tier ranks, buildings, characters, traits, and progression untouched.
+	if not state is Dictionary or not state.get("preferences") is Dictionary or not state.get("rpg") is Dictionary:
+		return {}
+	var next := state.duplicate(true)
+	var rpg: Dictionary = next.rpg
+	rpg.version = VERSION
+
+	var inv: Dictionary = fresh_inventory()
+	var existing_inv: Variant = rpg.get("inventory")
+	if existing_inv is Dictionary and existing_inv.get("items") is Dictionary:
+		inv.next_uid = maxi(1, int(existing_inv.get("next_uid", 1)))
+		inv.capacity = clampi(int(existing_inv.get("capacity", Equip.STASH_CAPACITY)), 1, 200)
+		inv.items = (existing_inv.items as Dictionary).duplicate(true)
+	rpg.inventory = inv
+
+	var _alloc_uid := func() -> String:
+		var seq := maxi(1, int(inv.get("next_uid", 1)))
+		var u := "itm_%d" % seq
+		while inv.items.has(u):
+			seq += 1
+			u = "itm_%d" % seq
+		inv.next_uid = seq + 1
+		return u
+
+	# 1. Track already-migrated template_ids (for strict idempotency!)
+	var migrated_tpl_to_uid: Dictionary = {}
+	for uid_v: Variant in inv.items:
+		var rec: Variant = inv.items[uid_v]
+		if rec is Dictionary:
+			var tid := str(rec.get("template_id", ""))
+			if not tid.is_empty() and not migrated_tpl_to_uid.has(tid):
+				migrated_tpl_to_uid[tid] = str(uid_v)
+
+	# 2. Convert legacy owned_items strings into item_uid instances (only if not already present)
+	var legacy_owned: Array = rpg.get("owned_items", []) if rpg.get("owned_items") is Array else []
+	for tid_v: Variant in legacy_owned:
+		var tid := str(tid_v)
+		if Equip.has_template(tid) and not Equip.is_starter_template(tid) and not migrated_tpl_to_uid.has(tid):
+			var uid: String = _alloc_uid.call()
+			inv.items[uid] = Equip.make_instance(uid, tid, "", "migration", "")
+			migrated_tpl_to_uid[tid] = uid
+
+	# 3. Remap any character equipment slots holding legacy template_ids -> item_uid & enforce single-owner
+	var chars: Dictionary = rpg.get("characters", {}) if rpg.get("characters") is Dictionary else {}
+	var starter_owned_by_char: Dictionary = {}
+	for uid_v: Variant in inv.items:
+		var rec: Variant = inv.items[uid_v]
+		if rec is Dictionary:
+			var so := str(rec.get("starter_owner", ""))
+			if not so.is_empty():
+				starter_owned_by_char[so] = str(uid_v)
+
+	for cid_v: Variant in chars.keys():
+		var cid := str(cid_v)
+		var ch: Dictionary = chars[cid]
+		var cls_id := str(ch.get("class_id", "paladin"))
+		if not ch.get("equipment") is Dictionary:
+			ch.equipment = {"weapon": "", "armor": "", "accessory": ""}
+		var eq: Dictionary = ch.equipment
+		for sk: String in Equip.SLOTS:
+			var ref := str(eq.get(sk, ""))
+			if ref.is_empty():
+				continue
+			if inv.items.has(ref):
+				var rec: Dictionary = inv.items[ref]
+				var tid := str(rec.get("template_id", ""))
+				if Equip.slot_of(tid) == sk and Equip.can_class_equip(tid, cls_id):
+					var prev_owner := str(rec.get("equipped_by", ""))
+					if prev_owner.is_empty() or prev_owner == cid:
+						rec.equipped_by = cid
+					else:
+						eq[sk] = ""
+				else:
+					eq[sk] = ""
+			elif Equip.has_template(ref) and Equip.slot_of(ref) == sk and Equip.can_class_equip(ref, cls_id):
+				var target_uid := str(migrated_tpl_to_uid.get(ref, ""))
+				if not target_uid.is_empty() and inv.items.has(target_uid) and str(inv.items[target_uid].get("equipped_by", "")).is_empty():
+					inv.items[target_uid].equipped_by = cid
+					eq[sk] = target_uid
+				else:
+					var uid: String = _alloc_uid.call()
+					inv.items[uid] = Equip.make_instance(uid, ref, cid, "migration", "")
+					eq[sk] = uid
+			else:
+				eq[sk] = ""
+
+		# 4. Grant protected T0 Starter Armor to trained heroes lacking armor (idempotent via starter_owned_by_char)
+		if cls_id != "civilian" and str(eq.get("armor", "")).is_empty() and not starter_owned_by_char.has(cid):
+			var st_tpl := Equip.starter_armor_template_for(cls_id)
+			if not st_tpl.is_empty():
+				var st_uid: String = _alloc_uid.call()
+				inv.items[st_uid] = Equip.make_instance(st_uid, st_tpl, cid, "starter", cid)
+				eq.armor = st_uid
+				starter_owned_by_char[cid] = st_uid
+
+	# 5. Reconcile max_hp cleanly without altering existing HP ratios
+	for cid_v: Variant in chars.keys():
+		var ch: Dictionary = chars[cid_v]
+		var cs := Stats.compute(ch, rpg)
+		ch.max_hp = int(cs.max_hp)
+		ch.hp = clampi(int(ch.hp), 0, int(ch.max_hp))
+
+	sync_owned_items_mirror(rpg)
 	return next if valid(next) else {}
 
 static func _is_int(value: Variant, low: int, high: int) -> bool:
@@ -763,13 +915,66 @@ static func _valid_projects(projects: Variant) -> bool:
 			return false
 	return true
 
-static func _valid_characters(chars: Variant, active_party: Variant, owned_items: Variant) -> bool:
+static func _valid_inventory(inventory: Variant, chars: Variant) -> bool:
+	if not inventory is Dictionary or not chars is Dictionary:
+		return false
+	if not _is_int(inventory.get("next_uid"), 1, 10000000):
+		return false
+	if not _is_int(inventory.get("capacity"), 1, 200):
+		return false
+	var items: Variant = inventory.get("items")
+	if not items is Dictionary or items.size() > 300:
+		return false
+	var cap := int(inventory.capacity)
+	var stash_count := 0
+	for uid_v: Variant in items.keys():
+		if not uid_v is String or str(uid_v).is_empty() or str(uid_v).length() > 48:
+			return false
+		var rec: Variant = items[uid_v]
+		if not rec is Dictionary:
+			return false
+		if str(rec.get("uid", "")) != str(uid_v):
+			return false
+		var tid := str(rec.get("template_id", ""))
+		if not Equip.has_template(tid):
+			return false
+		var rar := str(rec.get("rarity", ""))
+		if rar not in RARITY_IDS:
+			return false
+		if not _is_int(rec.get("item_level", 0), 0, 99):
+			return false
+		if not _is_int(rec.get("enhance_level", 0), 0, 20):
+			return false
+		if not _is_num(rec.get("roll_mult", 1.0), 0.50, 2.00):
+			return false
+		if not rec.get("affixes", []) is Array:
+			return false
+		if not rec.get("locked", false) is bool:
+			return false
+		var owner_id := str(rec.get("equipped_by", ""))
+		if owner_id.is_empty():
+			stash_count += 1
+		else:
+			if not chars.has(owner_id):
+				return false
+			var ch: Dictionary = chars[owner_id]
+			var slot := Equip.slot_of(tid)
+			if not Equip.can_class_equip(tid, str(ch.get("class_id", ""))):
+				return false
+			if str(ch.get("equipment", {}).get(slot, "")) != str(uid_v):
+				return false
+	if stash_count > cap:
+		return false
+	return true
+
+static func _valid_characters(chars: Variant, active_party: Variant, owned_items: Variant, inventory: Variant = {}) -> bool:
 	if not chars is Dictionary or chars.is_empty() or chars.size() > Balance.MAX_ROSTER_HARD_CAP:
 		return false
 	if not active_party is Array or active_party.is_empty() or active_party.size() > Balance.MAX_ACTIVE_PARTY:
 		return false
 	if not owned_items is Array or owned_items.size() > 64:
 		return false
+	var inv_items: Dictionary = inventory.items if (inventory is Dictionary and inventory.get("items") is Dictionary) else {}
 	var owned_set: Dictionary = {}
 	for it: Variant in owned_items:
 		if not it is String or str(it).is_empty() or str(it).length() > 48 or owned_set.has(str(it)):
@@ -782,6 +987,7 @@ static func _valid_characters(chars: Variant, active_party: Variant, owned_items
 			return false
 		active_set[str(aid)] = true
 
+	var seen_equipped_uids: Dictionary = {}
 	for cid: Variant in chars.keys():
 		if not cid is String or str(cid).is_empty() or str(cid).length() > 40:
 			return false
@@ -824,8 +1030,17 @@ static func _valid_characters(chars: Variant, active_party: Variant, owned_items
 			var item_v: Variant = eq.get(sk, "")
 			if not item_v is String or str(item_v).length() > 48:
 				return false
-			if not str(item_v).is_empty() and not owned_set.has(str(item_v)):
-				return false
+			var uid := str(item_v)
+			if not uid.is_empty():
+				if seen_equipped_uids.has(uid) or not inv_items.has(uid):
+					return false
+				var rec: Dictionary = inv_items[uid]
+				var tid := str(rec.get("template_id", ""))
+				if Equip.slot_of(tid) != sk or not Equip.can_class_equip(tid, str(c.class_id)):
+					return false
+				if str(rec.get("equipped_by", "")) != str(cid):
+					return false
+				seen_equipped_uids[uid] = str(cid)
 		if active_set.has(str(cid)) and str(c.assignment) != "active_party":
 			return false
 	return true
@@ -966,7 +1181,9 @@ static func valid_rpg(rpg: Dictionary) -> bool:
 		return false
 	if not _valid_projects(rpg.get("projects")):
 		return false
-	if not _valid_characters(rpg.get("characters"), rpg.get("active_party"), rpg.get("owned_items")):
+	if not _valid_inventory(rpg.get("inventory"), rpg.get("characters")):
+		return false
+	if not _valid_characters(rpg.get("characters"), rpg.get("active_party"), rpg.get("owned_items"), rpg.get("inventory")):
 		return false
 	for key: String in ENEMY_KEYS:
 		if not _is_int(rpg.kills.get(key), 0, 100000000):

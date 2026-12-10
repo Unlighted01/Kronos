@@ -9,6 +9,7 @@ const RpgState = preload("res://rpg/RpgState.gd")
 const Balance = preload("res://rpg/RpgBalance.gd")
 const Stats = preload("res://rpg/CharacterStats.gd")
 const Combat = preload("res://rpg/CombatResolver.gd")
+const Equip = preload("res://rpg/EquipmentCatalog.gd")
 const Gen = preload("res://rpg/CharacterGenerator.gd")
 const Enemy = preload("res://rpg/EnemyUnit.gd")
 
@@ -60,7 +61,7 @@ func _run() -> void:
 	state.rpg.highest_dungeon_cleared = 1
 	check("replace existing save", repo.save_state(state) == OK)
 	var loaded := repo.load_state(1000)
-	check("roundtrip preserves rpg v8 state", loaded.ok and int(loaded.state.rpg.version) == 8 and loaded.state.rpg.resources.wood == 7 and loaded.state.rpg.highest_dungeon_unlocked == 2 and loaded.state.rpg.selected_dungeon == 2 and loaded.state.rpg.phase == "safe")
+	check("roundtrip preserves rpg v9 state", loaded.ok and int(loaded.state.rpg.version) == 9 and loaded.state.rpg.resources.wood == 7 and loaded.state.rpg.highest_dungeon_unlocked == 2 and loaded.state.rpg.selected_dungeon == 2 and loaded.state.rpg.phase == "safe")
 	write(repo.directory.path_join("state.json"), "{broken")
 	var recovered := repo.load_state(1000)
 	check("corrupt primary recovers last valid backup", recovered.ok and recovered.source == "state.previous.json" and recovered.state.rpg.cottage_stage == 0)
@@ -143,7 +144,7 @@ func _run() -> void:
 	}
 	write(mig_v1_repo.directory.path_join("state.json"), JSON.stringify(v1_payload))
 	var mig1 := mig_v1_repo.load_state(2000)
-	check("v1 save migrates cleanly to v8 preserving level/xp across all 3 founders", mig1.ok and int(mig1.state.rpg.version) == 8 and mig1.state.rpg.phase == "safe" and int(mig1.state.rpg.kills.orc) == 5 and int(mig1.state.rpg.characters.founder_paladin.level) == 2 and int(mig1.state.rpg.characters.founder_ranger.level) == 2 and int(mig1.state.rpg.characters.founder_mage.xp) == 30)
+	check("v1 save migrates cleanly to v9 preserving level/xp across all 3 founders", mig1.ok and int(mig1.state.rpg.version) == 9 and mig1.state.rpg.phase == "safe" and int(mig1.state.rpg.kills.orc) == 5 and int(mig1.state.rpg.characters.founder_paladin.level) == 2 and int(mig1.state.rpg.characters.founder_ranger.level) == 2 and int(mig1.state.rpg.characters.founder_mage.xp) == 30)
 	check("migrated v1->v7 save persists cleanly", mig_v1_repo.save_state(mig1.state) == OK)
 
 	var mig_v2_repo := Repo.new(test_root.path_join("migrate_v2"))
@@ -158,7 +159,7 @@ func _run() -> void:
 	}
 	write(mig_v2_repo.directory.path_join("state.json"), JSON.stringify(v2_payload))
 	var mig2 := mig_v2_repo.load_state(2500)
-	check("v2 save migrates cleanly to v8 inheriting full gear_level=3 & snapping ui_scale 1.5->2.0", mig2.ok and int(mig2.state.rpg.version) == 8 and int(mig2.state.rpg.characters.founder_paladin.forge_tier) == 3 and int(mig2.state.rpg.characters.founder_ranger.forge_tier) == 3 and int(mig2.state.rpg.characters.founder_mage.forge_tier) == 3 and is_equal_approx(float(mig2.state.preferences.ui_scale), 2.0))
+	check("v2 save migrates cleanly to v9 inheriting full gear_level=3 & snapping ui_scale 1.5->2.0", mig2.ok and int(mig2.state.rpg.version) == 9 and int(mig2.state.rpg.characters.founder_paladin.forge_tier) == 3 and int(mig2.state.rpg.characters.founder_ranger.forge_tier) == 3 and int(mig2.state.rpg.characters.founder_mage.forge_tier) == 3 and is_equal_approx(float(mig2.state.preferences.ui_scale), 2.0))
 	check("migrated v2->v7 save persists cleanly", mig_v2_repo.save_state(mig2.state) == OK)
 
 	var mig_v3_repo := Repo.new(test_root.path_join("migrate_v3"))
@@ -173,7 +174,7 @@ func _run() -> void:
 	}
 	write(mig_v3_repo.directory.path_join("state.json"), JSON.stringify(v3_payload))
 	var mig3 := mig_v3_repo.load_state(3000)
-	check("v3 save migrates cleanly to v8 preserving progress & 9 plots", mig3.ok and int(mig3.state.rpg.version) == 8 and mig3.state.rpg.phase == "safe" and int(mig3.state.rpg.dungeon_clears) == 4 and int(mig3.state.rpg.highest_dungeon_unlocked) == 3 and str(mig3.state.rpg.plots.plot_2) == "town_hall" and mig3.state.rpg.plots.has("plot_8"))
+	check("v3 save migrates cleanly to v9 preserving progress & 9 plots", mig3.ok and int(mig3.state.rpg.version) == 9 and mig3.state.rpg.phase == "safe" and int(mig3.state.rpg.dungeon_clears) == 4 and int(mig3.state.rpg.highest_dungeon_unlocked) == 3 and str(mig3.state.rpg.plots.plot_2) == "town_hall" and mig3.state.rpg.plots.has("plot_8"))
 	check("migrated v3->v7 save persists cleanly", mig_v3_repo.save_state(mig3.state) == OK)
 
 	var mig_v4_repo := Repo.new(test_root.path_join("migrate_v4"))
@@ -188,7 +189,7 @@ func _run() -> void:
 	}
 	write(mig_v4_repo.directory.path_join("state.json"), JSON.stringify(v4_payload))
 	var mig4 := mig_v4_repo.load_state(3500)
-	check("v4 save migrates cleanly to v8 with 9 plots, 4 nodes & 3 founding heroes", mig4.ok and int(mig4.state.rpg.version) == 8 and mig4.state.rpg.nodes.size() == 4 and mig4.state.rpg.plots.size() == 9 and str(mig4.state.rpg.plots.plot_1) == "smithy" and str(mig4.state.preferences.camera_target) == "founder_paladin")
+	check("v4 save migrates cleanly to v9 with 9 plots, 4 nodes & 3 founding heroes", mig4.ok and int(mig4.state.rpg.version) == 9 and mig4.state.rpg.nodes.size() == 4 and mig4.state.rpg.plots.size() == 9 and str(mig4.state.rpg.plots.plot_1) == "smithy" and str(mig4.state.preferences.camera_target) == "founder_paladin")
 	check("migrated v4->v7 save persists cleanly", mig_v4_repo.save_state(mig4.state) == OK)
 
 	# Direct v5 -> v6 migration test (full M3-C save with equipped weapons, level 5, gear 4, ranger camera)
@@ -218,22 +219,24 @@ func _run() -> void:
 	write(mig_v5_repo.directory.path_join("state.json"), JSON.stringify(v5_payload))
 	var mig5 := mig_v5_repo.load_state(4000)
 	var m5_chars: Dictionary = mig5.state.rpg.characters
+	var m5_inv: Dictionary = mig5.state.rpg.inventory.items
 	var m5_ok: bool = (
-		mig5.ok and int(mig5.state.rpg.version) == 8
+		mig5.ok and int(mig5.state.rpg.version) == 9
 		and str(mig5.state.preferences.camera_target) == "founder_ranger"
 		and mig5.state.rpg.plots.size() == 9 and str(mig5.state.rpg.plots.plot_5) == ""
 		and mig5.state.rpg.buildings.size() == 4
 		and int(m5_chars.founder_paladin.level) == 5 and int(m5_chars.founder_paladin.xp) == 42 and int(m5_chars.founder_paladin.forge_tier) == 4
 		and int(m5_chars.founder_ranger.level) == 5 and int(m5_chars.founder_ranger.xp) == 42 and int(m5_chars.founder_ranger.forge_tier) == 4
 		and int(m5_chars.founder_mage.level) == 5 and int(m5_chars.founder_mage.xp) == 42 and int(m5_chars.founder_mage.forge_tier) == 4
-		and str(m5_chars.founder_paladin.equipment.weapon) == "sunforged_mace"
-		and str(m5_chars.founder_ranger.equipment.weapon) == "whisperwood_bow"
-		and str(m5_chars.founder_mage.equipment.weapon) == "azure_focus_staff"
+		and str(m5_inv.get(str(m5_chars.founder_paladin.equipment.weapon), {}).get("template_id", "")) == "sunforged_mace"
+		and str(m5_inv.get(str(m5_chars.founder_ranger.equipment.weapon), {}).get("template_id", "")) == "whisperwood_bow"
+		and str(m5_inv.get(str(m5_chars.founder_mage.equipment.weapon), {}).get("template_id", "")) == "azure_focus_staff"
+		and str(m5_inv.get(str(m5_chars.founder_paladin.equipment.armor), {}).get("template_id", "")) == "starter_iron_hauberk"
 		and "hardy" in m5_chars.founder_paladin.traits
 		and "precise" in m5_chars.founder_ranger.traits
 		and "arcane_gifted" in m5_chars.founder_mage.traits
 	)
-	check("M3-D v5->v7 migration inherits 100% level/xp/forge_tier, weapons, founder traits & camera target", m5_ok)
+	check("M3-D/F2 v5->v9 migration inherits 100% level/xp/forge_tier, weapons as item_uids, starter armor & camera target", m5_ok)
 	check("migrated v5->v7 save persists cleanly", mig_v5_repo.save_state(mig5.state) == OK)
 
 	# =========================================================================
@@ -463,9 +466,10 @@ func _run() -> void:
 	var pal_arm0 := int(shop.character_stats("founder_paladin").armor)
 	var rng_atk0 := int(shop.character_stats("founder_ranger").patk)
 	var mag_mp0 := int(shop.character_stats("founder_mage").mpow)
-	check("M3-D/F1 Sunforged Mace purchase spends 150G, auto-equips Alden (+8 PATK / +18 K=100 ARM)",
-		shop.buy_item("sunforged_mace") and not shop.buy_item("sunforged_mace")
+	check("M3-D/F2 Sunforged Mace purchase spends 150G, auto-equips Alden (+8 PATK / +18 K=100 ARM) & mints unique item_uid",
+		shop.buy_item("sunforged_mace")
 		and int(shop.data.resources.gold) == 350
+		and not shop.equipped_item_uid("founder_paladin", "weapon").is_empty()
 		and int(shop.character_stats("founder_paladin").patk) == pal_atk0 + 8
 		and int(shop.character_stats("founder_paladin").armor) == pal_arm0 + 18)
 	check("M3-D toggle_equip unequips and re-equips cleanly",
@@ -761,8 +765,8 @@ func _run() -> void:
 	write(mig_v6_repo.directory.path_join("state.json"), JSON.stringify({"schema_version": 6, "state": v6_state}))
 	var mig6 := mig_v6_repo.load_state(6000)
 	var m6_regs: Dictionary = mig6.state.rpg.campaign.regions if mig6.ok else {}
-	check("M3-E v6->v8 conservative migration unlocks R1-R3 (keeps R4 locked) and NEVER fabricates boss_defeated",
-		mig6.ok and int(mig6.state.rpg.version) == 8
+	check("M3-E v6->v9 conservative migration unlocks R1-R3 (keeps R4 locked) and NEVER fabricates boss_defeated",
+		mig6.ok and int(mig6.state.rpg.version) == 9
 		and str(mig6.state.rpg.world.active_world) == "town"
 		and str(mig6.state.rpg.world.region_id) == "orc_highlands"
 		and bool(m6_regs.goblin_forest.unlocked) and bool(m6_regs.orc_highlands.unlocked)
@@ -875,8 +879,8 @@ func _run() -> void:
 			var b: Dictionary = mig7.state.rpg.buildings[bid_v]
 			if str(b.type) == "barracks" and str(b.service.trainee_id) == "rec_v7" and str(b.service.target_class) == "ranger":
 				m7_brks_ok = true
-	check("Schema v7->v8 migration preserves all 5 buildings, expands to 9 plots & binds active trainee into Barracks #1",
-		mig7.ok and int(mig7.state.rpg.version) == 8
+	check("Schema v7->v9 migration preserves all 5 buildings, expands to 9 plots & binds active trainee into Barracks #1",
+		mig7.ok and int(mig7.state.rpg.version) == 9
 		and mig7.state.rpg.plots.size() == 9 and mig7.state.rpg.buildings.size() == 5
 		and int(mig7.state.rpg.buildings.bldg_cottage_0.stage) == 3
 		and m7_brks_ok and mig_v7_repo.save_state(mig7.state) == OK)
@@ -1086,14 +1090,174 @@ func _run() -> void:
 		and is_equal_approx(Combat.attack_cooldown(0.72, 5.00), 0.288)
 		and int(pal_c1.final_damage) == 100 and int(pal_c2.final_damage) == 108)
 
-	# 6. Explicit isolated F1 temporary armor bridge applies ONLY when armor slot is empty
+	# 6. F1 temporary armor bridge is RETIRED in F2 and replaced 1:1 by real T0 Starter Armor (zero invisible defense!)
 	var br_char := Format.make_character("f1_br", "TEST", "paladin", "normal", [], "recruit", "reserve", -1, 1, 0, 0)
 	var st_empty_arm := Stats.compute(br_char, {})
-	br_char.equipment.armor = "placeholder_f2_armor"
-	var st_has_arm := Stats.compute(br_char, {})
-	check("M3-F F1 temporary armor bridge is isolated and automatically deactivates when armor slot is populated",
-		bool(st_empty_arm.f1_armor_bridge_active) and not bool(st_has_arm.f1_armor_bridge_active)
-		and int(st_empty_arm.armor) == int(st_has_arm.armor) + int(Balance.F1_TEMP_ARMOR_BRIDGE.paladin.armor))
+	var f2_fresh := RpgState.new()
+	var st_alden_f2 := f2_fresh.character_stats("founder_paladin")
+	var st_lyra_f2 := f2_fresh.character_stats("founder_ranger")
+	var st_soren_f2 := f2_fresh.character_stats("founder_mage")
+	check("M3-F F2 retires F1 bridge (0 invisible defense on unequipped hero) & matches F1 stats 1:1 via T0 Starter Armor",
+		not Balance.F1_TEMP_ARMOR_BRIDGE_ENABLED
+		and not bool(st_empty_arm.f1_armor_bridge_active) and int(st_empty_arm.armor) == 12
+		and int(st_alden_f2.armor) == (12 + 28) and int(st_alden_f2.mres) == (8 + 16)
+		and int(st_lyra_f2.armor) == (5 + 12) and int(st_lyra_f2.mres) == (8 + 10)
+		and int(st_soren_f2.armor) == (4 + 10) and int(st_soren_f2.mres) == (14 + 16))
+
+	# =========================================================================
+	# M3-F PHASE F2: EQUIPMENT FOUNDATION, STARTER RECOVERY, TRANSFERS, STASH & v8->v9
+	# =========================================================================
+	# 1. Fresh heroes wear protected T0 Starter Armor (0 stash used); unequipping drops defense cleanly; protected from discard
+	var f2 := RpgState.new()
+	var alden_start_uid := f2.equipped_item_uid("founder_paladin", "armor")
+	check("M3-F F2 fresh founders equip protected T0 Starter Armor consuming 0 stash slots",
+		f2.stash_used() == 0 and f2.stash_capacity() == 36
+		and f2.equipped_item_template_id("founder_paladin", "armor") == "starter_iron_hauberk"
+		and f2.equipped_item_template_id("founder_ranger", "armor") == "starter_leather_jerkin"
+		and f2.equipped_item_template_id("founder_mage", "armor") == "starter_cloth_robe"
+		and not f2.can_discard_item(alden_start_uid))
+	var un_start := f2.unequip_slot("founder_paladin", "armor")
+	check("M3-F F2 Starter Armor is unequippable (removes defense honestly, moves to stash, stays protected from discard)",
+		un_start.get("ok", false) and f2.stash_used() == 1
+		and int(f2.character_stats("founder_paladin").armor) == 12
+		and not f2.can_discard_item(alden_start_uid)
+		and not f2.can_recover_starter_armor("founder_paladin"))
+	# Simulate missing starter armor -> safe recovery restores it once without infinite duplication!
+	f2.data.inventory.items.erase(alden_start_uid)
+	check("M3-F F2 safe starter armor recovery restores missing starter once and refuses duplicate recovery",
+		f2.can_recover_starter_armor("founder_paladin")
+		and bool(f2.recover_starter_armor("founder_paladin").get("ok", false))
+		and f2.equipped_item_template_id("founder_paladin", "armor") == "starter_iron_hauberk"
+		and int(f2.character_stats("founder_paladin").armor) == 40
+		and not f2.can_recover_starter_armor("founder_paladin"))
+
+	# 2. Newly graduated Barracks recruits automatically receive free T0 Starter Armor (no survivability drop!)
+	f2.add_resource("wood", 200); f2.add_resource("stone", 200); f2.add_resource("gold", 3000)
+	f2.advance_cottage("plot_0")
+	f2.advance_smithy("plot_1")
+	f2.advance_town_hall("plot_2")
+	f2.advance_barracks("plot_3")
+	var grad_civ := Gen.generate_civilian("civ_f2_grad", 404, [], f2.data)
+	grad_civ.assignment = "reserve"
+	f2.data.characters["civ_f2_grad"] = grad_civ
+	f2.start_training("civ_f2_grad", "paladin")
+	var g_sd := f2.start_dungeon()
+	f2.complete_dungeon(int(g_sd.clear_id))
+	check("M3-F F2 newly graduated Barracks Paladin automatically receives equipped T0 Starter Armor",
+		str(f2.character("civ_f2_grad").class_id) == "paladin"
+		and f2.equipped_item_template_id("civ_f2_grad", "armor") == "starter_iron_hauberk"
+		and int(f2.character_stats("civ_f2_grad").armor) >= 38)
+
+	# 3. Multi-copy purchases, Town Hall gate, 0-Gold charge on failure, Bulwark Crest usable by all trained classes
+	var no_th := RpgState.new()
+	no_th.add_resource("gold", 500)
+	var fail_th := no_th.buy_equipment("bulwark_crest", "founder_mage")
+	var fail_gold := no_th.buy_equipment("sunforged_mace", "founder_paladin") # succeeds (150G -> 350G)
+	no_th.data.resources.gold = 10
+	var fail_broke := no_th.buy_equipment("vanguard_warblade", "founder_paladin")
+	check("M3-F F2 failed purchases (missing Town Hall / insufficient Gold) charge 0 Gold cleanly",
+		not fail_th.get("ok", false) and str(fail_th.get("reason", "")) == "need_town_hall"
+		and fail_gold.get("ok", false)
+		and not fail_broke.get("ok", false) and str(fail_broke.get("reason", "")) == "need_gold"
+		and int(no_th.data.resources.gold) == 10)
+
+	var buy_b1 := f2.buy_equipment("bulwark_crest", "founder_mage")
+	var buy_b2 := f2.buy_equipment("bulwark_crest", "founder_ranger")
+	var b1_uid := str(buy_b1.get("uid", ""))
+	var b2_uid := str(buy_b2.get("uid", ""))
+	check("M3-F F2 multi-copy Bulwark Crest mints distinct UIDs and equips cleanly on Mage & Ranger",
+		buy_b1.get("ok", false) and buy_b2.get("ok", false) and b1_uid != b2_uid
+		and f2.equipped_item_uid("founder_mage", "accessory") == b1_uid
+		and f2.equipped_item_uid("founder_ranger", "accessory") == b2_uid
+		and f2.owned_count_for_template("bulwark_crest") == 2)
+
+	# 4. Atomic direct cross-hero transfer (no duplicate ownership, no item loss!)
+	var buy_plt := f2.buy_equipment("radiant_bastion_plate", "founder_paladin")
+	var plt_uid := str(buy_plt.get("uid", ""))
+	var xfer := f2.equip_item("civ_f2_grad", plt_uid)
+	check("M3-F F2 direct transfer moves Radiant Bastion Plate from Alden to graduated Paladin atomically",
+		buy_plt.get("ok", false) and xfer.get("ok", false)
+		and str(xfer.get("transferred_from", "")) == "founder_paladin"
+		and f2.equipped_item_uid("civ_f2_grad", "armor") == plt_uid
+		and f2.equipped_item_uid("founder_paladin", "armor").is_empty()
+		and str(f2.item_instance(plt_uid).get("equipped_by", "")) == "civ_f2_grad")
+	# Re-equip Alden's starter hauberk & verify preview_equip_delta
+	var delta_plt := f2.preview_equip_delta("founder_paladin", "armor", plt_uid)
+	check("M3-F F2 preview_equip_delta reports exact +55 HP / +62 ARM / +36 MRES non-mutating preview",
+		int(delta_plt.max_hp) == 55 and int(delta_plt.armor) == 62 and int(delta_plt.mres) == 36)
+
+	# 5. Full-stash (36/36) edge cases: blocks unequip & non-direct buy (0 Gold lost!), allows 0-delta stash swap & atomic hero swap!
+	var fs := RpgState.new()
+	fs.add_resource("wood", 100); fs.add_resource("stone", 100); fs.add_resource("gold", 20000)
+	fs.advance_cottage("plot_0")
+	fs.advance_smithy("plot_1")
+	fs.advance_town_hall("plot_2")
+	for _si: int in 36:
+		fs.buy_equipment("iron_signet_ring", "")
+	var gold_at_full := int(fs.data.resources.gold)
+	var buy_full_stash := fs.buy_equipment("iron_signet_ring", "")
+	var un_full := fs.unequip_slot("founder_paladin", "armor")
+	# Direct buy into EMPTY weapon slot succeeds even at 36/36 stash!
+	var buy_direct_full := fs.buy_equipment("vanguard_warblade", "founder_paladin")
+	# Stash-to-equipped swap at 36/36 succeeds (0 net stash change)!
+	var ring_in_stash := ""
+	for u_v: Variant in fs.inventory_items():
+		if str(fs.inventory_items()[u_v].get("equipped_by", "")).is_empty():
+			ring_in_stash = str(u_v)
+			break
+	var eq_empty_acc := fs.equip_item("founder_paladin", ring_in_stash) # stash 36 -> 35
+	fs.buy_equipment("hawkeye_charm", "") # stash back to 36/36!
+	var charm_uid := ""
+	for u_v: Variant in fs.inventory_items():
+		if str(fs.inventory_items()[u_v].get("template_id", "")) == "hawkeye_charm":
+			charm_uid = str(u_v)
+			break
+	var swap_at_full := fs.equip_item("founder_paladin", charm_uid) # 0-delta swap at 36/36!
+	# Atomic cross-hero swap at 36/36 (Paladin wears charm, Mage wears bulwark -> direct transfer swaps cleanly!)
+	var buy_mage_b := fs.buy_equipment("bulwark_crest", "founder_mage") # direct into empty acc slot at 36/36!
+	var mb_uid := str(buy_mage_b.get("uid", ""))
+	var xfer_swap_full := fs.equip_item("founder_paladin", mb_uid)
+	check("M3-F F2 full-stash (36/36) blocks unequip & stash-buy (0 Gold lost), allows direct-equip, stash-swap & atomic hero-swap",
+		fs.stash_used() == 36
+		and not buy_full_stash.get("ok", false) and str(buy_full_stash.get("reason", "")) == "stash_full"
+		and not un_full.get("ok", false) and str(un_full.get("reason", "")) == "stash_full"
+		and buy_direct_full.get("ok", false) and int(fs.data.resources.gold) == gold_at_full - 80 - 100 - 200
+		and eq_empty_acc.get("ok", false) and swap_at_full.get("ok", false)
+		and xfer_swap_full.get("ok", false) and bool(xfer_swap_full.get("swapped", false))
+		and fs.equipped_item_uid("founder_paladin", "accessory") == mb_uid
+		and fs.equipped_item_uid("founder_mage", "accessory") == charm_uid)
+
+	# 6. Direct Schema v8 -> v9 migration + strict idempotency + disk reload + validator rejects bad ownership
+	var mig_v8_repo := Repo.new(test_root.path_join("migrate_v8"))
+	DirAccess.make_dir_recursive_absolute(mig_v8_repo.directory)
+	var v8_state := Format.fresh(7000)
+	v8_state.rpg.version = 8
+	v8_state.rpg.erase("inventory")
+	v8_state.rpg.owned_items = ["sunforged_mace", "whisperwood_bow", "azure_focus_staff"]
+	v8_state.rpg.characters.founder_paladin.equipment = {"weapon": "sunforged_mace", "armor": "", "accessory": ""}
+	v8_state.rpg.characters.founder_paladin.forge_tier = 4
+	v8_state.rpg.characters.founder_ranger.equipment = {"weapon": "whisperwood_bow", "armor": "", "accessory": ""}
+	v8_state.rpg.characters.founder_mage.equipment = {"weapon": "azure_focus_staff", "armor": "", "accessory": ""}
+	write(mig_v8_repo.directory.path_join("state.json"), JSON.stringify({"schema_version": 8, "state": v8_state}))
+	var mig8 := mig_v8_repo.load_state(7000)
+	var mig8_twice := Format.migrate_v8(mig8.state) if mig8.ok else {}
+	var m8_items: Dictionary = mig8.state.rpg.inventory.items if mig8.ok else {}
+	var m8_twice_items: Dictionary = mig8_twice.rpg.inventory.items if not mig8_twice.is_empty() else {}
+	check("M3-F F2 Schema v8->v9 migration preserves legacy weapons, forge_tier=4, grants Starter Armor & is strictly idempotent",
+		mig8.ok and int(mig8.state.rpg.version) == 9
+		and m8_items.size() == 6 and m8_twice_items.size() == 6
+		and int(mig8.state.rpg.characters.founder_paladin.forge_tier) == 4
+		and str(m8_items[str(mig8.state.rpg.characters.founder_paladin.equipment.weapon)].template_id) == "sunforged_mace"
+		and str(m8_items[str(mig8.state.rpg.characters.founder_paladin.equipment.armor)].template_id) == "starter_iron_hauberk"
+		and mig_v8_repo.save_state(mig8.state) == OK and mig_v8_repo.load_state(7000).ok)
+
+	var bad_dup := Format.fresh(7100)
+	var dup_uid := str(bad_dup.rpg.characters.founder_paladin.equipment.armor)
+	bad_dup.rpg.characters.founder_ranger.equipment.armor = dup_uid
+	var bad_dangling := Format.fresh(7100)
+	bad_dangling.rpg.characters.founder_paladin.equipment.weapon = "itm_nonexistent"
+	check("M3-F F2 StateFormat v9 validator rejects duplicate equipped UID & dangling equipment reference",
+		not Format.valid(bad_dup) and not Format.valid(bad_dangling))
 
 	# Catalog, bounds & lease
 	var catalog := Catalog.new()

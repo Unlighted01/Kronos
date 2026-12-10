@@ -785,6 +785,37 @@ func _run() -> void:
 	world.projectiles.clear()
 	check("M3-F F1 projectile pool enforces MAX_PROJECTILES=32 hard bound with zero leaks", capped_proj and world.projectiles.is_empty())
 
+	# 17c. M3-F Phase F2: Live Smithy Shop, C EQUIP Slot Picker, Paper-Doll Armor Switching & 8-Atlas Check
+	var f2_snap: Dictionary = app.rpg.data.duplicate(true)
+	app.rpg.add_resource("gold", 800)
+	view.open_management_screen("smithy", "founder_paladin")
+	view.panel.handle_click(view.panel.BTN_SMTH_TAB_SHOP.get_center())
+	view.panel.handle_click(view.panel.BTN_SHOP_ARM.get_center())
+	var shop_tab_ok: bool = view.panel.smithy_tab == 1 and view.panel.shop_slot_filter == "armor"
+	# Buy Knights Plate Mail (row 0 in ARM filter) -> auto-equips on Alden & upgrades paper-doll armor paladin_t1 -> paladin_t2!
+	var pal_arm_before := int(app.rpg.character_stats("founder_paladin").armor)
+	view.panel.handle_click(view.panel._shop_buy_rect(0).get_center())
+	var bought_plate: bool = app.rpg.equipped_item_template_id("founder_paladin", "armor") == "knights_plate_mail"
+	var pal_arm_after := int(app.rpg.character_stats("founder_paladin").armor)
+	var pd_t2: Dictionary = world._hero_paperdoll_layers(app.rpg.character("founder_paladin"), "paladin", "")
+	# Open C (EQUIP) -> click Armor slot -> open inline picker -> click UNEQUIP -> paper-doll armor clears to ""!
+	view.open_management_screen("character", "founder_paladin")
+	view.panel.handle_click(view.panel._char_tab_rect(1).get_center())
+	view.panel.handle_click(view.panel._char_equip_slot_rect(1).get_center())
+	var picker_opened: bool = view.panel.equip_picker_slot == "armor"
+	view.panel.handle_click(view.panel.BTN_PICK_UNEQUIP.get_center())
+	var pd_unarmored: Dictionary = world._hero_paperdoll_layers(app.rpg.character("founder_paladin"), "paladin", "")
+	check("M3-F F2 Smithy SHOP buys Knights Plate Mail, updates live paper-doll (paladin_t2) & C EQUIP unequip clears armor layer within <= 8 atlases",
+		shop_tab_ok and bought_plate and pal_arm_after == pal_arm_before + (42 - 28)
+		and str(pd_t2.armor) == "paladin_t2" and picker_opened
+		and app.rpg.equipped_item_uid("founder_paladin", "armor").is_empty()
+		and str(pd_unarmored.armor).is_empty()
+		and app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
+	app._action("escape")
+	app.rpg.data = f2_snap.duplicate(true)
+	world.refresh_buildings()
+	world.refresh_equipment()
+
 	# 18. Inactive mode releases presentation & all textures, then restores cleanly (including camera preference!)
 	app._action("inactive")
 	await process_frame
@@ -793,13 +824,14 @@ func _run() -> void:
 	await process_frame
 	check("restore rebuilds all 4 buildings, camera follow pref (founder_ranger), stage selection & calm pref", is_instance_valid(app.presentation) and app.presentation.world.props["herb_cauldron"].visible and app.presentation.world.camera_mode == "follow" and app.presentation.world.camera_target == "founder_ranger" and int(app.rpg.data.selected_dungeon) == 2 and app.presentation.reduced_motion)
 
-	# 19. Disk persistence check (Schema v8)
+	# 19. Disk persistence check (Schema v9)
 	app._save_checkpoint()
 	var repo := Repo.new(app.argument("--profile-root", "user://kronos-rpg"))
 	var saved := repo.load_state(int(Time.get_unix_time_from_system()))
-	check("disk save preserves v8 characters, progression, 9 plots, buildings, world state, items & camera preferences",
-		saved.ok and int(saved.state.rpg.version) == 8
+	check("disk save preserves v9 characters, inventory items, progression, 9 plots, buildings, world state & camera preferences",
+		saved.ok and int(saved.state.rpg.version) == 9
 		and saved.state.rpg.characters.size() == 3
+		and saved.state.rpg.inventory.items.size() >= 4
 		and saved.state.rpg.plots.size() == 9
 		and saved.state.rpg.buildings.size() >= 5
 		and str(saved.state.rpg.world.active_world) == "town"

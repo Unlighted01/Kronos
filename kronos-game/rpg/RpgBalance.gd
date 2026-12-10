@@ -138,10 +138,11 @@ const CLASS_SPECS := {
 	}
 }
 
-## TEMPORARY F1 DEFENSIVE BRIDGE — EXPLICIT, ISOLATED, REMOVABLE WHEN F2 ARMOR ITEMS LAUNCH!
-## Applied inside CharacterStats.compute() ONLY while character.equipment.armor is empty,
-## preventing unfair early/mid-game wipes under K=100 before F2 Armor slot items exist.
-const F1_TEMP_ARMOR_BRIDGE_ENABLED := true
+## F1 TEMPORARY ARMOR BRIDGE — RETIRED IN PHASE F2!
+## Replaced 1:1 by equippable, protected T0 Starter Armor items in EquipmentCatalog.gd
+## (Squire Iron Hauberk +28/+16, Scout Leather Jerkin +12/+10, Apprentice Cloth Robe +10/+16).
+## Kept as reference constants only; disabled so unequipped heroes never receive invisible defenses.
+const F1_TEMP_ARMOR_BRIDGE_ENABLED := false
 const F1_TEMP_ARMOR_BRIDGE := {
 	"paladin": {"armor": 28, "mres": 16},
 	"ranger": {"armor": 12, "mres": 10},
