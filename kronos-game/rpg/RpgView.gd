@@ -120,6 +120,7 @@ func _ready() -> void:
 	panel.forge_character_requested.connect(_on_forge_character)
 	panel.item_action_for_char_requested.connect(_on_item_action_for_char)
 	panel.buy_equipment_requested.connect(_on_buy_equipment)
+	panel.buy_wares_requested.connect(_on_buy_wares)
 	panel.equip_item_requested.connect(_on_equip_item)
 	panel.unequip_slot_requested.connect(_on_unequip_slot)
 	panel.recover_starter_requested.connect(_on_recover_starter)
@@ -486,6 +487,20 @@ func _on_buy_equipment(template_id: String, char_id: String) -> void:
 		var verb := "EQUIPPED" if not eq_by.is_empty() else "STASHED"
 		var anchor: Vector2 = world.hero.position if world.hero != null else Vector2(120, 114)
 		world._add_popup(anchor + Vector2(0, -36), "%s %s" % [verb, str(tpl.get("short", template_id))], Equip.rarity_color(str(tpl.get("rarity", "normal"))))
+		_sync_hud()
+
+func _on_buy_wares(slot_idx: int, char_id: String) -> void:
+	if state == null:
+		return
+	var res: Dictionary = state.buy_wares(slot_idx, char_id)
+	if res.get("ok", false) and world != null:
+		world.refresh_equipment()
+		var tpl: Dictionary = Equip.template(str(res.get("template_id", "")))
+		var rar := str(res.get("rarity", "normal"))
+		var eq_by := str(res.get("equipped_by", ""))
+		var verb := "EQUIPPED" if not eq_by.is_empty() else "STASHED"
+		var anchor: Vector2 = world.hero.position if world.hero != null else Vector2(120, 114)
+		world._add_popup(anchor + Vector2(0, -36), "%s %s" % [verb, str(tpl.get("short", "ITEM"))], Equip.rarity_color(rar))
 		_sync_hud()
 
 func _on_equip_item(char_id: String, item_uid: String) -> void:

@@ -21,6 +21,12 @@ const PALADIN_ATTACK02_COEFF := 1.08
 const BLOOD_BOLT_COEFF := 0.65
 const HELLFIRE_WAVE_COEFF := 0.55
 
+const SIG_SUNDER_DEF_THRESHOLD := 40.0
+const SIG_SUNDER_PEN_BONUS := 0.08
+const SIG_EXECUTIONER_HP_RATIO := 0.35
+const SIG_EXECUTIONER_DMG_MULT := 1.10
+const SIG_BULWARK_RESOLVE_MULT := 0.85
+
 static func clamp_penetration(pen: float) -> float:
 	return clampf(pen, 0.0, PENETRATION_CAP)
 
@@ -98,17 +104,28 @@ static func resolve_hit(ctx: Dictionary, rng: RandomNumberGenerator = null) -> D
 	var raw_post_crit := raw_pre_crit * crit_dmg if is_crit else raw_pre_crit
 
 	# Step 5-6: Strictly isolated penetration & K=100 hyperbolic defense mitigation
+	var atk_sigs: Array = ctx.get("attacker_signatures", atk.get("signatures", []))
+	var def_sigs: Array = ctx.get("defender_signatures", def_st.get("signatures", []))
+	var sigs_triggered: Array[String] = []
 	var pen_used := 0.0
 	var eff_def := 0.0
 	var mit_mult := 1.0
 	if damage_type == "magic":
 		var mres := maxf(0.0, float(def_st.get("mres", 0.0)))
-		pen_used = clamp_penetration(float(ctx.get("magic_pen", atk.get("magic_pen", 0.0))))
+		var raw_pen := float(ctx.get("magic_pen", atk.get("magic_pen", 0.0)))
+		if "sunder_edge" in atk_sigs and mres > SIG_SUNDER_DEF_THRESHOLD:
+			raw_pen += SIG_SUNDER_PEN_BONUS
+			sigs_triggered.append("sunder_edge")
+		pen_used = clamp_penetration(raw_pen)
 		eff_def = effective_defense(mres, pen_used)
 		mit_mult = mitigation_multiplier(eff_def)
 	elif damage_type == "physical":
 		var armor := maxf(0.0, float(def_st.get("armor", def_st.get("def", 0.0))))
-		pen_used = clamp_penetration(float(ctx.get("armor_pen", atk.get("armor_pen", 0.0))))
+		var raw_pen := float(ctx.get("armor_pen", atk.get("armor_pen", 0.0)))
+		if "sunder_edge" in atk_sigs and armor > SIG_SUNDER_DEF_THRESHOLD:
+			raw_pen += SIG_SUNDER_PEN_BONUS
+			sigs_triggered.append("sunder_edge")
+		pen_used = clamp_penetration(raw_pen)
 		eff_def = effective_defense(armor, pen_used)
 		mit_mult = mitigation_multiplier(eff_def)
 	# True damage leaves eff_def = 0.0, pen_used = 0.0, mit_mult = 1.0
@@ -116,13 +133,22 @@ static func resolve_hit(ctx: Dictionary, rng: RandomNumberGenerator = null) -> D
 	# Step 7-8: Explicit immunity, temporary damage modifiers, shields & final integer rounding
 	var shield := maxi(0, int(ctx.get("defender_shield", 0)))
 	var immune := bool(ctx.get("defender_immune", false))
+	var damage_dealt_mult := maxf(0.0, float(ctx.get("damage_dealt_mult", 1.0)))
+	var defender_hp_ratio := float(ctx.get("defender_hp_ratio", 1.0))
+	if "executioner" in atk_sigs and defender_hp_ratio < SIG_EXECUTIONER_HP_RATIO:
+		damage_dealt_mult *= SIG_EXECUTIONER_DMG_MULT
+		sigs_triggered.append("executioner")
 	var dmg_taken_mult := maxf(0.0, float(ctx.get("dmg_taken_mult", 1.0)))
+	var attack_tag := str(ctx.get("attack_tag", ""))
+	if "bulwark_resolve" in def_sigs and attack_tag == "hellfire_wave":
+		dmg_taken_mult *= SIG_BULWARK_RESOLVE_MULT
+		sigs_triggered.append("bulwark_resolve")
 	var shield_absorbed := 0
 	var remaining_shield := shield
 	var final_damage := 0
 
-	if not immune and raw_post_crit > 0.0 and dmg_taken_mult > 0.0:
-		var mitigated := raw_post_crit * mit_mult * dmg_taken_mult
+	if not immune and raw_post_crit > 0.0 and damage_dealt_mult > 0.0 and dmg_taken_mult > 0.0:
+		var mitigated := raw_post_crit * mit_mult * damage_dealt_mult * dmg_taken_mult
 		var pre_shield := maxi(1, int(roundf(mitigated)))
 		shield_absorbed = mini(shield, pre_shield)
 		remaining_shield = shield - shield_absorbed
@@ -140,5 +166,6 @@ static func resolve_hit(ctx: Dictionary, rng: RandomNumberGenerator = null) -> D
 		"shield_absorbed": shield_absorbed,
 		"remaining_shield": remaining_shield,
 		"immune": immune,
+		"signatures_triggered": sigs_triggered,
 		"final_damage": final_damage
 	}

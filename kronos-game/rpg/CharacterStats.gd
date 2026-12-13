@@ -64,13 +64,18 @@ static func compute(char_dict: Dictionary, rpg_data: Dictionary = {}) -> Diction
 	var eq_mpen := 0.0
 	var eq_crit := 0.0
 	var eq_cdmg := 0.0
+	var signatures: Array[String] = []
 	for slot_key: String in ["weapon", "armor", "accessory"]:
 		var ref_id := str(eq_dict.get(slot_key, ""))
 		if ref_id.is_empty():
 			continue
 		var st_src: Dictionary = {}
 		if inv_items.has(ref_id) and inv_items[ref_id] is Dictionary:
-			st_src = Equip.instance_stats(inv_items[ref_id])
+			var inst_rec: Dictionary = inv_items[ref_id]
+			st_src = Equip.instance_stats(inst_rec)
+			for sig_id: String in Equip.instance_signatures(inst_rec):
+				if not (sig_id in signatures):
+					signatures.append(sig_id)
 		elif Equip.has_template(ref_id):
 			st_src = Equip.template(ref_id).get("stats", {})
 		elif Balance.ITEM_CATALOG.has(ref_id):
@@ -136,6 +141,7 @@ static func compute(char_dict: Dictionary, rpg_data: Dictionary = {}) -> Diction
 		"attack_speed": attack_speed,
 		"armor_pen": armor_pen,
 		"magic_pen": magic_pen,
+		"signatures": signatures,
 		"f1_armor_bridge_active": false,
 		"walk_speed": walk_speed,
 		"safe_walk_speed": safe_walk_speed,

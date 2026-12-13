@@ -916,6 +916,8 @@ func _step_projectiles(delta: float) -> void:
 						"damage_type": dtype,
 						"armor_pen": float(proj.get("armor_pen", 0.0)),
 						"magic_pen": float(proj.get("magic_pen", 0.0)),
+						"attacker_signatures": proj.get("signatures", []),
+						"defender_hp_ratio": float(enemy.hp) / float(maxi(1, enemy.max_hp)),
 						"can_crit": false
 					})
 					var dealt: int = enemy.apply_resolved_damage(int(hit_res.final_damage), float(proj.dir))
@@ -1010,6 +1012,7 @@ func _on_unit_strike(clip_name: String, facing_dir: float, unit: Hero) -> void:
 			"damage_type": str(roll.damage_type),
 			"armor_pen": float(roll.get("armor_pen", 0.0)),
 			"magic_pen": float(roll.get("magic_pen", 0.0)),
+			"signatures": roll.get("signatures", []),
 			"crit": bool(roll.crit),
 			"kind": "arcane" if is_magic else "arrow",
 			"life": 0.90
@@ -1066,7 +1069,8 @@ func _on_unit_strike(clip_name: String, facing_dir: float, unit: Hero) -> void:
 				target = enemy
 	if target != null:
 		var coeff := Combat.paladin_melee_coeff(clip_name)
-		var hit_res: Dictionary = state.resolve_character_hit(cid, target.stats, coeff)
+		var hp_ratio := float(target.hp) / float(maxi(1, target.max_hp))
+		var hit_res: Dictionary = state.resolve_character_hit(cid, target.stats, coeff, -1, "", {"defender_hp_ratio": hp_ratio})
 		var dealt: int = target.apply_resolved_damage(int(hit_res.final_damage), facing_dir)
 		var is_crit := bool(hit_res.crit)
 		if is_crit or clip_name == "attack02":
@@ -1088,10 +1092,10 @@ func _finish_groundbreak(plot_id: String) -> void:
 		_spawn_vfx("sparkle_burst", Vector2(px, REAR_Y - 22.0), false, Color("ffe28a"))
 		world_changed.emit()
 
-func _apply_damage_to_hero(unit: Hero, raw_damage: int, knock_dir: float, damage_type := "physical", heavy_vfx := false) -> void:
+func _apply_damage_to_hero(unit: Hero, raw_damage: int, knock_dir: float, damage_type := "physical", heavy_vfx := false, attack_tag := "") -> void:
 	if not is_instance_valid(unit) or not unit.alive:
 		return
-	var dealt: int = state.damage_character(unit.char_id, raw_damage, damage_type)
+	var dealt: int = state.damage_character(unit.char_id, raw_damage, damage_type, {"attack_tag": attack_tag})
 	var new_hp := int(state.character(unit.char_id).get("hp", 0))
 	unit.take_hit(knock_dir, new_hp)
 	_spawn_vfx("crit_impact" if heavy_vfx else "hit_slash", unit.position + Vector2(0, -14), knock_dir < 0.0, Color("c896ff") if damage_type == "magic" else Color("ff8078"))
@@ -1133,7 +1137,7 @@ func _on_enemy_special(enemy: Node2D, special_kind: String, target: Node2D, raw_
 		for u: Hero in party_members():
 			if u.alive and absf(u.position.x - enemy.position.x) <= 135.0:
 				var dir := -1.0 if u.position.x <= enemy.position.x else 1.0
-				_apply_damage_to_hero(u, wave_dmg, dir, "magic", true)
+				_apply_damage_to_hero(u, wave_dmg, dir, "magic", true, "hellfire_wave")
 
 func _on_enemy_died(enemy: Node2D) -> void:
 	if not is_instance_valid(enemy):

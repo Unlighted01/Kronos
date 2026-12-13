@@ -208,6 +208,42 @@ static func fresh_inventory() -> Dictionary:
 		"items": {}
 	}
 
+static func fresh_wares() -> Dictionary:
+	return {
+		"seed": randi() % 2147483646 + 1,
+		"refresh_index": 0,
+		"clears_since_refresh": 0,
+		"stock": []
+	}
+
+static func _valid_wares(wares: Variant) -> bool:
+	if wares == null:
+		return true  # optional (F2 saves)
+	if not wares is Dictionary:
+		return false
+	if not _is_int(wares.get("seed"), 1, 2147483647):
+		return false
+	if not _is_int(wares.get("refresh_index"), 0, 10000000):
+		return false
+	if not _is_int(wares.get("clears_since_refresh"), 0, 50):
+		return false
+	var stock: Variant = wares.get("stock")
+	if not stock is Array or stock.size() > Equip.WARES_SLOTS:
+		return false
+	for s_v: Variant in stock:
+		if not s_v is Dictionary:
+			return false
+		var tid := str(s_v.get("template_id", ""))
+		if not Equip.has_template(tid) or bool(Equip.template(tid).get("starter", false)) or not bool(Equip.template(tid).get("shop", false)):
+			return false
+		if not Equip.WARES_WEIGHTS.has(str(s_v.get("rarity", ""))):
+			return false
+		if not _is_int(s_v.get("gen_seed"), 0, 4294967295) or not _is_int(s_v.get("price"), 1, 100000):
+			return false
+		if not s_v.get("sold") is bool:
+			return false
+	return true
+
 static func sync_owned_items_mirror(rpg: Dictionary) -> void:
 	var seen: Dictionary = {}
 	var out: Array = []
@@ -262,6 +298,7 @@ static func fresh_rpg() -> Dictionary:
 		"next_building_seq": 1,
 		"projects": {},
 		"inventory": fresh_inventory(),
+		"wares": fresh_wares(),
 		"owned_items": [],
 		"cottage_stage": 0,
 		"smithy_stage": 0,
@@ -639,6 +676,8 @@ static func migrate_v8(state: Dictionary) -> Dictionary:
 		inv.capacity = clampi(int(existing_inv.get("capacity", Equip.STASH_CAPACITY)), 1, 200)
 		inv.items = (existing_inv.items as Dictionary).duplicate(true)
 	rpg.inventory = inv
+	if not (rpg.get("wares") is Dictionary):
+		rpg.wares = fresh_wares()
 
 	var _alloc_uid := func() -> String:
 		var seq := maxi(1, int(inv.get("next_uid", 1)))
@@ -951,6 +990,8 @@ static func _valid_inventory(inventory: Variant, chars: Variant) -> bool:
 			return false
 		if not rec.get("locked", false) is bool:
 			return false
+		if not Equip.valid_instance(rec):
+			return false
 		var owner_id := str(rec.get("equipped_by", ""))
 		if owner_id.is_empty():
 			stash_count += 1
@@ -1182,6 +1223,8 @@ static func valid_rpg(rpg: Dictionary) -> bool:
 	if not _valid_projects(rpg.get("projects")):
 		return false
 	if not _valid_inventory(rpg.get("inventory"), rpg.get("characters")):
+		return false
+	if not _valid_wares(rpg.get("wares")):
 		return false
 	if not _valid_characters(rpg.get("characters"), rpg.get("active_party"), rpg.get("owned_items"), rpg.get("inventory")):
 		return false

@@ -10,6 +10,7 @@ const Balance = preload("res://rpg/RpgBalance.gd")
 const Stats = preload("res://rpg/CharacterStats.gd")
 const Combat = preload("res://rpg/CombatResolver.gd")
 const Equip = preload("res://rpg/EquipmentCatalog.gd")
+const ItemGen = preload("res://rpg/ItemGenerator.gd")
 const Gen = preload("res://rpg/CharacterGenerator.gd")
 const Enemy = preload("res://rpg/EnemyUnit.gd")
 
@@ -1258,6 +1259,226 @@ func _run() -> void:
 	bad_dangling.rpg.characters.founder_paladin.equipment.weapon = "itm_nonexistent"
 	check("M3-F F2 StateFormat v9 validator rejects duplicate equipped UID & dangling equipment reference",
 		not Format.valid(bad_dup) and not Format.valid(bad_dangling))
+
+	# =========================================================================
+	# M3-F PHASE F3: ITEM RARITY, BOUNDED AFFIXES, SIGNATURES & SMITHY WARES
+	# =========================================================================
+	# 1. Determinism (same seed -> byte-identical; different seeds -> diverge) & starter/Unique refusal
+	var ig_a := ItemGen.generate("itm_det_1", "sunforged_mace", "epic", 98765, "wares")
+	var ig_b := ItemGen.generate("itm_det_1", "sunforged_mace", "epic", 98765, "wares")
+	var ig_c := ItemGen.generate("itm_det_2", "sunforged_mace", "epic", 12345, "wares")
+	var g_uniq := ItemGen.generate("itm_u", "sunforged_mace", "unique", 777, "wares")
+	var g_starter := ItemGen.generate("itm_s", "starter_iron_hauberk", "rare", 777, "wares")
+	check("M3-F F3 ItemGenerator is strictly deterministic, diverges on distinct seeds, and refuses Unique & starter templates",
+		not ig_a.is_empty() and JSON.stringify(ig_a) == JSON.stringify(ig_b)
+		and JSON.stringify(ig_a.gen) != JSON.stringify(ig_c.gen)
+		and g_uniq.is_empty() and g_starter.is_empty()
+		and Equip.valid_instance(ig_a))
+
+	# 2. 10,000-roll distribution across rarities x templates: 0 illegal affixes, 0 dead class rolls, 0 dupes, 0 Unique, all in bounds
+	var illegal_count := 0
+	var dupe_stat_count := 0
+	var out_of_band_count := 0
+	var bad_valid_count := 0
+	var rate_scaled_count := 0
+	var sig_mismatch_count := 0
+	var rar_list := ["normal", "rare", "epic", "legendary"]
+	var tpl_list: Array = Equip.SHOP_ORDER
+	for roll_i: int in 10000:
+		var rar: String = rar_list[roll_i % rar_list.size()]
+		var tid: String = str(tpl_list[(roll_i * 7) % tpl_list.size()])
+		var item_r := ItemGen.generate("itm_r_%d" % roll_i, tid, rar, roll_i * 31 + 17, "test")
+		if item_r.is_empty() or not Equip.valid_instance(item_r):
+			bad_valid_count += 1
+			continue
+		var rule: Dictionary = Equip.RARITY_RULES[rar]
+		var band: Array = rule.band
+		var rm := float(item_r.roll_mult)
+		if rm < float(band[0]) - 0.0001 or rm > float(band[1]) + 0.0001:
+			out_of_band_count += 1
+		var affs: Array = item_r.affixes
+		if affs.size() != int(rule.affixes):
+			out_of_band_count += 1
+		var seen_stats: Dictionary = {}
+		for af: Dictionary in affs:
+			var aid := str(af.id)
+			if not Equip.affix_legal_for_template(aid, tid):
+				illegal_count += 1
+			var st_k := str(Equip.AFFIXES[aid].stat)
+			if seen_stats.has(st_k):
+				dupe_stat_count += 1
+			seen_stats[st_k] = true
+			var rng_bounds: Array = Equip.affix_roll_range(aid, tid)
+			var is_pct := bool(Equip.AFFIXES[aid].pct)
+			var lo := float(rng_bounds[0]) / 100.0 if is_pct else float(rng_bounds[0])
+			var hi := float(rng_bounds[1]) / 100.0 if is_pct else float(rng_bounds[1])
+			var v := float(af.value)
+			if rng_bounds.size() < 2 or v < lo - 0.0001 or v > hi + 0.0001:
+				out_of_band_count += 1
+		# Verify rate stats on template are NEVER scaled by roll_mult
+		if rar == "normal" and affs.is_empty():
+			var base_st: Dictionary = Equip.template(tid).stats
+			var inst_st: Dictionary = Equip.instance_stats(item_r)
+			for rk: String in ["crit_add", "crit_dmg_add", "attack_speed_pct", "armor_pen_pct", "magic_pen_pct"]:
+				if not is_equal_approx(float(base_st.get(rk, 0.0)), float(inst_st.get(rk, 0.0))):
+					rate_scaled_count += 1
+		var sig_id := str(item_r.get("signature_effect", ""))
+		if bool(rule.signature):
+			if sig_id.is_empty() or not (sig_id in Equip.legal_signatures(tid)):
+				sig_mismatch_count += 1
+		elif not sig_id.is_empty():
+			sig_mismatch_count += 1
+	check("M3-F F3 10,000-roll audit: 0 illegal/dead affixes, 0 dup stats, 0 out-of-band rolls, 0 rate-stat scaling, 100% valid",
+		illegal_count == 0 and dupe_stat_count == 0 and out_of_band_count == 0
+		and bad_valid_count == 0 and rate_scaled_count == 0 and sig_mismatch_count == 0)
+
+	# 3. Worst-case stat cap proofs (max Legendary affixes stay safely below F1 hard ceilings)
+	var cap_rpg := RpgState.new()
+	var leg_bow := {
+		"uid": "itm_cap_bow", "template_id": "gale_longbow", "rarity": "legendary",
+		"origin": "generated", "item_level": 2, "enhance_level": 0, "roll_mult": 1.24,
+		"affixes": [{"id": "of_haste", "value": 0.08}, {"id": "of_precision", "value": 0.05}],
+		"signature_effect": "sunder_edge",
+		"gen": {"seed": 1, "v": Equip.GEN_VERSION},
+		"equipped_by": "founder_ranger", "source": "test", "starter_owner": "", "locked": false
+	}
+	var leg_acc := {
+		"uid": "itm_cap_acc", "template_id": "hunters_charm", "rarity": "legendary",
+		"origin": "generated", "item_level": 2, "enhance_level": 0, "roll_mult": 1.24,
+		"affixes": [{"id": "of_haste", "value": 0.08}, {"id": "of_precision", "value": 0.05}],
+		"signature_effect": "executioner",
+		"gen": {"seed": 2, "v": Equip.GEN_VERSION},
+		"equipped_by": "founder_ranger", "source": "test", "starter_owner": "", "locked": false
+	}
+	cap_rpg.data.inventory.items["itm_cap_bow"] = leg_bow
+	cap_rpg.data.inventory.items["itm_cap_acc"] = leg_acc
+	cap_rpg.data.characters.founder_ranger.equipment.weapon = "itm_cap_bow"
+	cap_rpg.data.characters.founder_ranger.equipment.accessory = "itm_cap_acc"
+	cap_rpg.data.characters.founder_ranger.traits = ["agile", "precise"]
+	var cap_st := Stats.compute(cap_rpg.data.characters.founder_ranger, cap_rpg.data)
+	check("M3-F F3 worst-case Legendary Ranger stays safely below F1 ceilings (ASPD < 2.50x, Crit < 65%, Pen <= 50%) & collects signatures",
+		float(cap_st.attack_speed) <= 1.65 and float(cap_st.attack_speed) < Combat.ATTACK_SPEED_MAX
+		and float(cap_st.crit_chance) <= 0.45 and float(cap_st.crit_chance) < Combat.CRIT_CHANCE_CAP
+		and float(cap_st.armor_pen) <= Combat.PENETRATION_CAP
+		and "sunder_edge" in cap_st.signatures and "executioner" in cap_st.signatures)
+
+	# 4. Legendary Signatures in CombatResolver (sunder_edge, executioner, bulwark_resolve)
+	var sig_sun_hi := Combat.resolve_hit({
+		"attacker_stats": {"patk": 100, "armor_pen": 0.12, "signatures": ["sunder_edge"]},
+		"defender_stats": {"armor": 80}, "damage_type": "physical", "can_crit": false
+	})
+	var sig_sun_lo := Combat.resolve_hit({
+		"attacker_stats": {"patk": 100, "armor_pen": 0.12, "signatures": ["sunder_edge"]},
+		"defender_stats": {"armor": 30}, "damage_type": "physical", "can_crit": false
+	})
+	var sig_sun_cap := Combat.resolve_hit({
+		"attacker_stats": {"patk": 100, "armor_pen": 0.48, "signatures": ["sunder_edge"]},
+		"defender_stats": {"armor": 100}, "damage_type": "physical", "can_crit": false
+	})
+	var sig_exec_lo := Combat.resolve_hit({
+		"attacker_stats": {"patk": 100, "signatures": ["executioner"]},
+		"defender_stats": {"armor": 0}, "damage_type": "physical", "can_crit": false, "defender_hp_ratio": 0.30
+	})
+	var sig_exec_hi := Combat.resolve_hit({
+		"attacker_stats": {"patk": 100, "signatures": ["executioner"]},
+		"defender_stats": {"armor": 0}, "damage_type": "physical", "can_crit": false, "defender_hp_ratio": 0.40
+	})
+	var sig_bulw_wave := Combat.resolve_hit({
+		"raw_override": 100.0,
+		"defender_stats": {"mres": 0, "signatures": ["bulwark_resolve"]},
+		"damage_type": "magic", "can_crit": false, "attack_tag": "hellfire_wave"
+	})
+	var sig_bulw_melee := Combat.resolve_hit({
+		"raw_override": 100.0,
+		"defender_stats": {"armor": 0, "signatures": ["bulwark_resolve"]},
+		"damage_type": "physical", "can_crit": false, "attack_tag": ""
+	})
+	check("M3-F F3 Legendary signatures resolve accurately (sunder_edge >40 def & 50% cap; executioner <35% HP; bulwark_resolve hellfire_wave only)",
+		is_equal_approx(float(sig_sun_hi.penetration_used), 0.20) and "sunder_edge" in sig_sun_hi.signatures_triggered
+		and is_equal_approx(float(sig_sun_lo.penetration_used), 0.12) and not ("sunder_edge" in sig_sun_lo.signatures_triggered)
+		and is_equal_approx(float(sig_sun_cap.penetration_used), 0.50)
+		and int(sig_exec_lo.final_damage) == 110 and "executioner" in sig_exec_lo.signatures_triggered
+		and int(sig_exec_hi.final_damage) == 100 and not ("executioner" in sig_exec_hi.signatures_triggered)
+		and int(sig_bulw_wave.final_damage) == 85 and "bulwark_resolve" in sig_bulw_wave.signatures_triggered
+		and int(sig_bulw_melee.final_damage) == 100 and not ("bulwark_resolve" in sig_bulw_melee.signatures_triggered))
+
+	# 5. F2 save backward compatibility + Validator rejections (Unique, illegal affix, dup stat, out-of-band roll_mult)
+	var f2_compat := Format.fresh(7200)
+	f2_compat.rpg.erase("wares")
+	for uid_k: Variant in f2_compat.rpg.inventory.items:
+		f2_compat.rpg.inventory.items[uid_k].erase("origin")
+	var bad_uniq := Format.fresh(7200)
+	bad_uniq.rpg.inventory.items["itm_bad_u"] = {
+		"uid": "itm_bad_u", "template_id": "sunforged_mace", "rarity": "unique", "origin": "generated",
+		"item_level": 2, "enhance_level": 0, "roll_mult": 1.0, "affixes": [],
+		"gen": {"version": 1, "seed": 1, "roll_mult": 1.0, "affixes": [], "signature": ""},
+		"equipped_by": "", "source": "test", "starter_owner": "", "locked": false
+	}
+	var bad_affix := Format.fresh(7200)
+	bad_affix.rpg.inventory.items["itm_bad_a"] = {
+		"uid": "itm_bad_a", "template_id": "oak_longbow", "rarity": "rare", "origin": "generated",
+		"item_level": 1, "enhance_level": 0, "roll_mult": 1.05,
+		"affixes": [{"id": "of_arcana", "value": 3}],
+		"gen": {"version": 1, "seed": 1, "roll_mult": 1.05, "affixes": [{"id": "of_arcana", "value": 3}], "signature": ""},
+		"equipped_by": "", "source": "test", "starter_owner": "", "locked": false
+	}
+	var bad_band := Format.fresh(7200)
+	bad_band.rpg.inventory.items["itm_bad_b"] = {
+		"uid": "itm_bad_b", "template_id": "oak_longbow", "rarity": "normal", "origin": "generated",
+		"item_level": 1, "enhance_level": 0, "roll_mult": 1.50, "affixes": [],
+		"gen": {"version": 1, "seed": 1, "roll_mult": 1.50, "affixes": [], "signature": ""},
+		"equipped_by": "", "source": "test", "starter_owner": "", "locked": false
+	}
+	check("M3-F F3 F2 saves remain valid without wares/origin; validator rejects Unique, illegal class affix & out-of-band roll_mult",
+		Format.valid(f2_compat) and not Format.valid(bad_uniq) and not Format.valid(bad_affix) and not Format.valid(bad_band))
+
+	# 6. Smithy WARES: deterministic, no reroll on reload/abort, refreshes every 2 clears, 0 Gold lost on failed buy/sold/full stash
+	var wr := RpgState.new()
+	wr.add_resource("wood", 40)
+	wr.add_resource("stone", 40)
+	wr.add_resource("gold", 500)
+	wr.advance_cottage()
+	wr.advance_smithy()
+	wr.data.wares = {"seed": 54321, "refresh_index": 0, "clears_since_refresh": 0, "stock": []}
+	var w_info1 := wr.wares_info()
+	var w_info2 := wr.wares_info()
+	var no_leg_in_wares := true
+	for s_e: Dictionary in w_info1.stock:
+		if str(s_e.rarity) == "legendary" or str(s_e.rarity) == "unique":
+			no_leg_in_wares = false
+	# Aborted dungeon must NOT advance or reroll WARES
+	wr.start_dungeon()
+	wr.abort_dungeon()
+	var w_after_abort := wr.wares_info()
+	# Buy slot 0 with insufficient gold -> 0 Gold lost, slot stays unsold
+	var slot0_price := int(w_info1.stock[0].price) if w_info1.stock.size() > 0 else 100
+	wr.data.resources.gold = maxi(0, slot0_price - 1)
+	var fail_buy_w := wr.buy_wares(0, "")
+	var gold_after_fail := int(wr.data.resources.gold)
+	# Give enough gold -> buy slot 0 succeeds, second buy on same slot fails with "sold" & 0 Gold lost
+	wr.data.resources.gold = slot0_price + 200
+	var ok_buy_w := wr.buy_wares(0, "")
+	var gold_after_ok := int(wr.data.resources.gold)
+	var dup_buy_w := wr.buy_wares(0, "")
+	var gold_after_dup := int(wr.data.resources.gold)
+	# 1 clear does NOT refresh; 2nd clear refreshes stock deterministically & resets sold=false
+	var wr_r1 := wr.start_dungeon()
+	var wr_c1 := wr.complete_dungeon(int(wr_r1.clear_id))
+	var idx_after_1 := int(wr.wares_info().refresh_index)
+	var wr_r2 := wr.start_dungeon()
+	var wr_c2 := wr.complete_dungeon(int(wr_r2.clear_id))
+	var idx_after_2 := int(wr.wares_info().refresh_index)
+	var w_info_new := wr.wares_info()
+	check("M3-F F3 Smithy WARES is deterministic, excludes Legendary/Unique, resists abort reroll, guards Gold & refreshes every 2 clears",
+		w_info1.stock.size() == 3 and JSON.stringify(w_info1.stock) == JSON.stringify(w_info2.stock)
+		and no_leg_in_wares
+		and JSON.stringify(w_info1.stock) == JSON.stringify(w_after_abort.stock)
+		and not fail_buy_w.get("ok", false) and gold_after_fail == maxi(0, slot0_price - 1)
+		and ok_buy_w.get("ok", false) and gold_after_ok == 200
+		and not dup_buy_w.get("ok", false) and str(dup_buy_w.get("reason", "")) == "sold" and gold_after_dup == 200
+		and not bool(wr_c1.get("wares_refreshed", false)) and idx_after_1 == 0
+		and bool(wr_c2.get("wares_refreshed", false)) and idx_after_2 == 1
+		and not bool(w_info_new.stock[0].sold))
 
 	# Catalog, bounds & lease
 	var catalog := Catalog.new()

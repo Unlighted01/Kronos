@@ -293,14 +293,218 @@ static func make_instance(uid: String, template_id: String, equipped_by := "", s
 		"equipped_by": equipped_by,
 		"locked": bool(tpl.get("protected", false)),
 		"starter_owner": starter_owner,
-		"source": source
+		"source": source,
+		"origin": "curated"
 	}
+
+# =============================================================================
+# M3-F PHASE F3: RARITY RULES, BOUNDED AFFIX POOL & LEGENDARY SIGNATURES
+# =============================================================================
+const FLAT_KEYS := ["max_hp", "phys_atk", "magic_power", "armor", "mres"]
+const ALL_CLASSES := ["paladin", "ranger", "mage"]
+const GENERATABLE_RARITIES := ["normal", "rare", "epic", "legendary"]
+const GEN_VERSION := 1
+
+# roll_mult applies to FLAT stats only (never rate stats, so caps cannot be approached by rarity alone)
+const RARITY_RULES := {
+	"normal": {"band": [0.97, 1.03], "affixes": 0, "signature": false},
+	"rare": {"band": [1.04, 1.10], "affixes": 1, "signature": false},
+	"epic": {"band": [1.10, 1.18], "affixes": 2, "signature": false},
+	"legendary": {"band": [1.16, 1.24], "affixes": 2, "signature": true}
+}
+
+# Smithy WARES (provisional, designer-approved Option A)
+const WARES_SLOTS := 3
+const WARES_REFRESH_CLEARS := 2
+const WARES_WEIGHTS := {"normal": 70, "rare": 25, "epic": 5}
+const WARES_PRICE_MULT := {"normal": 1.0, "rare": 1.6, "epic": 2.4}
+
+const AFFIX_ORDER := ["keen", "arcane", "sturdy", "plated", "warded", "swift", "deadly", "brutal", "piercing", "runebreaker"]
+# slots: slot -> classes the affix is legal for. An affix is legal on a template only if EVERY class that can
+# equip that template is legal for it (guarantees zero dead rolls). rolls: per item tier 1..4, [min,max]
+# (whole percent for pct affixes).
+const AFFIXES := {
+	"keen": {"label": "KEEN", "stat": "phys_atk", "pct": false, "tag": "ATK",
+		"slots": {"weapon": ["paladin", "ranger"], "accessory": ["paladin", "ranger"]},
+		"rolls": [[2, 3], [3, 5], [5, 7], [7, 10]]},
+	"arcane": {"label": "ARCANE", "stat": "magic_power", "pct": false, "tag": "MAG",
+		"slots": {"weapon": ["mage"], "accessory": ["mage"]},
+		"rolls": [[2, 4], [4, 6], [6, 9], [9, 12]]},
+	"sturdy": {"label": "STURDY", "stat": "max_hp", "pct": false, "tag": "HP",
+		"slots": {"armor": ["paladin", "ranger", "mage"], "accessory": ["paladin", "ranger", "mage"]},
+		"rolls": [[8, 14], [14, 22], [22, 32], [32, 45]]},
+	"plated": {"label": "PLATED", "stat": "armor", "pct": false, "tag": "ARM",
+		"slots": {"weapon": ["paladin"], "armor": ["paladin", "ranger", "mage"], "accessory": ["paladin", "ranger", "mage"]},
+		"rolls": [[4, 7], [7, 11], [11, 16], [16, 22]]},
+	"warded": {"label": "WARDED", "stat": "mres", "pct": false, "tag": "MR",
+		"slots": {"armor": ["paladin", "ranger", "mage"], "accessory": ["paladin", "ranger", "mage"]},
+		"rolls": [[4, 7], [7, 11], [11, 16], [16, 22]]},
+	"swift": {"label": "SWIFT", "stat": "attack_speed_pct", "pct": true, "tag": "SPD",
+		"slots": {"weapon": ["paladin", "ranger", "mage"], "accessory": ["paladin", "ranger", "mage"]},
+		"rolls": [[3, 5], [5, 8], [7, 11], [10, 14]]},
+	"deadly": {"label": "DEADLY", "stat": "crit_add", "pct": true, "tag": "CR",
+		"slots": {"weapon": ["paladin", "ranger", "mage"], "accessory": ["paladin", "ranger", "mage"]},
+		"rolls": [[2, 3], [3, 5], [4, 7], [6, 9]]},
+	"brutal": {"label": "BRUTAL", "stat": "crit_dmg_add", "pct": true, "tag": "CD",
+		"slots": {"weapon": ["paladin", "ranger", "mage"], "accessory": ["paladin", "ranger", "mage"]},
+		"rolls": [[4, 7], [7, 11], [10, 15], [14, 20]]},
+	"piercing": {"label": "PIERCING", "stat": "armor_pen_pct", "pct": true, "tag": "AP",
+		"slots": {"weapon": ["paladin", "ranger"], "accessory": ["paladin", "ranger"]},
+		"rolls": [[3, 5], [5, 8], [7, 11], [10, 15]]},
+	"runebreaker": {"label": "RUNEBREAKER", "stat": "magic_pen_pct", "pct": true, "tag": "MP",
+		"slots": {"weapon": ["mage"], "accessory": ["mage"]},
+		"rolls": [[3, 5], [5, 8], [7, 11], [10, 15]]}
+}
+
+const SIGNATURE_ORDER := ["sunder_edge", "executioner", "bulwark_resolve"]
+const SIGNATURES := {
+	"sunder_edge": {"label": "SUNDER EDGE", "summary": "+8% PEN VS DEF>40", "slots": ["weapon", "accessory"]},
+	"executioner": {"label": "EXECUTIONER", "summary": "+10% DMG VS <35% HP", "slots": ["weapon", "accessory"]},
+	"bulwark_resolve": {"label": "BULWARK RESOLVE", "summary": "-15% HELLFIRE DMG", "slots": ["armor", "accessory"]}
+}
+
+static func template_classes(template_id: String) -> Array:
+	var allowed: Array = TEMPLATES.get(template_id, {}).get("allowed_classes", [])
+	return ALL_CLASSES.duplicate() if allowed.is_empty() else allowed
+
+static func affix_legal_for_template(affix_id: String, template_id: String) -> bool:
+	if not AFFIXES.has(affix_id) or not TEMPLATES.has(template_id):
+		return false
+	var slot := str(TEMPLATES[template_id].get("slot", ""))
+	var slot_classes: Variant = (AFFIXES[affix_id].slots as Dictionary).get(slot)
+	if not slot_classes is Array:
+		return false
+	for cls: Variant in template_classes(template_id):
+		if not (cls in slot_classes):
+			return false
+	return true
+
+static func legal_affixes(template_id: String) -> Array[String]:
+	var out: Array[String] = []
+	for aid: String in AFFIX_ORDER:
+		if affix_legal_for_template(aid, template_id):
+			out.append(aid)
+	return out
+
+static func legal_signatures(template_id: String) -> Array[String]:
+	var out: Array[String] = []
+	var slot := str(TEMPLATES.get(template_id, {}).get("slot", ""))
+	for sid: String in SIGNATURE_ORDER:
+		if slot in SIGNATURES[sid].slots:
+			out.append(sid)
+	return out
+
+static func affix_roll_range(affix_id: String, template_id: String) -> Array:
+	var tier_idx := clampi(int(TEMPLATES.get(template_id, {}).get("tier", 1)), 1, 4) - 1
+	return (AFFIXES[affix_id].rolls as Array)[tier_idx]
+
+static func is_generated(item_rec: Dictionary) -> bool:
+	return str(item_rec.get("origin", "curated")) == "generated"
+
+static func format_affix(affix_id: String, value: float) -> String:
+	if not AFFIXES.has(affix_id):
+		return ""
+	var a: Dictionary = AFFIXES[affix_id]
+	if bool(a.pct):
+		return "+%d%% %s" % [int(roundf(value * 100.0)), str(a.tag)]
+	return "+%d %s" % [int(roundf(value)), str(a.tag)]
+
+static func instance_signatures(item_rec: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var sig := str(item_rec.get("signature_effect", ""))
+	if SIGNATURES.has(sig):
+		out.append(sig)
+	return out
+
+static func has_extras(item_rec: Dictionary) -> bool:
+	return not (item_rec.get("affixes", []) as Array).is_empty() or not str(item_rec.get("signature_effect", "")).is_empty()
+
+static func instance_summary(item_rec: Dictionary, max_chars := 28) -> String:
+	var tpl: Dictionary = TEMPLATES.get(str(item_rec.get("template_id", "")), {})
+	if tpl.is_empty():
+		return ""
+	if not is_generated(item_rec):
+		return str(tpl.get("summary", "")).left(max_chars)
+	var st := instance_stats(item_rec)
+	var parts: Array[String] = []
+	for pair: Array in [["phys_atk", "ATK", false], ["magic_power", "MAG", false], ["max_hp", "HP", false], ["armor", "ARM", false], ["mres", "MR", false], ["attack_speed_pct", "SPD", true], ["crit_add", "CR", true], ["crit_dmg_add", "CD", true], ["armor_pen_pct", "AP", true], ["magic_pen_pct", "MP", true]]:
+		var v := float(st.get(str(pair[0]), 0.0))
+		if v == 0.0:
+			continue
+		if bool(pair[2]):
+			parts.append("%d%%%s" % [int(roundf(v * 100.0)), str(pair[1])])
+		else:
+			parts.append("%d%s" % [int(roundf(v)), str(pair[1])])
+	return " ".join(parts).left(max_chars)
+
+static func valid_instance(item_rec: Dictionary) -> bool:
+	## Authoritative structural validation of ONE item record (used by the save validator).
+	var tid := str(item_rec.get("template_id", ""))
+	if not TEMPLATES.has(tid):
+		return false
+	var rarity := str(item_rec.get("rarity", ""))
+	var origin := str(item_rec.get("origin", "curated"))
+	var affixes: Variant = item_rec.get("affixes", [])
+	var sig := str(item_rec.get("signature_effect", ""))
+	var rm := float(item_rec.get("roll_mult", 1.0))
+	if not affixes is Array:
+		return false
+	if origin == "curated":
+		return (affixes as Array).is_empty() and sig.is_empty() and absf(rm - 1.0) < 0.0005 and rarity != "unique"
+	if origin != "generated":
+		return false  # handcrafted/Unique items are not obtainable until F5
+	if bool(TEMPLATES[tid].get("starter", false)) or rarity not in GENERATABLE_RARITIES:
+		return false
+	var rules: Dictionary = RARITY_RULES[rarity]
+	var band: Array = rules.band
+	if rm < float(band[0]) - 0.0006 or rm > float(band[1]) + 0.0006:
+		return false
+	if (affixes as Array).size() != int(rules.affixes):
+		return false
+	var seen: Dictionary = {}
+	for a_v: Variant in affixes:
+		if not a_v is Dictionary:
+			return false
+		var aid := str(a_v.get("id", ""))
+		if seen.has(aid) or not affix_legal_for_template(aid, tid):
+			return false
+		seen[aid] = true
+		var spec: Dictionary = AFFIXES[aid]
+		var rng_r: Array = affix_roll_range(aid, tid)
+		var raw := float(a_v.get("value", -1.0))
+		var whole := raw * 100.0 if bool(spec.pct) else raw
+		if absf(whole - roundf(whole)) > 0.001 or whole < float(rng_r[0]) - 0.001 or whole > float(rng_r[1]) + 0.001:
+			return false
+	if bool(rules.signature):
+		return SIGNATURES.has(sig) and sig in legal_signatures(tid)
+	return sig.is_empty()
 
 static func instance_stats(item_rec: Dictionary) -> Dictionary:
 	var tpl: Dictionary = TEMPLATES.get(str(item_rec.get("template_id", "")), {})
 	if tpl.is_empty():
 		return {}
-	return (tpl.get("stats", {}) as Dictionary).duplicate(true)
+	var rm := clampf(float(item_rec.get("roll_mult", 1.0)), 0.5, 2.0)
+	var out: Dictionary = {}
+	var base: Dictionary = tpl.get("stats", {})
+	for k: Variant in base:
+		var key := str(k)
+		if key in FLAT_KEYS:
+			out[key] = int(roundf(float(base[k]) * rm))
+		else:
+			out[key] = base[k]
+	for a_v: Variant in item_rec.get("affixes", []):
+		if not a_v is Dictionary:
+			continue
+		var aid := str(a_v.get("id", ""))
+		if not AFFIXES.has(aid):
+			continue
+		var spec: Dictionary = AFFIXES[aid]
+		var stat := str(spec.stat)
+		if bool(spec.pct):
+			out[stat] = float(out.get(stat, 0.0)) + float(a_v.get("value", 0.0))
+		else:
+			out[stat] = int(out.get(stat, 0)) + int(roundf(float(a_v.get("value", 0.0))))
+	return out
 
 static func stash_used(inventory: Dictionary) -> int:
 	var items: Variant = inventory.get("items", {})

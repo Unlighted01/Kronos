@@ -816,6 +816,49 @@ func _run() -> void:
 	world.refresh_buildings()
 	world.refresh_equipment()
 
+	# 17d. M3-F Phase F3: Live Smithy WARES Tab Purchase & C EQUIP Inspect-Confirm Flow for Affixed Items
+	var f3_snap: Dictionary = app.rpg.data.duplicate(true)
+	app.rpg.add_resource("gold", 2000)
+	app.rpg.data.wares = {"seed": 7777, "refresh_index": 0, "clears_since_refresh": 0, "stock": []}
+	view.open_management_screen("smithy", "founder_paladin")
+	view.panel.handle_click(view.panel.BTN_SMTH_TAB_WARES.get_center())
+	var wares_tab_ok: bool = view.panel.smithy_tab == 2 and app.rpg.wares_info().stock.size() == 3
+	var w0_before: Dictionary = app.rpg.wares_info().stock[0]
+	view.panel.handle_click(view.panel._wares_buy_rect(0).get_center())
+	var wares_bought_ok: bool = bool(app.rpg.wares_info().stock[0].sold)
+	# Inject an Epic affixed Paladin weapon into stash to test select -> inspect -> confirm picker flow!
+	var f3_ItemGen := preload("res://rpg/ItemGenerator.gd")
+	var epic_mace: Dictionary = f3_ItemGen.generate("itm_f3_test_epic", "sunforged_mace", "epic", 4242, "wares", "")
+	app.rpg.data.inventory.items["itm_f3_test_epic"] = epic_mace
+	view.open_management_screen("character", "founder_paladin")
+	view.panel.handle_click(view.panel._char_tab_rect(1).get_center())
+	view.panel.handle_click(view.panel._char_equip_slot_rect(0).get_center())
+	var compat_wpns: Array[Dictionary] = app.rpg.compatible_items_for_slot("founder_paladin", "weapon")
+	var epic_idx := -1
+	for ci: int in compat_wpns.size():
+		if str(compat_wpns[ci].get("uid", "")) == "itm_f3_test_epic":
+			epic_idx = ci
+			break
+	var inspect_opened := false
+	var inspect_confirmed := false
+	if epic_idx >= 0:
+		view.panel.equip_picker_page = int(epic_idx / 3)
+		var row_in_pg := epic_idx % 3
+		# First click on affixed item opens inline Inspect & Confirm (does NOT equip yet!)
+		view.panel.handle_click(view.panel._char_picker_row_rect(row_in_pg).get_center())
+		inspect_opened = view.panel.equip_inspect_uid == "itm_f3_test_epic" and app.rpg.equipped_item_uid("founder_paladin", "weapon") != "itm_f3_test_epic"
+		# Second click on CONFIRM equips it!
+		view.panel.handle_click(view.panel.BTN_INSPECT_CONFIRM.get_center())
+		inspect_confirmed = app.rpg.equipped_item_uid("founder_paladin", "weapon") == "itm_f3_test_epic" and view.panel.equip_inspect_uid.is_empty()
+	check("M3-F F3 Smithy WARES tab buys generated item & C EQUIP uses select->inspect->confirm for affixed items within <= 8 atlases",
+		wares_tab_ok and wares_bought_ok and not w0_before.is_empty()
+		and inspect_opened and inspect_confirmed
+		and app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
+	app._action("escape")
+	app.rpg.data = f3_snap.duplicate(true)
+	world.refresh_buildings()
+	world.refresh_equipment()
+
 	# 18. Inactive mode releases presentation & all textures, then restores cleanly (including camera preference!)
 	app._action("inactive")
 	await process_frame

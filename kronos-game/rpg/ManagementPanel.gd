@@ -26,6 +26,7 @@ signal cancel_project_requested(plot_id: String)
 signal forge_character_requested(char_id: String)
 signal item_action_for_char_requested(item_id: String, char_id: String)
 signal buy_equipment_requested(template_id: String, char_id: String)
+signal buy_wares_requested(slot_idx: int, char_id: String)
 signal equip_item_requested(char_id: String, item_uid: String)
 signal unequip_slot_requested(char_id: String, slot: String)
 signal recover_starter_requested(char_id: String)
@@ -57,9 +58,10 @@ const BTN_EXP_RETURN := Rect2(162, 110, 150, 24)
 const BTN_COT_ACTION := Rect2(8, 108, 184, 24)
 const BTN_COT_HEROES := Rect2(198, 108, 114, 24)
 
-# Blacksmith screen buttons & sub-tabs (FORGE | SHOP)
-const BTN_SMTH_TAB_FORGE := Rect2(174, 3, 56, 15)
-const BTN_SMTH_TAB_SHOP := Rect2(234, 3, 58, 15)
+# Blacksmith screen buttons & sub-tabs (FORGE | SHOP | WARES)
+const BTN_SMTH_TAB_FORGE := Rect2(132, 3, 50, 15)
+const BTN_SMTH_TAB_SHOP := Rect2(185, 3, 50, 15)
+const BTN_SMTH_TAB_WARES := Rect2(238, 3, 54, 15)
 const BTN_SMTH_PREV := Rect2(8, 25, 18, 16)
 const BTN_SMTH_NEXT := Rect2(294, 25, 18, 16)
 const BTN_SMTH_FORGE := Rect2(14, 92, 138, 20)
@@ -99,6 +101,8 @@ const BTN_PICK_UNEQUIP := Rect2(108, 41, 54, 13)
 const BTN_PICK_BACK := Rect2(166, 41, 40, 13)
 const BTN_PICK_PREV := Rect2(168, 122, 18, 13)
 const BTN_PICK_NEXT := Rect2(188, 122, 18, 13)
+const BTN_INSPECT_CONFIRM := Rect2(8, 118, 130, 17)
+const BTN_INSPECT_CANCEL := Rect2(142, 118, 64, 17)
 const CHAR_TABS := ["OVRVW", "EQUIP", "TRAIT"]
 
 var state: RefCounted
@@ -119,11 +123,12 @@ var selected_building_id := ""
 var selected_plot_id := ""
 var char_tab := 0        # 0=OVRVW, 1=EQUIP, 2=TRAIT
 var town_hall_tab := 0   # 0=OVERVIEW, 1=PLOTS
-var smithy_tab := 0      # 0=FORGE, 1=SHOP
+var smithy_tab := 0      # 0=FORGE, 1=SHOP, 2=WARES
 var shop_slot_filter := "weapon"
 var shop_page := 0
 var equip_picker_slot := ""
 var equip_picker_page := 0
+var equip_inspect_uid := ""
 var _train_civ_idx := 0
 var _hover_pos := Vector2(-100, -100)
 var _preview_time := 0.0
@@ -167,6 +172,7 @@ func open_screen(screen_id: String, char_id := "", instance_id := "", plot_id :=
 		town_hall_tab = 0
 	equip_picker_slot = ""
 	equip_picker_page = 0
+	equip_inspect_uid = ""
 	panel_open = true
 	visible = true
 	queue_redraw()
@@ -376,6 +382,19 @@ func _click_smithy(pos: Vector2) -> void:
 		shop_page = 0
 		queue_redraw()
 		return
+	if BTN_SMTH_TAB_WARES.has_point(pos):
+		smithy_tab = 2
+		queue_redraw()
+		return
+	if smithy_tab == 2:
+		var info: Dictionary = state.wares_info()
+		var stock: Array = info.get("stock", [])
+		var sel_cid := _ensure_selected_char()
+		for ri: int in mini(3, stock.size()):
+			if _wares_buy_rect(ri).has_point(pos):
+				buy_wares_requested.emit(ri, sel_cid)
+				return
+		return
 	if smithy_tab == 1:
 		if BTN_SHOP_WPN.has_point(pos):
 			shop_slot_filter = "weapon"
@@ -436,6 +455,9 @@ func _click_smithy(pos: Vector2) -> void:
 
 func _shop_buy_rect(row_i: int) -> Rect2:
 	return Rect2(246, 44 + row_i * 27, 62, 19)
+
+func _wares_buy_rect(row_i: int) -> Rect2:
+	return Rect2(246, 42 + row_i * 29, 62, 20)
 
 func _char_equip_slot_rect(slot_idx: int) -> Rect2:
 	return Rect2(8, 56 + slot_idx * 22, 198, 20)
@@ -598,9 +620,23 @@ func _click_character(pos: Vector2) -> void:
 					return
 	if char_tab == 1:
 		if not equip_picker_slot.is_empty():
+			if not equip_inspect_uid.is_empty():
+				if BTN_PICK_BACK.has_point(pos) or BTN_INSPECT_CANCEL.has_point(pos):
+					equip_inspect_uid = ""
+					queue_redraw()
+					return
+				if BTN_INSPECT_CONFIRM.has_point(pos):
+					if bool(state.can_equip_item(cid, equip_inspect_uid).get("ok", false)):
+						equip_item_requested.emit(cid, equip_inspect_uid)
+						equip_inspect_uid = ""
+						equip_picker_slot = ""
+						equip_picker_page = 0
+					return
+				return
 			if BTN_PICK_BACK.has_point(pos):
 				equip_picker_slot = ""
 				equip_picker_page = 0
+				equip_inspect_uid = ""
 				queue_redraw()
 				return
 			if BTN_PICK_UNEQUIP.has_point(pos):
@@ -608,6 +644,7 @@ func _click_character(pos: Vector2) -> void:
 					unequip_slot_requested.emit(cid, equip_picker_slot)
 					equip_picker_slot = ""
 					equip_picker_page = 0
+					equip_inspect_uid = ""
 				return
 			var compat: Array[Dictionary] = state.compatible_items_for_slot(cid, equip_picker_slot)
 			var max_p := maxi(0, int((compat.size() - 1) / 3))
@@ -625,8 +662,12 @@ func _click_character(pos: Vector2) -> void:
 				if ci >= compat.size():
 					break
 				if _char_picker_row_rect(ri).has_point(pos):
-					var cand_uid := str(compat[ci].get("uid", ""))
-					if bool(state.can_equip_item(cid, cand_uid).get("ok", false)):
+					var cand_rec: Dictionary = compat[ci]
+					var cand_uid := str(cand_rec.get("uid", ""))
+					if Equip.has_extras(cand_rec):
+						equip_inspect_uid = cand_uid
+						queue_redraw()
+					elif bool(state.can_equip_item(cid, cand_uid).get("ok", false)):
 						equip_item_requested.emit(cid, cand_uid)
 						equip_picker_slot = ""
 						equip_picker_page = 0
@@ -727,13 +768,14 @@ func _draw_contextual_header() -> void:
 			title = "BARRACKS %d - %s  SLOT %d/1" % [num, ptag, used]
 		"smithy":
 			title = "BLACKSMITH"
-			for si: int in 2:
-				var sr := BTN_SMTH_TAB_FORGE if si == 0 else BTN_SMTH_TAB_SHOP
+			var stabs := [[BTN_SMTH_TAB_FORGE, "FORGE"], [BTN_SMTH_TAB_SHOP, "SHOP"], [BTN_SMTH_TAB_WARES, "WARES"]]
+			for si: int in stabs.size():
+				var sr: Rect2 = stabs[si][0]
 				var sact := smithy_tab == si
 				var shov := sr.has_point(_hover_pos)
 				draw_rect(sr, Color("463722") if sact else (Color("2d3640") if shov else Color("1d242c")))
 				draw_rect(sr, Color("f0c66e") if sact else (Color("8aa2b8") if shov else Color("485460")), false, 1)
-				_draw_centered(sr, "FORGE" if si == 0 else "SHOP", Color("fff4d4") if sact else Color("d5dce4"))
+				_draw_centered(sr, str(stabs[si][1]), Color("fff4d4") if sact else Color("d5dce4"))
 		"tavern":
 			title = "TAVERN LV %d/4  VISITORS %d/%d" % [int(state.data.tavern_stage), state.tavern_visitors().size(), state.tavern_visitor_cap()]
 		"medical_camp":
@@ -880,6 +922,9 @@ func _draw_smithy() -> void:
 	if smithy_tab == 1:
 		_draw_smithy_shop()
 		return
+	if smithy_tab == 2:
+		_draw_smithy_wares()
+		return
 	var cid := _ensure_selected_char()
 	if cid.is_empty():
 		return
@@ -986,7 +1031,8 @@ func _draw_smithy_shop() -> void:
 		var ctag := "ALL" if allowed.size() >= 3 else ("P/R" if allowed.size() == 2 else str(Balance.CLASS_SPECS.get(str(allowed[0]), {}).get("short", "ALL")))
 		var own_n: int = state.owned_count_for_template(tid)
 		var own_str := " X%d" % own_n if own_n > 0 else ""
-		Type.text(self, "%s [%s]%s" % [str(tpl.short).left(14), ctag, own_str], Vector2(13, ry + 3), Equip.rarity_color(str(tpl.rarity)), 1)
+		var cur_tag := " CUR" if str(tpl.get("rarity", "normal")) == "rare" else ""
+		Type.text(self, "%s (%s)%s%s" % [str(tpl.short).left(13), ctag, cur_tag, own_str], Vector2(13, ry + 3), Equip.rarity_color(str(tpl.rarity)), 1)
 		Type.text(self, str(tpl.summary).left(32), Vector2(13, ry + 13), Color("a8c4dc"), 1)
 
 		var chk: Dictionary = state.can_buy_equipment(tid, sel_cid)
@@ -999,7 +1045,49 @@ func _draw_smithy_shop() -> void:
 		var blbl := "BUY %dG" % int(tpl.price) if ok else ("HALL" if reason == "need_town_hall" else ("FULL" if reason == "stash_full" else "%dG" % int(tpl.price)))
 		_draw_centered(br, blbl, Color("e8ffd8") if ok else Color("7c848c"))
 
-	Type.text(self, "CRAFT / AFFIXES: SOON   PAGE %d/%d" % [shop_page + 1, max_pg + 1], Vector2(12, 126), Color("66707a"), 1)
+	Type.text(self, "CURATED GEAR - FIXED STATS   PG %d/%d" % [shop_page + 1, max_pg + 1], Vector2(12, 126), Color("7d8a96"), 1)
+
+func _draw_smithy_wares() -> void:
+	var info: Dictionary = state.wares_info()
+	var stock: Array = info.get("stock", [])
+	var rem := int(info.get("clears_remaining", Equip.WARES_REFRESH_CLEARS))
+	var req := int(info.get("clears_required", Equip.WARES_REFRESH_CLEARS))
+	Type.text(self, "REFRESH IN %d/%d CLR" % [rem, req], Vector2(10, 26), Color("a8d8ff"), 1)
+	Type.text(self, "STASH %d/%d  %dG" % [state.stash_used(), state.stash_capacity(), int(state.data.resources.gold)], Vector2(174, 26), Color("ffd866"), 1)
+
+	var sel_cid := _ensure_selected_char()
+	for ri: int in mini(3, stock.size()):
+		var entry: Dictionary = stock[ri]
+		var preview: Dictionary = entry.get("preview", {})
+		var tid := str(entry.get("template_id", ""))
+		var tpl: Dictionary = Equip.template(tid)
+		var rar := str(entry.get("rarity", "normal"))
+		var sold := bool(entry.get("sold", false))
+		var price := int(entry.get("price", 0))
+		var ry := 39 + ri * 29
+		var rar_col := Equip.rarity_color(rar)
+		draw_rect(Rect2(8, ry, 304, 26), Color("161b21") if sold else Color("1b222a"))
+		draw_rect(Rect2(8, ry, 304, 26), Color("343c44") if sold else rar_col, false, 1)
+
+		var rshort := Equip.rarity_short(rar)
+		var allowed: Array = tpl.get("allowed_classes", [])
+		var ctag := "ALL" if allowed.size() >= 3 else ("P/R" if allowed.size() == 2 else str(Balance.CLASS_SPECS.get(str(allowed[0]), {}).get("short", "ALL")))
+		var title_col := Color("6e767e") if sold else rar_col
+		Type.text(self, "%s %s (%s)" % [rshort, str(tpl.get("short", tid)).left(13), ctag], Vector2(13, ry + 3), title_col, 1)
+		var sum_txt := "SOLD OUT" if sold else Equip.instance_summary(preview)
+		Type.text(self, sum_txt.left(34), Vector2(13, ry + 14), Color("66707a") if sold else Color("c4e68a"), 1)
+
+		var chk: Dictionary = state.can_buy_wares(ri, sel_cid)
+		var ok := bool(chk.get("ok", false))
+		var reason := str(chk.get("reason", ""))
+		var br := _wares_buy_rect(ri)
+		var bh := ok and br.has_point(_hover_pos)
+		draw_rect(br, Color("385234") if bh else (Color("243826") if ok else Color("1f242a")))
+		draw_rect(br, Color("a8e69a") if bh else (Color("6ea868") if ok else Color("3c444d")), false, 1)
+		var blbl := "SOLD" if sold else ("BUY %dG" % price if ok else ("FULL" if reason == "stash_full" else "%dG" % price))
+		_draw_centered(br, blbl, Color("e8ffd8") if ok else Color("7c848c"))
+
+	Type.text(self, "ROTATING AFFIXED STOCK - SEEDED PER CLEAR", Vector2(12, 128), Color("6e7c8a"), 1)
 
 # -----------------------------------------------------------------------------
 # 4. MEDICAL CAMP SERVICE UI
@@ -1380,10 +1468,17 @@ func _draw_character_side_by_side() -> void:
 				var rar_col := Equip.rarity_color(str(inst.get("rarity", "normal"))) if not inst.is_empty() else Color("58626c")
 				draw_rect(sr, Color("26323e") if hov else (Color("1c2624") if not inst.is_empty() else Color("171c22")))
 				draw_rect(sr, Color("f0c66e") if hov else (rar_col if not inst.is_empty() else Color("3c4752")), false, 1)
-				var item_lbl := str(tpl.get("short", "NONE")).left(13) if not tpl.is_empty() else ("STARTER" if sk == "weapon" else "EMPTY")
-				Type.text(self, "%s:%s" % [slot_labels[si], item_lbl], Vector2(sr.position.x + 4, sr.position.y + 3), rar_col if not inst.is_empty() else Color("858d94"), 1)
-				var sub_txt := str(tpl.get("summary", "")).left(24) if not tpl.is_empty() else ("TRAIN AT BARRACKS" if is_civ else "CLICK TO EQUIP")
-				Type.text(self, sub_txt, Vector2(sr.position.x + 4, sr.position.y + 11), Color("9ee69a") if not tpl.is_empty() else Color("687480"), 1)
+				var item_lbl := str(tpl.get("short", "NONE")).left(12) if not tpl.is_empty() else ("STARTER" if sk == "weapon" else "EMPTY")
+				var rtag := ""
+				if not inst.is_empty():
+					var rshort := Equip.rarity_short(str(inst.get("rarity", "normal")))
+					if not Equip.is_generated(inst) and str(inst.get("rarity", "normal")) == "rare":
+						rtag = " CUR"
+					elif str(inst.get("rarity", "normal")) != "normal":
+						rtag = " %s" % rshort
+				Type.text(self, "%s:%s%s" % [slot_labels[si], item_lbl, rtag], Vector2(sr.position.x + 4, sr.position.y + 3), rar_col if not inst.is_empty() else Color("858d94"), 1)
+				var sub_txt := Equip.instance_summary(inst).left(28) if not inst.is_empty() else ("TRAIN AT BARRACKS" if is_civ else "CLICK TO EQUIP")
+				Type.text(self, sub_txt, Vector2(sr.position.x + 4, sr.position.y + 11), Color("ffd866") if not Equip.instance_signatures(inst).is_empty() else (Color("9ee69a") if not tpl.is_empty() else Color("687480")), 1)
 				if not is_civ:
 					var cnt: int = state.compatible_items_for_slot(cid, sk).size()
 					if cnt > 0:
@@ -1474,6 +1569,9 @@ func _draw_character_preview_sprite(c: Dictionary, foot: Vector2, scale_f: float
 		draw_texture_rect_region(heroes_tex, dst, Rect2(float(f_idx) * cw, float(row_idx) * ch, cw, ch))
 
 func _draw_char_equip_picker(cid: String, _c: Dictionary) -> void:
+	if not equip_inspect_uid.is_empty():
+		_draw_char_equip_inspect(cid, equip_inspect_uid)
+		return
 	var slot_title := equip_picker_slot.to_upper().left(6)
 	Type.text(self, "PICK %s" % slot_title, Vector2(10, 44), Color("ffd866"), 1)
 
@@ -1518,14 +1616,15 @@ func _draw_char_equip_picker(cid: String, _c: Dictionary) -> void:
 		draw_rect(r, Color("a8e69a") if hov else (rar_col if ok else Color("3c444d")), false, 1)
 		var wtag := ""
 		if not wearer.is_empty():
-			wtag = " [%s]" % str(state.character(wearer).get("name", "?")).left(5)
-		Type.text(self, ("%s%s" % [str(tpl.get("short", uid)).left(13), wtag]).left(24), Vector2(r.position.x + 4, r.position.y + 3), Color("ffb86c") if not wearer.is_empty() else rar_col, 1)
+			wtag = " (%s)" % str(state.character(wearer).get("name", "?")).left(4)
+		var xtag := " *" if Equip.has_extras(rec) else ""
+		Type.text(self, ("%s%s%s" % [str(tpl.get("short", uid)).left(13), xtag, wtag]).left(24), Vector2(r.position.x + 4, r.position.y + 3), Color("ffb86c") if not wearer.is_empty() else rar_col, 1)
 		var delta: Dictionary = state.preview_equip_delta(cid, equip_picker_slot, uid)
 		var dtxt := _format_delta_summary(delta)
 		var pos_gain := int(delta.get("patk", 0)) + int(delta.get("mpow", 0)) + int(delta.get("armor", 0)) + int(delta.get("mres", 0)) + int(delta.get("max_hp", 0)) >= 0
 		Type.text(self, dtxt.left(28), Vector2(r.position.x + 4, r.position.y + 11), Color("9ee69a") if pos_gain else Color("f08c78"), 1)
 
-	Type.text(self, "PG %d/%d  CLICK TO EQUIP" % [equip_picker_page + 1, max_p + 1], Vector2(10, 125), Color("858d94"), 1)
+	Type.text(self, "PG %d/%d  * INSPECT" % [equip_picker_page + 1, max_p + 1], Vector2(10, 125), Color("858d94"), 1)
 	if max_p > 0:
 		var pok := equip_picker_page > 0
 		var nok := equip_picker_page < max_p
@@ -1535,6 +1634,65 @@ func _draw_char_equip_picker(cid: String, _c: Dictionary) -> void:
 		draw_rect(BTN_PICK_NEXT, Color("2c3640") if (nok and BTN_PICK_NEXT.has_point(_hover_pos)) else Color("1d242c"))
 		draw_rect(BTN_PICK_NEXT, Color("8aa2b8") if nok else Color("343c44"), false, 1)
 		_draw_h_chevron(BTN_PICK_NEXT.position.x + 8.0, BTN_PICK_NEXT.position.y + 6.0, true, Color("f0ead8") if nok else Color("545c64"))
+
+func _draw_char_equip_inspect(cid: String, item_uid: String) -> void:
+	var rec: Dictionary = state.item_instance(item_uid)
+	if rec.is_empty():
+		equip_inspect_uid = ""
+		return
+	var tpl: Dictionary = Equip.template(str(rec.get("template_id", "")))
+	var rar := str(rec.get("rarity", "normal"))
+	var rar_col := Equip.rarity_color(rar)
+	var rshort := Equip.rarity_short(rar)
+	Type.text(self, "%s %s" % [rshort, str(tpl.get("short", item_uid)).left(15)], Vector2(10, 44), rar_col, 1)
+
+	var bh := BTN_PICK_BACK.has_point(_hover_pos)
+	draw_rect(BTN_PICK_BACK, Color("2c3640") if bh else Color("1d242c"))
+	draw_rect(BTN_PICK_BACK, Color("8aa2b8") if bh else Color("4f5c66"), false, 1)
+	_draw_centered(BTN_PICK_BACK, "BACK", Color("e8f0f8"))
+
+	draw_rect(Rect2(8, 56, 198, 58), Color("1b222a"))
+	draw_rect(Rect2(8, 56, 198, 58), rar_col, false, 1)
+
+	var affixes: Array = rec.get("affixes", []) if rec.get("affixes") is Array else []
+	var sig_id := str(rec.get("signature_effect", ""))
+	var y_cur := 60
+	var rmult := float(rec.get("roll_mult", 1.0))
+	var roll_pct := int(roundf((rmult - 1.0) * 100.0))
+	var roll_str := "ROLL %s%d%%" % ["+" if roll_pct >= 0 else "", roll_pct]
+	Type.text(self, ("%s  %s" % [str(tpl.get("summary", "")).left(18), roll_str]).left(30), Vector2(12, y_cur), Color("d5dce4"), 1)
+	y_cur += 10
+	for ai: int in mini(2, affixes.size()):
+		if affixes[ai] is Dictionary:
+			var af: Dictionary = affixes[ai]
+			var af_txt := Equip.format_affix(str(af.get("id", "")), float(af.get("value", 0.0)))
+			Type.text(self, "AFFIX: %s" % af_txt.left(23), Vector2(12, y_cur), Color("8ce8ff"), 1)
+			y_cur += 10
+	if not sig_id.is_empty() and Equip.SIGNATURES.has(sig_id):
+		var sspec: Dictionary = Equip.SIGNATURES[sig_id]
+		Type.text(self, ("SIG: %s" % str(sspec.get("short", sig_id))).left(30), Vector2(12, y_cur), Color("ffd866"), 1)
+		y_cur += 10
+	var delta: Dictionary = state.preview_equip_delta(cid, equip_picker_slot, item_uid)
+	var pos_gain := int(delta.get("patk", 0)) + int(delta.get("mpow", 0)) + int(delta.get("armor", 0)) + int(delta.get("mres", 0)) + int(delta.get("max_hp", 0)) >= 0
+	Type.text(self, ("DELTA: %s" % _format_delta_summary(delta)).left(30), Vector2(12, mini(y_cur, 102)), Color("9ee69a") if pos_gain else Color("f08c78"), 1)
+
+	var chk: Dictionary = state.can_equip_item(cid, item_uid)
+	var ok := bool(chk.get("ok", false))
+	var wearer := str(rec.get("equipped_by", ""))
+	var confirm_lbl := "EQUIP ITEM"
+	if not ok:
+		confirm_lbl = "STASH FULL" if str(chk.get("reason", "")) == "stash_full" else "UNAVAILABLE"
+	elif not wearer.is_empty():
+		confirm_lbl = "MOVE (%s)" % str(state.character(wearer).get("name", "?")).left(6)
+	var ch := ok and BTN_INSPECT_CONFIRM.has_point(_hover_pos)
+	draw_rect(BTN_INSPECT_CONFIRM, Color("385234") if ch else (Color("243826") if ok else Color("1f242a")))
+	draw_rect(BTN_INSPECT_CONFIRM, Color("a8e69a") if ch else (Color("6ea868") if ok else Color("3c444d")), false, 1)
+	_draw_centered(BTN_INSPECT_CONFIRM, confirm_lbl, Color("e8ffd8") if ok else Color("7c848c"))
+
+	var cah := BTN_INSPECT_CANCEL.has_point(_hover_pos)
+	draw_rect(BTN_INSPECT_CANCEL, Color("4a2e26") if cah else Color("302220"))
+	draw_rect(BTN_INSPECT_CANCEL, Color("e68c68") if cah else Color("7c5048"), false, 1)
+	_draw_centered(BTN_INSPECT_CANCEL, "CANCEL", Color("ffd8c8"))
 
 func _format_delta_summary(d: Dictionary) -> String:
 	var parts: Array[String] = []

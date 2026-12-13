@@ -10,6 +10,7 @@ const Combat = preload("res://rpg/CombatResolver.gd")
 const Gen = preload("res://rpg/CharacterGenerator.gd")
 const ExpCatalog = preload("res://rpg/ExpeditionCatalog.gd")
 const Equip = preload("res://rpg/EquipmentCatalog.gd")
+const ItemGen = preload("res://rpg/ItemGenerator.gd")
 
 const COTTAGE_STAGE_NAMES := Balance.COTTAGE_STAGE_NAMES
 const COTTAGE_COSTS := Balance.COTTAGE_COSTS
@@ -26,6 +27,8 @@ var _stats_cache: Dictionary = {}
 
 func _init(initial: Dictionary = {}, persist: Callable = Callable()) -> void:
 	data = Format.fresh_rpg() if initial.is_empty() else initial.duplicate(true)
+	if not data.has("wares") or not data.wares is Dictionary:
+		data["wares"] = Format.fresh_wares()
 	data.current_progression_objective = str(compute_objective(data).id)
 	writer = persist
 	_rng.randomize()
@@ -772,6 +775,187 @@ func buy_equipment(template_id: String, auto_equip_char_id := "") -> Dictionary:
 		return {"ok": false, "reason": "commit_failed"}
 	return {"ok": true, "uid": uid, "template_id": template_id, "equipped_by": equip_to}
 
+# =============================================================================
+# PHASE F3: SMITHY ROTATING WARES (DETERMINISTIC, CLEAR-DRIVEN, NORMAL/RARE/EPIC)
+# =============================================================================
+static func _roll_wares_rarity(rng: RandomNumberGenerator) -> String:
+	var total := 0
+	for r: String in ["normal", "rare", "epic"]:
+		total += int(Equip.WARES_WEIGHTS.get(r, 0))
+	var roll := rng.randi_range(0, maxi(0, total - 1))
+	var acc := 0
+	for r: String in ["normal", "rare", "epic"]:
+		acc += int(Equip.WARES_WEIGHTS.get(r, 0))
+		if roll < acc:
+			return r
+	return "normal"
+
+static func _build_wares_stock(wares_seed: int, refresh_index: int, town_hall_built: bool) -> Array:
+	var rng := RandomNumberGenerator.new()
+	var s_val := (absi(wares_seed * 1000003 + refresh_index * 7919 + 424242) % 2147483646) + 1
+	rng.seed = s_val
+	var pool: Array[String] = []
+	for tid: String in Equip.SHOP_ORDER:
+		var tpl: Dictionary = Equip.template(tid)
+		if not bool(tpl.get("shop", false)):
+			continue
+		if bool(tpl.get("requires_town_hall", false)) and not town_hall_built:
+			continue
+		pool.append(tid)
+	var out: Array = []
+	var picks := mini(Equip.WARES_SLOTS, pool.size())
+	for i: int in picks:
+		var swap_idx := rng.randi_range(i, pool.size() - 1)
+		var tmp := pool[i]
+		pool[i] = pool[swap_idx]
+		pool[swap_idx] = tmp
+		var tid := pool[i]
+		var tpl: Dictionary = Equip.template(tid)
+		var rarity := _roll_wares_rarity(rng)
+		var slot_seed := (absi(wares_seed * 65537 + refresh_index * 131 + i * 977 + 17) % 2147483646) + 1
+		var mult := float(Equip.WARES_PRICE_MULT.get(rarity, 1.0))
+		var price := maxi(1, int(roundf(float(int(tpl.get("price", 50))) * mult)))
+		out.append({
+			"template_id": tid,
+			"rarity": rarity,
+			"gen_seed": slot_seed,
+			"price": price,
+			"sold": false
+		})
+	return out
+
+func _ensure_wares_dict(d: Dictionary) -> Dictionary:
+	if not d.has("wares") or not d.wares is Dictionary:
+		d["wares"] = Format.fresh_wares()
+	var w: Dictionary = d.wares
+	if not w.has("seed") or int(w.seed) < 1:
+		w["seed"] = 1337
+	if not w.has("refresh_index") or int(w.refresh_index) < 0:
+		w["refresh_index"] = 0
+	if not w.has("clears_since_refresh") or int(w.clears_since_refresh) < 0:
+		w["clears_since_refresh"] = 0
+	if not w.has("stock") or not w.stock is Array:
+		w["stock"] = []
+	if int(d.get("smithy_stage", 0)) >= 1 and w.stock.is_empty():
+		w.stock = _build_wares_stock(int(w.seed), int(w.refresh_index), int(d.get("town_hall_stage", 0)) >= 1)
+	return w
+
+func _advance_wares_clear(next: Dictionary) -> bool:
+	if int(next.get("smithy_stage", 0)) < 1:
+		return false
+	var w := _ensure_wares_dict(next)
+	w.clears_since_refresh = int(w.clears_since_refresh) + 1
+	if int(w.clears_since_refresh) >= Equip.WARES_REFRESH_CLEARS:
+		w.clears_since_refresh = 0
+		w.refresh_index = int(w.refresh_index) + 1
+		w.stock = _build_wares_stock(int(w.seed), int(w.refresh_index), int(next.get("town_hall_stage", 0)) >= 1)
+		return true
+	return false
+
+func wares_info() -> Dictionary:
+	var ready := int(data.get("smithy_stage", 0)) >= 1
+	var w_raw: Dictionary = data.get("wares", Format.fresh_wares()) if data.get("wares") is Dictionary else Format.fresh_wares()
+	var w_seed := maxi(1, int(w_raw.get("seed", 1337)))
+	var r_idx := maxi(0, int(w_raw.get("refresh_index", 0)))
+	var csr := clampi(int(w_raw.get("clears_since_refresh", 0)), 0, Equip.WARES_REFRESH_CLEARS)
+	var raw_stock: Array = w_raw.get("stock", []) if w_raw.get("stock") is Array else []
+	if ready and raw_stock.is_empty():
+		raw_stock = _build_wares_stock(w_seed, r_idx, int(data.get("town_hall_stage", 0)) >= 1)
+	var stock_view: Array[Dictionary] = []
+	for i: int in raw_stock.size():
+		var entry: Dictionary = raw_stock[i]
+		var tid := str(entry.get("template_id", ""))
+		var rar := str(entry.get("rarity", "normal"))
+		var gseed := maxi(1, int(entry.get("gen_seed", 1)))
+		var preview: Dictionary = ItemGen.generate("wares_prev_%d" % i, tid, rar, gseed, "wares", "")
+		stock_view.append({
+			"slot_idx": i,
+			"template_id": tid,
+			"rarity": rar,
+			"gen_seed": gseed,
+			"price": int(entry.get("price", 0)),
+			"sold": bool(entry.get("sold", false)),
+			"preview": preview
+		})
+	return {
+		"ready": ready,
+		"seed": w_seed,
+		"refresh_index": r_idx,
+		"clears_since_refresh": csr,
+		"clears_required": Equip.WARES_REFRESH_CLEARS,
+		"clears_remaining": maxi(0, Equip.WARES_REFRESH_CLEARS - csr),
+		"stock": stock_view
+	}
+
+func can_buy_wares(slot_idx: int, auto_equip_char_id := "") -> Dictionary:
+	if not is_safe_phase() or not is_in_town():
+		return {"ok": false, "reason": "not_in_town"}
+	if int(data.get("smithy_stage", 0)) < 1:
+		return {"ok": false, "reason": "need_smithy"}
+	var info := wares_info()
+	var stock: Array = info.get("stock", [])
+	if slot_idx < 0 or slot_idx >= stock.size():
+		return {"ok": false, "reason": "invalid"}
+	var entry: Dictionary = stock[slot_idx]
+	if bool(entry.get("sold", false)):
+		return {"ok": false, "reason": "sold"}
+	var tid := str(entry.get("template_id", ""))
+	if not Equip.has_template(tid):
+		return {"ok": false, "reason": "invalid"}
+	var price := int(entry.get("price", 0))
+	if int(data.resources.gold) < price:
+		return {"ok": false, "reason": "need_gold"}
+	var tpl: Dictionary = Equip.template(tid)
+	var direct_equip_ok := false
+	if not auto_equip_char_id.is_empty() and data.characters.has(auto_equip_char_id):
+		var c: Dictionary = data.characters[auto_equip_char_id]
+		var slot := str(tpl.slot)
+		if Equip.can_class_equip(tid, str(c.get("class_id", ""))) and str(c.equipment.get(slot, "")).is_empty():
+			direct_equip_ok = true
+	if not direct_equip_ok and stash_used() >= stash_capacity():
+		return {"ok": false, "reason": "stash_full"}
+	return {"ok": true, "reason": "", "direct_equip": direct_equip_ok, "price": price}
+
+func buy_wares(slot_idx: int, auto_equip_char_id := "") -> Dictionary:
+	var chk := can_buy_wares(slot_idx, auto_equip_char_id)
+	if not bool(chk.get("ok", false)):
+		return chk
+	var next := data.duplicate(true)
+	var w := _ensure_wares_dict(next)
+	if slot_idx < 0 or slot_idx >= w.stock.size():
+		return {"ok": false, "reason": "invalid"}
+	var entry: Dictionary = w.stock[slot_idx]
+	if bool(entry.get("sold", false)):
+		return {"ok": false, "reason": "sold"}
+	var tid := str(entry.template_id)
+	var rar := str(entry.rarity)
+	var gseed := int(entry.gen_seed)
+	var price := int(entry.price)
+	var tpl: Dictionary = Equip.template(tid)
+	var slot := str(tpl.slot)
+	var uid := _allocate_uid(next)
+	var equip_to := ""
+	if bool(chk.get("direct_equip", false)):
+		equip_to = auto_equip_char_id
+	elif not auto_equip_char_id.is_empty() and next.characters.has(auto_equip_char_id):
+		var tc: Dictionary = next.characters[auto_equip_char_id]
+		if Equip.can_class_equip(tid, str(tc.get("class_id", ""))):
+			var prev_uid := str(tc.equipment.get(slot, ""))
+			if not prev_uid.is_empty() and next.inventory.items.has(prev_uid):
+				next.inventory.items[prev_uid].equipped_by = ""
+			equip_to = auto_equip_char_id
+	var generated: Dictionary = ItemGen.generate(uid, tid, rar, gseed, "wares", equip_to)
+	if generated.is_empty():
+		return {"ok": false, "reason": "gen_failed"}
+	next.resources.gold = int(next.resources.gold) - price
+	next.inventory.items[uid] = generated
+	if not equip_to.is_empty():
+		next.characters[equip_to].equipment[slot] = uid
+	entry.sold = true
+	if not _commit(next):
+		return {"ok": false, "reason": "commit_failed"}
+	return {"ok": true, "uid": uid, "template_id": tid, "rarity": rar, "equipped_by": equip_to, "price": price}
+
 func can_equip_item(char_id: String, item_uid: String) -> Dictionary:
 	if not is_safe_phase():
 		return {"ok": false, "reason": "in_combat"}
@@ -1048,7 +1232,8 @@ func damage_character(char_id: String, raw: int, damage_type := "physical", extr
 		"magic_pen": float(extra_ctx.get("magic_pen", 0.0)),
 		"defender_shield": int(extra_ctx.get("defender_shield", 0)),
 		"defender_immune": bool(extra_ctx.get("defender_immune", false)),
-		"dmg_taken_mult": float(extra_ctx.get("dmg_taken_mult", 1.0))
+		"dmg_taken_mult": float(extra_ctx.get("dmg_taken_mult", 1.0)),
+		"attack_tag": str(extra_ctx.get("attack_tag", ""))
 	}
 	var res: Dictionary = Combat.resolve_hit(ctx, _rng)
 	var dealt := int(res.final_damage)
@@ -1131,6 +1316,7 @@ func roll_character_attack(char_id: String, force_crit := -1, skill_coeff := 1.0
 		"damage_type": str(res.damage_type),
 		"armor_pen": float(st.get("armor_pen", 0.0)) if dtype == "physical" else 0.0,
 		"magic_pen": float(st.get("magic_pen", 0.0)) if dtype == "magic" else 0.0,
+		"signatures": st.get("signatures", []).duplicate(),
 		"skill_coeff": skill_coeff
 	}
 
@@ -1152,6 +1338,8 @@ func resolve_character_hit(char_id: String, defender_stats: Dictionary, skill_co
 		"force_crit": force_crit,
 		"defender_shield": int(extra_ctx.get("defender_shield", 0)),
 		"defender_immune": bool(extra_ctx.get("defender_immune", false)),
+		"damage_dealt_mult": float(extra_ctx.get("damage_dealt_mult", 1.0)),
+		"defender_hp_ratio": float(extra_ctx.get("defender_hp_ratio", 1.0)),
 		"dmg_taken_mult": float(extra_ctx.get("dmg_taken_mult", 1.0))
 	}
 	return Combat.resolve_hit(ctx, _rng)
@@ -1308,6 +1496,11 @@ func return_to_town(is_wipe := false) -> Dictionary:
 			var vis := _try_spawn_tavern_visitor(next)
 			if not vis.is_empty():
 				arrived_visitors.append(vis)
+	var wares_refreshed := false
+	if banked_total > 0 and int(next.smithy_stage) >= 1:
+		for _k: int in banked_total:
+			if _advance_wares_clear(next):
+				wares_refreshed = true
 
 	# 6. Position heroes in Town & preserve HP (or revive at Medical Camp/Cottage on wipe)
 	if is_wipe:
@@ -1338,7 +1531,8 @@ func return_to_town(is_wipe := false) -> Dictionary:
 		"applied_clears": banked_total,
 		"completed_buildings": completed_buildings,
 		"graduated_ids": graduated_ids,
-		"arrived_visitors": arrived_visitors
+		"arrived_visitors": arrived_visitors,
+		"wares_refreshed": wares_refreshed
 	}
 
 func _try_spawn_tavern_visitor(next: Dictionary) -> Dictionary:
@@ -1899,10 +2093,13 @@ func complete_dungeon(clear_id: int) -> Dictionary:
 					if _graduate_trainee_in_barracks(next, str(bid_v), tid):
 						graduated_ids.append(tid)
 
-	# 4. Clear-driven Tavern visitor arrival (BANKED while in Expedition; applied on Return to Town!)
+	# 4. Clear-driven Tavern visitor arrival & Smithy WARES refresh (BANKED while in Expedition; applied on Return to Town!)
 	var arrived_visitor: Dictionary = {}
+	var wares_refreshed := false
 	if not in_exp and int(next.tavern_stage) >= 1:
 		arrived_visitor = _try_spawn_tavern_visitor(next)
+	if not in_exp and int(next.smithy_stage) >= 1:
+		wares_refreshed = _advance_wares_clear(next)
 
 	if not _commit(next):
 		return {"ok": false, "reason": "commit_failed"}
@@ -1922,7 +2119,8 @@ func complete_dungeon(clear_id: int) -> Dictionary:
 		"pending_return_clears": pending_return_clears(),
 		"replenished_nodes": replenished_nodes,
 		"graduated_ids": graduated_ids,
-		"arrived_visitor": arrived_visitor
+		"arrived_visitor": arrived_visitor,
+		"wares_refreshed": wares_refreshed
 	}
 
 func abort_dungeon() -> bool:
