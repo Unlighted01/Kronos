@@ -3,6 +3,7 @@ const Format = preload("res://core/StateFormat.gd")
 const MAX_SAVE_BYTES := 1024 * 1024
 var directory: String
 var read_only := false
+var rollback_source := ""
 
 func _init(root: String = "user://kronos-rpg") -> void:
 	directory = ProjectSettings.globalize_path(root)
@@ -80,6 +81,15 @@ func _read(path: String) -> Dictionary:
 		if migrated_v8.is_empty():
 			return {"ok": false, "error": "invalid_state"}
 		return {"ok": true, "state": migrated_v8, "migrated": true}
+	var from_v9 := int(data.schema_version) == 9
+	if from_v9:
+		if not data.get("state") is Dictionary or not data.state.get("rpg") is Dictionary or int(data.state.rpg.get("version", 0)) != 9:
+			return {"ok": false, "error": "migration_review"}
+		var converted := Format.migrate_v9(data.state)
+		if converted.is_empty():
+			return {"ok": false, "error": "migration_review"}
+		data.state = converted
+		data.schema_version = Format.VERSION
 	if int(data.schema_version) != Format.VERSION:
 		return {"ok": false, "error": "newer_schema" if float(data.schema_version) > Format.VERSION else "schema"}
 	if not data.get("state") is Dictionary or not Format.valid(data.state):
@@ -103,21 +113,23 @@ func _read(path: String) -> Dictionary:
 			var b: Variant = loaded.rpg.buildings[bid_v]
 			if b is Dictionary and b.get("service") is Dictionary and b.service.has("raid_eligible"):
 				b.service.raid_eligible = false
-	return {"ok": true, "state": loaded}
+	return {"ok": true, "state": loaded, "rollback": path if from_v9 else ""}
 
 func load_state(now: int) -> Dictionary:
 	read_only = false
 	var primary := _read(_path("state.json"))
 	if primary.ok:
+		rollback_source = primary.get("rollback", "")
 		return {"ok": true, "state": primary.state, "source": "primary"}
-	if primary.error == "newer_schema":
+	if primary.error in ["newer_schema", "migration_review"]:
 		read_only = true
 		return {"ok": false, "error": "newer_schema", "state": Format.fresh(now)}
 	for name: String in ["state.previous.json", "state.pending.json"]:
 		var candidate := _read(_path(name))
 		if candidate.ok:
+			rollback_source = candidate.get("rollback", "")
 			return {"ok": true, "state": candidate.state, "source": name}
-		if candidate.error == "newer_schema":
+		if candidate.error in ["newer_schema", "migration_review"]:
 			read_only = true
 			return {"ok": false, "error": "newer_schema", "state": Format.fresh(now)}
 	if primary.error == "missing" and not FileAccess.file_exists(_path("state.previous.json")) and not FileAccess.file_exists(_path("state.pending.json")):
@@ -133,6 +145,19 @@ func save_state(state: Dictionary) -> Error:
 	var err := DirAccess.make_dir_recursive_absolute(directory)
 	if err != OK:
 		return err
+	if not rollback_source.is_empty():
+		var backup := _path("state.v9.rollback.json")
+		if not FileAccess.file_exists(backup):
+			var staging := _path("state.v9.rollback.pending")
+			err = DirAccess.copy_absolute(rollback_source, staging)
+			if err != OK or FileAccess.get_sha256(staging) != FileAccess.get_sha256(rollback_source):
+				return ERR_FILE_CANT_WRITE
+			err = _replace(staging, backup)
+			if err != OK:
+				return err
+		if FileAccess.get_sha256(backup) != FileAccess.get_sha256(rollback_source):
+			return ERR_FILE_CORRUPT
+		rollback_source = ""
 	var pending := _path("state.pending.json")
 	var file := FileAccess.open(pending, FileAccess.WRITE)
 	if file == null:

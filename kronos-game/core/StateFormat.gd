@@ -6,7 +6,7 @@ const Stats = preload("res://rpg/CharacterStats.gd")
 const ExpCatalog = preload("res://rpg/ExpeditionCatalog.gd")
 const Equip = preload("res://rpg/EquipmentCatalog.gd")
 
-const VERSION := 9
+const VERSION := 10
 const MAX_CATCHUP_SECONDS := 28800.0
 const MAX_WORLD_X := 1600.0
 const VIEW_MODES := ["ground", "scene", "clear"]
@@ -208,6 +208,9 @@ static func fresh_inventory() -> Dictionary:
 		"items": {}
 	}
 
+static func fresh_workshop() -> Dictionary:
+	return {"sequence": 0, "crafts": 0, "milestone": 0, "receipt": {}}
+
 static func fresh_wares() -> Dictionary:
 	return {
 		"seed": randi() % 2147483646 + 1,
@@ -298,6 +301,7 @@ static func fresh_rpg() -> Dictionary:
 		"next_building_seq": 1,
 		"projects": {},
 		"inventory": fresh_inventory(),
+		"workshop": fresh_workshop(),
 		"wares": fresh_wares(),
 		"owned_items": [],
 		"cottage_stage": 0,
@@ -665,9 +669,11 @@ static func migrate_v8(state: Dictionary) -> Dictionary:
 	##  4. Preserves all forge_tier ranks, buildings, characters, traits, and progression untouched.
 	if not state is Dictionary or not state.get("preferences") is Dictionary or not state.get("rpg") is Dictionary:
 		return {}
+	if int(state.rpg.get("version", 0)) == VERSION and valid(state):
+		return state.duplicate(true)
 	var next := state.duplicate(true)
 	var rpg: Dictionary = next.rpg
-	rpg.version = VERSION
+	rpg.version = 9
 
 	var inv: Dictionary = fresh_inventory()
 	var existing_inv: Variant = rpg.get("inventory")
@@ -767,6 +773,33 @@ static func migrate_v8(state: Dictionary) -> Dictionary:
 		ch.hp = clampi(int(ch.hp), 0, int(ch.max_hp))
 
 	sync_owned_items_mirror(rpg)
+	return migrate_v9(next)
+
+static func migrate_v9(state: Dictionary) -> Dictionary:
+	if not state.get("rpg") is Dictionary:
+		return {}
+	if int(state.rpg.get("version", 0)) == VERSION:
+		return state.duplicate(true) if valid(state) else {}
+	if not valid_rpg(state.rpg, 9):
+		return {}
+	var next := state.duplicate(true)
+	var rpg: Dictionary = next.rpg
+	rpg.workshop = fresh_workshop()
+	for item: Dictionary in rpg.inventory.items.values():
+		if int(item.get("enhance_level", 0)) != 0:
+			return {}  # Ambiguous v9 rank requires recovery.
+		item.erase("paid")
+	for c: Dictionary in rpg.characters.values():
+		var rank := int(c.forge_tier)
+		c.erase("veteran")
+		var before := Stats.compute(c, rpg)
+		if rank > 0:
+			c.veteran = {"rank": rank, "off": before.equipment_off, "def": before.equipment_def}
+		c.forge_tier = 0
+		rpg.workshop.milestone = maxi(int(rpg.workshop.milestone), rank)
+		if Stats.compute(c, rpg) != before:
+			return {}
+	rpg.version = VERSION
 	return next if valid(next) else {}
 
 static func _is_int(value: Variant, low: int, high: int) -> bool:
@@ -1167,8 +1200,8 @@ static func _valid_campaign(campaign: Variant) -> bool:
 				return false
 	return true
 
-static func valid_rpg(rpg: Dictionary) -> bool:
-	if not _is_int(rpg.get("version"), VERSION, VERSION):
+static func valid_rpg(rpg: Dictionary, version := VERSION) -> bool:
+	if not _is_int(rpg.get("version"), version, version):
 		return false
 	if not rpg.get("phase") is String or rpg.phase not in PHASES:
 		return false
@@ -1228,6 +1261,8 @@ static func valid_rpg(rpg: Dictionary) -> bool:
 		return false
 	if not _valid_characters(rpg.get("characters"), rpg.get("active_party"), rpg.get("owned_items"), rpg.get("inventory")):
 		return false
+	if version == VERSION and not _valid_workshop(rpg):
+		return false
 	for key: String in ENEMY_KEYS:
 		if not _is_int(rpg.kills.get(key), 0, 100000000):
 			return false
@@ -1253,4 +1288,35 @@ static func valid_rpg(rpg: Dictionary) -> bool:
 		return false
 	if not _is_int(rpg.get("wave"), 1, 100000):
 		return false
+	return true
+
+static func _valid_workshop(rpg: Dictionary) -> bool:
+	var w: Variant = rpg.get("workshop")
+	if not w is Dictionary or not _is_int(w.get("sequence"), 0, 100000000) or not _is_int(w.get("crafts"), 0, int(w.sequence)) or not _is_int(w.get("milestone"), 0, 20) or not w.get("receipt") is Dictionary:
+		return false
+	var receipt: Dictionary = w.receipt
+	if int(w.sequence) == 0:
+		if not receipt.is_empty():
+			return false
+	elif receipt.get("ok") != true or not _is_int(receipt.get("seq"), int(w.sequence) - 1, int(w.sequence) - 1) or receipt.get("action") not in ["craft", "enhance", "unlock", "dismantle", "graduate"] or not receipt.get("key") is String:
+		return false
+	for c: Dictionary in rpg.characters.values():
+		if int(c.forge_tier) != 0:
+			return false
+		if c.has("veteran"):
+			var v: Variant = c.veteran
+			if not v is Dictionary or not _is_int(v.get("rank"), 1, 20) or not _is_int(v.get("off"), 0, 100000) or not _is_int(v.get("def"), 0, 100000):
+				return false
+	for rec: Dictionary in rpg.inventory.items.values():
+		var cap := int(Equip.ENHANCE_CAP.get(rec.rarity, 0))
+		if Equip.is_starter_template(str(rec.template_id)):
+			cap = 0
+		if int(rec.get("enhance_level", 0)) > cap:
+			return false
+		var paid: Variant = rec.get("paid", {})
+		if not paid is Dictionary:
+			return false
+		for key in paid:
+			if key not in RESOURCE_KEYS or not _is_int(paid[key], 0, 100000000):
+				return false
 	return true

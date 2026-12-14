@@ -423,7 +423,7 @@ static func instance_summary(item_rec: Dictionary, max_chars := 28) -> String:
 	var tpl: Dictionary = TEMPLATES.get(str(item_rec.get("template_id", "")), {})
 	if tpl.is_empty():
 		return ""
-	if not is_generated(item_rec):
+	if not is_generated(item_rec) and int(item_rec.get("enhance_level", 0)) == 0:
 		return str(tpl.get("summary", "")).left(max_chars)
 	var st := instance_stats(item_rec)
 	var parts: Array[String] = []
@@ -479,6 +479,40 @@ static func valid_instance(item_rec: Dictionary) -> bool:
 		return SIGNATURES.has(sig) and sig in legal_signatures(tid)
 	return sig.is_empty()
 
+const ENHANCE_CAP := {"normal": 3, "rare": 5, "epic": 7, "legendary": 9}
+const ENHANCE_WOOD := [0, 0, 1, 1, 2, 2, 3, 3, 4]
+const ENHANCE_STONE := [0, 0, 0, 1, 1, 2, 2, 3, 3]
+const RECIPE_COSTS := {
+	"weapon": [[45, 4, 2], [100, 6, 3]],
+	"armor": [[65, 4, 3], [145, 6, 5]],
+	"accessory": [[55, 2, 2], [120, 4, 4]]
+}
+
+static func recipe_cost(tid: String) -> Dictionary:
+	if tid not in SHOP_ORDER:
+		return {}
+	var tpl := template(tid)
+	var amounts: Array = RECIPE_COSTS[tpl.slot][int(tpl.tier) - 1]
+	return {"gold": amounts[0], "wood": amounts[1], "stone": amounts[2]}
+
+static func enhance_cost(tier: int, target: int) -> Dictionary:
+	if target < 1 or target > 9 or tier < 1 or tier > 4:
+		return {}
+	return {"gold": tier * (12 + 6 * target), "wood": ENHANCE_WOOD[target - 1], "stone": ENHANCE_STONE[target - 1]}
+
+static func enhancement_track(tid: String) -> Dictionary:
+	var tpl := template(tid)
+	match tpl.slot:
+		"weapon":
+			return {"magic_power" if "mage" in tpl.allowed_classes else "phys_atk": 2}
+		"armor":
+			return {"mres" if "mage" in tpl.allowed_classes else "armor": 3}
+	if tid == "sunder_seal":
+		return {"phys_atk": 1}
+	if tid == "arcane_prism_amulet":
+		return {"magic_power": 1}
+	return {"max_hp": 3}
+
 static func instance_stats(item_rec: Dictionary) -> Dictionary:
 	var tpl: Dictionary = TEMPLATES.get(str(item_rec.get("template_id", "")), {})
 	if tpl.is_empty():
@@ -504,6 +538,11 @@ static func instance_stats(item_rec: Dictionary) -> Dictionary:
 			out[stat] = float(out.get(stat, 0.0)) + float(a_v.get("value", 0.0))
 		else:
 			out[stat] = int(out.get(stat, 0)) + int(roundf(float(a_v.get("value", 0.0))))
+	var level := int(item_rec.get("enhance_level", 0))
+	if level > 0:
+		var track := enhancement_track(str(tpl.id))
+		for key in track:
+			out[key] = int(out.get(key, 0)) + level * int(track[key])
 	return out
 
 static func stash_used(inventory: Dictionary) -> int:

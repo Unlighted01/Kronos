@@ -95,11 +95,13 @@ static func compute(char_dict: Dictionary, rpg_data: Dictionary = {}) -> Diction
 	# F1 temporary armor bridge is RETIRED in F2 (replaced 1:1 by real T0 Starter Armor items).
 	# Zero invisible defensive bonuses when armor slot is empty.
 
-	# Per-hero Forge Tier (+2 Primary Offense per tier; +3 Primary Defense per tier under K=100 until F4 retirement)
-	var ft := maxi(0, int(char_dict.get("forge_tier", 0)))
-	var forge_off := ft * 2
-	var forge_def := ft * 3
 	var is_magic_cls := cls_id == "mage"
+	var eq_off := eq_mpow if is_magic_cls else eq_patk
+	var eq_def := eq_mres if is_magic_cls else eq_arm
+	var veteran: Dictionary = char_dict.get("veteran", {})
+	var ft := int(veteran.get("rank", char_dict.get("forge_tier", 0)))
+	var forge_off := remaining_legacy(ft * 2, eq_off, int(veteran.get("off", eq_off)))
+	var forge_def := remaining_legacy(ft * 3, eq_def, int(veteran.get("def", eq_def)))
 
 	# Town passive HP bonuses (Cottage +15/stage, Medical Camp +30; Barracks generic ATK/Crit REMOVED!)
 	var cot_st := int(rpg_data.get("cottage_stage", 0))
@@ -143,6 +145,8 @@ static func compute(char_dict: Dictionary, rpg_data: Dictionary = {}) -> Diction
 		"magic_pen": magic_pen,
 		"signatures": signatures,
 		"f1_armor_bridge_active": false,
+		"equipment_off": eq_off, "equipment_def": eq_def,
+		"legacy_off": forge_off, "legacy_def": forge_def,
 		"walk_speed": walk_speed,
 		"safe_walk_speed": safe_walk_speed,
 		"xp_mult": xp_mult,
@@ -242,3 +246,7 @@ static func best_fit_class_hint(traits: Array) -> String:
 	if winners.size() == 3:
 		return "ANY"
 	return "/".join(winners)
+
+
+static func remaining_legacy(earned: int, current: int, baseline: int) -> int:
+	return maxi(0, earned - floori(maxi(0, current - baseline) / 2.0))

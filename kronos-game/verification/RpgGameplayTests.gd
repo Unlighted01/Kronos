@@ -49,11 +49,9 @@ func _mouse_motion(pos: Vector2) -> InputEventMouseMotion:
 	return ev
 
 func _run() -> void:
-	for arg: String in OS.get_cmdline_user_args():
-		if arg.begins_with("--test-root="):
-			test_root = arg.trim_prefix("--test-root=")
+	test_root = preload("res://verification/TestFixture.gd").isolated_root()
 	if test_root.is_empty():
-		push_error("An isolated --test-root is required")
+		push_error("Use a fresh TEMP/kronos-test-* fixture and its profile child")
 		quit(1)
 		return
 	var profile := test_root.path_join("profile")
@@ -121,14 +119,18 @@ func _run() -> void:
 	check("M3-E Smithy completed at spacious Town plot_2 (x=352) with Anvil visible", int(app.rpg.data.smithy_stage) == 1 and world.props["smithy"].visible and is_equal_approx(world.props["smithy"].position.x, 352.0) and world.props["anvil"].visible)
 
 	# 5. Per-hero Blacksmith Forge -> unlocks Stage 2 flexibly -> DNG selector switches to D2!
-	var pal_patk_before := int(app.rpg.character_stats("founder_paladin").patk)
-	app.rpg.add_resource("gold", 60)
+	app.rpg.add_resource("gold", 140)
 	app.rpg.add_resource("wood", 4)
 	app.rpg.add_resource("stone", 4)
-	view._on_forge_character("founder_paladin")
-	check("M3-D per-hero forge upgrades Alden (+2 PATK), unlocks Stage 2 & queues Anvil animation",
-		int(app.rpg.character("founder_paladin").forge_tier) == 1
-		and int(app.rpg.character("founder_ranger").forge_tier) == 0
+	var weapon_uid := str(app.rpg.buy_equipment("vanguard_warblade", "founder_paladin").uid)
+	var pal_patk_before := int(app.rpg.character_stats("founder_paladin").patk)
+	view.panel.open_screen("smithy")
+	view.panel.work_action = "enhance"
+	view.panel.work_index = view.panel._work_keys().find(weapon_uid)
+	view.panel.handle_click(view.panel.WORK_ACCEPT.get_center())
+	view.panel.handle_click(view.panel.WORK_ACCEPT.get_center())
+	check("F4 Smithy confirms equipped weapon enhancement and queues anvil animation",
+		int(app.rpg.item_instance(weapon_uid).enhance_level) == 1
 		and int(app.rpg.character_stats("founder_paladin").patk) == pal_patk_before + 2
 		and int(app.rpg.data.highest_dungeon_unlocked) == 2 and int(app.rpg.data.selected_dungeon) == 1 and world.brain.forge_cycles_left > 0)
 	_step_world(world, 22.0)
@@ -615,15 +617,20 @@ func _run() -> void:
 		and (int(app.rpg.character("founder_paladin").xp) > alden_xp_pre or int(app.rpg.character("founder_paladin").level) > alden_lv_pre)
 		and app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
 	# Return to Town via visible Return Portal -> Cargo stored 100%, banked Cottage completes, rpg_mobs released!
-	var cargo_pre_return: int = int(app.rpg.cargo_total())
+	var cargo_pre_return: Dictionary = app.rpg.data.expedition_cargo.duplicate()
+	var storage_pre_return: Dictionary = app.rpg.data.resources.duplicate()
 	var alden_xp_post_stage := int(app.rpg.character("founder_paladin").xp)
 	var alden_lv_post_stage := int(app.rpg.character("founder_paladin").level)
 	view._on_return_to_town()
-	_step_world(world, 2.5)
+	for frame in 75:
+		if app.rpg.is_in_town():
+			break
+		_step_world(world, 1.0 / 30.0)
 	check("M3-E Return Portal transfers 100% Cargo, completes banked Cottage 1, preserves XP & releases rpg_mobs (<= 7/8)",
 		app.rpg.is_in_town() and app.rpg.cargo_total() == 0
-		and cargo_pre_return >= cargo_collected
-		and (int(app.rpg.data.resources.wood) + int(app.rpg.data.resources.stone)) == (town_w_pre + town_s_pre + cargo_pre_return)
+		and int(cargo_pre_return.wood) + int(cargo_pre_return.stone) >= cargo_collected
+		and int(app.rpg.data.resources.wood) == int(storage_pre_return.wood) + int(cargo_pre_return.wood)
+		and int(app.rpg.data.resources.stone) == int(storage_pre_return.stone) + int(cargo_pre_return.stone)
 		and int(app.rpg.data.cottage_stage) == 1 and not app.rpg.data.projects.has("plot_0")
 		and int(app.rpg.character("founder_paladin").xp) == alden_xp_post_stage
 		and int(app.rpg.character("founder_paladin").level) == alden_lv_post_stage
@@ -871,8 +878,8 @@ func _run() -> void:
 	app._save_checkpoint()
 	var repo := Repo.new(app.argument("--profile-root", "user://kronos-rpg"))
 	var saved := repo.load_state(int(Time.get_unix_time_from_system()))
-	check("disk save preserves v9 characters, inventory items, progression, 9 plots, buildings, world state & camera preferences",
-		saved.ok and int(saved.state.rpg.version) == 9
+	check("disk save preserves v10 characters, inventory items, progression, 9 plots, buildings, world state & camera preferences",
+		saved.ok and int(saved.state.rpg.version) == 10
 		and saved.state.rpg.characters.size() == 3
 		and saved.state.rpg.inventory.items.size() >= 4
 		and saved.state.rpg.plots.size() == 9

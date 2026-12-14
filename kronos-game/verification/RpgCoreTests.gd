@@ -38,11 +38,9 @@ func write(path: String, text: String) -> void:
 	file.close()
 
 func _run() -> void:
-	for arg: String in OS.get_cmdline_user_args():
-		if arg.begins_with("--test-root="):
-			test_root = arg.trim_prefix("--test-root=")
+	test_root = preload("res://verification/TestFixture.gd").isolated_root()
 	if test_root.is_empty():
-		push_error("An isolated --test-root is required")
+		push_error("Use a fresh TEMP/kronos-test-* fixture and its profile child")
 		quit(1)
 		return
 	DirAccess.make_dir_recursive_absolute(test_root)
@@ -62,7 +60,7 @@ func _run() -> void:
 	state.rpg.highest_dungeon_cleared = 1
 	check("replace existing save", repo.save_state(state) == OK)
 	var loaded := repo.load_state(1000)
-	check("roundtrip preserves rpg v9 state", loaded.ok and int(loaded.state.rpg.version) == 9 and loaded.state.rpg.resources.wood == 7 and loaded.state.rpg.highest_dungeon_unlocked == 2 and loaded.state.rpg.selected_dungeon == 2 and loaded.state.rpg.phase == "safe")
+	check("roundtrip preserves rpg v10 state", loaded.ok and int(loaded.state.rpg.version) == 10 and loaded.state.rpg.resources.wood == 7 and loaded.state.rpg.highest_dungeon_unlocked == 2 and loaded.state.rpg.selected_dungeon == 2 and loaded.state.rpg.phase == "safe")
 	write(repo.directory.path_join("state.json"), "{broken")
 	var recovered := repo.load_state(1000)
 	check("corrupt primary recovers last valid backup", recovered.ok and recovered.source == "state.previous.json" and recovered.state.rpg.cottage_stage == 0)
@@ -145,7 +143,7 @@ func _run() -> void:
 	}
 	write(mig_v1_repo.directory.path_join("state.json"), JSON.stringify(v1_payload))
 	var mig1 := mig_v1_repo.load_state(2000)
-	check("v1 save migrates cleanly to v9 preserving level/xp across all 3 founders", mig1.ok and int(mig1.state.rpg.version) == 9 and mig1.state.rpg.phase == "safe" and int(mig1.state.rpg.kills.orc) == 5 and int(mig1.state.rpg.characters.founder_paladin.level) == 2 and int(mig1.state.rpg.characters.founder_ranger.level) == 2 and int(mig1.state.rpg.characters.founder_mage.xp) == 30)
+	check("v1 save migrates cleanly to v10 preserving level/xp across all 3 founders", mig1.ok and int(mig1.state.rpg.version) == 10 and mig1.state.rpg.phase == "safe" and int(mig1.state.rpg.kills.orc) == 5 and int(mig1.state.rpg.characters.founder_paladin.level) == 2 and int(mig1.state.rpg.characters.founder_ranger.level) == 2 and int(mig1.state.rpg.characters.founder_mage.xp) == 30)
 	check("migrated v1->v7 save persists cleanly", mig_v1_repo.save_state(mig1.state) == OK)
 
 	var mig_v2_repo := Repo.new(test_root.path_join("migrate_v2"))
@@ -160,7 +158,7 @@ func _run() -> void:
 	}
 	write(mig_v2_repo.directory.path_join("state.json"), JSON.stringify(v2_payload))
 	var mig2 := mig_v2_repo.load_state(2500)
-	check("v2 save migrates cleanly to v9 inheriting full gear_level=3 & snapping ui_scale 1.5->2.0", mig2.ok and int(mig2.state.rpg.version) == 9 and int(mig2.state.rpg.characters.founder_paladin.forge_tier) == 3 and int(mig2.state.rpg.characters.founder_ranger.forge_tier) == 3 and int(mig2.state.rpg.characters.founder_mage.forge_tier) == 3 and is_equal_approx(float(mig2.state.preferences.ui_scale), 2.0))
+	check("v2 save migrates cleanly to v10 inheriting full gear_level=3 & snapping ui_scale 1.5->2.0", mig2.ok and int(mig2.state.rpg.version) == 10 and int(mig2.state.rpg.characters.founder_paladin.veteran.rank) == 3 and int(mig2.state.rpg.characters.founder_ranger.veteran.rank) == 3 and int(mig2.state.rpg.characters.founder_mage.veteran.rank) == 3 and is_equal_approx(float(mig2.state.preferences.ui_scale), 2.0))
 	check("migrated v2->v7 save persists cleanly", mig_v2_repo.save_state(mig2.state) == OK)
 
 	var mig_v3_repo := Repo.new(test_root.path_join("migrate_v3"))
@@ -175,7 +173,7 @@ func _run() -> void:
 	}
 	write(mig_v3_repo.directory.path_join("state.json"), JSON.stringify(v3_payload))
 	var mig3 := mig_v3_repo.load_state(3000)
-	check("v3 save migrates cleanly to v9 preserving progress & 9 plots", mig3.ok and int(mig3.state.rpg.version) == 9 and mig3.state.rpg.phase == "safe" and int(mig3.state.rpg.dungeon_clears) == 4 and int(mig3.state.rpg.highest_dungeon_unlocked) == 3 and str(mig3.state.rpg.plots.plot_2) == "town_hall" and mig3.state.rpg.plots.has("plot_8"))
+	check("v3 save migrates cleanly to v10 preserving progress & 9 plots", mig3.ok and int(mig3.state.rpg.version) == 10 and mig3.state.rpg.phase == "safe" and int(mig3.state.rpg.dungeon_clears) == 4 and int(mig3.state.rpg.highest_dungeon_unlocked) == 3 and str(mig3.state.rpg.plots.plot_2) == "town_hall" and mig3.state.rpg.plots.has("plot_8"))
 	check("migrated v3->v7 save persists cleanly", mig_v3_repo.save_state(mig3.state) == OK)
 
 	var mig_v4_repo := Repo.new(test_root.path_join("migrate_v4"))
@@ -190,7 +188,7 @@ func _run() -> void:
 	}
 	write(mig_v4_repo.directory.path_join("state.json"), JSON.stringify(v4_payload))
 	var mig4 := mig_v4_repo.load_state(3500)
-	check("v4 save migrates cleanly to v9 with 9 plots, 4 nodes & 3 founding heroes", mig4.ok and int(mig4.state.rpg.version) == 9 and mig4.state.rpg.nodes.size() == 4 and mig4.state.rpg.plots.size() == 9 and str(mig4.state.rpg.plots.plot_1) == "smithy" and str(mig4.state.preferences.camera_target) == "founder_paladin")
+	check("v4 save migrates cleanly to v10 with 9 plots, 4 nodes & 3 founding heroes", mig4.ok and int(mig4.state.rpg.version) == 10 and mig4.state.rpg.nodes.size() == 4 and mig4.state.rpg.plots.size() == 9 and str(mig4.state.rpg.plots.plot_1) == "smithy" and str(mig4.state.preferences.camera_target) == "founder_paladin")
 	check("migrated v4->v7 save persists cleanly", mig_v4_repo.save_state(mig4.state) == OK)
 
 	# Direct v5 -> v6 migration test (full M3-C save with equipped weapons, level 5, gear 4, ranger camera)
@@ -222,13 +220,13 @@ func _run() -> void:
 	var m5_chars: Dictionary = mig5.state.rpg.characters
 	var m5_inv: Dictionary = mig5.state.rpg.inventory.items
 	var m5_ok: bool = (
-		mig5.ok and int(mig5.state.rpg.version) == 9
+		mig5.ok and int(mig5.state.rpg.version) == 10
 		and str(mig5.state.preferences.camera_target) == "founder_ranger"
 		and mig5.state.rpg.plots.size() == 9 and str(mig5.state.rpg.plots.plot_5) == ""
 		and mig5.state.rpg.buildings.size() == 4
-		and int(m5_chars.founder_paladin.level) == 5 and int(m5_chars.founder_paladin.xp) == 42 and int(m5_chars.founder_paladin.forge_tier) == 4
-		and int(m5_chars.founder_ranger.level) == 5 and int(m5_chars.founder_ranger.xp) == 42 and int(m5_chars.founder_ranger.forge_tier) == 4
-		and int(m5_chars.founder_mage.level) == 5 and int(m5_chars.founder_mage.xp) == 42 and int(m5_chars.founder_mage.forge_tier) == 4
+		and int(m5_chars.founder_paladin.level) == 5 and int(m5_chars.founder_paladin.xp) == 42 and int(m5_chars.founder_paladin.veteran.rank) == 4
+		and int(m5_chars.founder_ranger.level) == 5 and int(m5_chars.founder_ranger.xp) == 42 and int(m5_chars.founder_ranger.veteran.rank) == 4
+		and int(m5_chars.founder_mage.level) == 5 and int(m5_chars.founder_mage.xp) == 42 and int(m5_chars.founder_mage.veteran.rank) == 4
 		and str(m5_inv.get(str(m5_chars.founder_paladin.equipment.weapon), {}).get("template_id", "")) == "sunforged_mace"
 		and str(m5_inv.get(str(m5_chars.founder_ranger.equipment.weapon), {}).get("template_id", "")) == "whisperwood_bow"
 		and str(m5_inv.get(str(m5_chars.founder_mage.equipment.weapon), {}).get("template_id", "")) == "azure_focus_staff"
@@ -237,7 +235,7 @@ func _run() -> void:
 		and "precise" in m5_chars.founder_ranger.traits
 		and "arcane_gifted" in m5_chars.founder_mage.traits
 	)
-	check("M3-D/F2 v5->v9 migration inherits 100% level/xp/forge_tier, weapons as item_uids, starter armor & camera target", m5_ok)
+	check("M3-D/F2 v5->v10 migration inherits 100% level/xp/forge_tier, weapons as item_uids, starter armor & camera target", m5_ok)
 	check("migrated v5->v7 save persists cleanly", mig_v5_repo.save_state(mig5.state) == OK)
 
 	# =========================================================================
@@ -343,7 +341,7 @@ func _run() -> void:
 	rpg.add_resource("wood", 10)
 	rpg.add_resource("stone", 7)
 	check("1. blacksmith builds (unique cap = 1)", rpg.advance_smithy() and int(rpg.data.smithy_stage) == 1 and not rpg.advance_smithy())
-	check("forge cap is 5 pre-Town Hall", rpg.max_gear_level() == 5)
+	check("equipment enhancement caps follow rarity", Equip.ENHANCE_CAP == {"normal": 3, "rare": 5, "epic": 7, "legendary": 9})
 
 	# Player-approved reservation test
 	rpg.add_resource("wood", 10)
@@ -357,11 +355,12 @@ func _run() -> void:
 	var s1_clear := rpg.complete_dungeon(int(s1_raid.clear_id))
 	check("Stage 1 cleared (still unlocked=1 before gear/lv3)", s1_clear.ok and int(rpg.data.highest_dungeon_cleared) == 1 and int(rpg.data.highest_dungeon_unlocked) == 1)
 	rpg.add_resource("gold", 30)
+	rpg.add_resource("gold", 80)
+	var weapon_uid := str(rpg.buy_equipment("vanguard_warblade", "founder_paladin").uid)
 	var pal_patk_pre := int(rpg.character_stats("founder_paladin").patk)
-	check("M3-D per-hero forge upgrades ONLY Alden (+2 PATK, +1 ARM) & unlocks Stage 2 flexibly",
-		rpg.forge_character("founder_paladin")
-		and int(rpg.character("founder_paladin").forge_tier) == 1
-		and int(rpg.character("founder_ranger").forge_tier) == 0
+	check("F4 weapon enhancement grants +2 PATK and unlocks Stage 2",
+		rpg.workshop_confirm(rpg.workshop_quote("enhance", weapon_uid)).ok
+		and int(rpg.item_instance(weapon_uid).enhance_level) == 1
 		and int(rpg.character_stats("founder_paladin").patk) == pal_patk_pre + 2
 		and int(rpg.data.highest_dungeon_unlocked) == 2 and int(rpg.data.selected_dungeon) == 1)
 	check("player can switch selected_dungeon to Stage 2 and back to Stage 1", rpg.select_dungeon(2) and int(rpg.data.selected_dungeon) == 2 and rpg.cycle_selected_dungeon(-1) and int(rpg.data.selected_dungeon) == 1)
@@ -370,7 +369,7 @@ func _run() -> void:
 	rpg.add_resource("wood", 6)
 	rpg.add_resource("stone", 5)
 	rpg.add_resource("gold", 65)
-	check("2. town hall builds (unique cap = 1) & raises forge cap to 20", rpg.advance_town_hall() and int(rpg.data.town_hall_stage) == 1 and not rpg.advance_town_hall() and rpg.max_gear_level() == 20)
+	check("2. town hall builds (unique cap = 1)", rpg.advance_town_hall() and int(rpg.data.town_hall_stage) == 1 and not rpg.advance_town_hall())
 	check("select Stage 2 & clear -> unlocks Stage 3 via Town Hall OR path", rpg.select_dungeon(2) and rpg.complete_dungeon(int(rpg.start_dungeon().clear_id)).ok and int(rpg.data.highest_dungeon_unlocked) == 3)
 
 	# Barracks (unique, NO generic party ATK/Crit buff!) + Stage 3 clear -> unlocks Stage 4
@@ -766,8 +765,8 @@ func _run() -> void:
 	write(mig_v6_repo.directory.path_join("state.json"), JSON.stringify({"schema_version": 6, "state": v6_state}))
 	var mig6 := mig_v6_repo.load_state(6000)
 	var m6_regs: Dictionary = mig6.state.rpg.campaign.regions if mig6.ok else {}
-	check("M3-E v6->v9 conservative migration unlocks R1-R3 (keeps R4 locked) and NEVER fabricates boss_defeated",
-		mig6.ok and int(mig6.state.rpg.version) == 9
+	check("M3-E v6->v10 conservative migration unlocks R1-R3 (keeps R4 locked) and NEVER fabricates boss_defeated",
+		mig6.ok and int(mig6.state.rpg.version) == 10
 		and str(mig6.state.rpg.world.active_world) == "town"
 		and str(mig6.state.rpg.world.region_id) == "orc_highlands"
 		and bool(m6_regs.goblin_forest.unlocked) and bool(m6_regs.orc_highlands.unlocked)
@@ -880,8 +879,8 @@ func _run() -> void:
 			var b: Dictionary = mig7.state.rpg.buildings[bid_v]
 			if str(b.type) == "barracks" and str(b.service.trainee_id) == "rec_v7" and str(b.service.target_class) == "ranger":
 				m7_brks_ok = true
-	check("Schema v7->v9 migration preserves all 5 buildings, expands to 9 plots & binds active trainee into Barracks #1",
-		mig7.ok and int(mig7.state.rpg.version) == 9
+	check("Schema v7->v10 migration preserves all 5 buildings, expands to 9 plots & binds active trainee into Barracks #1",
+		mig7.ok and int(mig7.state.rpg.version) == 10
 		and mig7.state.rpg.plots.size() == 9 and mig7.state.rpg.buildings.size() == 5
 		and int(mig7.state.rpg.buildings.bldg_cottage_0.stage) == 3
 		and m7_brks_ok and mig_v7_repo.save_state(mig7.state) == OK)
@@ -895,7 +894,7 @@ func _run() -> void:
 	check("M3-E enter_expedition transitions cleanly to Goblin Forest explore state",
 		e1.enter_expedition("goblin_forest", 1) and e1.is_in_expedition() and e1.world_substate() == "expedition_explore")
 	check("M3-E Town-only management actions are strictly blocked while away in Expedition",
-		not e1.can_approve_build("plot_0", "cottage") and not e1.can_forge_character("founder_paladin")
+		not e1.can_approve_build("plot_0", "cottage") and not e1.workshop_quote("craft", "vanguard_warblade").ok
 		and not e1.can_swap_into_party("founder_paladin", 0) and not e1.can_assign_med_bed("founder_paladin"))
 	var h1 := e1.harvest_node("oak_1")
 	var h2 := e1.harvest_node("stone_deposit_1")
@@ -1106,7 +1105,7 @@ func _run() -> void:
 		and int(st_soren_f2.armor) == (4 + 10) and int(st_soren_f2.mres) == (14 + 16))
 
 	# =========================================================================
-	# M3-F PHASE F2: EQUIPMENT FOUNDATION, STARTER RECOVERY, TRANSFERS, STASH & v8->v9
+	# M3-F PHASE F2: EQUIPMENT FOUNDATION, STARTER RECOVERY, TRANSFERS, STASH & v8->v10
 	# =========================================================================
 	# 1. Fresh heroes wear protected T0 Starter Armor (0 stash used); unequipping drops defense cleanly; protected from discard
 	var f2 := RpgState.new()
@@ -1244,10 +1243,10 @@ func _run() -> void:
 	var mig8_twice := Format.migrate_v8(mig8.state) if mig8.ok else {}
 	var m8_items: Dictionary = mig8.state.rpg.inventory.items if mig8.ok else {}
 	var m8_twice_items: Dictionary = mig8_twice.rpg.inventory.items if not mig8_twice.is_empty() else {}
-	check("M3-F F2 Schema v8->v9 migration preserves legacy weapons, forge_tier=4, grants Starter Armor & is strictly idempotent",
-		mig8.ok and int(mig8.state.rpg.version) == 9
+	check("M3-F F2 Schema v8->v10 migration preserves legacy weapons, forge_tier=4, grants Starter Armor & is strictly idempotent",
+		mig8.ok and int(mig8.state.rpg.version) == 10
 		and m8_items.size() == 6 and m8_twice_items.size() == 6
-		and int(mig8.state.rpg.characters.founder_paladin.forge_tier) == 4
+		and int(mig8.state.rpg.characters.founder_paladin.veteran.rank) == 4
 		and str(m8_items[str(mig8.state.rpg.characters.founder_paladin.equipment.weapon)].template_id) == "sunforged_mace"
 		and str(m8_items[str(mig8.state.rpg.characters.founder_paladin.equipment.armor)].template_id) == "starter_iron_hauberk"
 		and mig_v8_repo.save_state(mig8.state) == OK and mig_v8_repo.load_state(7000).ok)
@@ -1480,6 +1479,8 @@ func _run() -> void:
 		and bool(wr_c2.get("wares_refreshed", false)) and idx_after_2 == 1
 		and not bool(w_info_new.stock[0].sold))
 
+	_test_workshop()
+
 	# Catalog, bounds & lease
 	var catalog := Catalog.new()
 	check("catalog rejects traversal", not catalog.register("bad", "res://content/../../legacy.gd"))
@@ -1514,3 +1515,105 @@ func _run() -> void:
 	write(test_root.path_join("results.json"), JSON.stringify({"checks": checks, "passed": checks.size() - failures.size(), "failed": failures.size()}, "\t"))
 	print("RPG_CORE_TESTS ", checks.size() - failures.size(), "/", checks.size())
 	quit(0 if failures.is_empty() else 1)
+
+func _test_workshop() -> void:
+	var old := Format.fresh(10000)
+	old.rpg.version = 9
+	old.rpg.erase("workshop")
+	for rank in [0, 5, 10, 20]:
+		for c: Dictionary in old.rpg.characters.values():
+			c.forge_tier = rank
+		var migrated := Format.migrate_v9(old)
+		var parity := not migrated.is_empty()
+		if parity:
+			for cid in old.rpg.characters:
+				parity = parity and Stats.compute(old.rpg.characters[cid], old.rpg) == Stats.compute(migrated.rpg.characters[cid], migrated.rpg)
+		check("F4 full-roster parity and idempotency at +%d" % rank, parity and Format.migrate_v9(migrated) == migrated)
+	var repo := Repo.new(test_root.path_join("v9rollback"))
+	DirAccess.make_dir_recursive_absolute(repo.directory)
+	var original := JSON.stringify({"schema_version": 9, "state": old})
+	write(repo.directory.path_join("state.json"), original)
+	var loaded := repo.load_state(10000)
+	check("F4 first save retains byte-exact v9 rollback", loaded.ok and repo.save_state(loaded.state) == OK and FileAccess.get_file_as_string(repo.directory.path_join("state.v9.rollback.json")) == original)
+	var smith := RpgState.new(loaded.state.rpg)
+	smith.add_resource("wood", 200)
+	smith.add_resource("stone", 200)
+	smith.add_resource("gold", 10000)
+	check("F4 fixture builds Cottage then Smithy", smith.advance_cottage() and smith.advance_smithy())
+	var craft := smith.workshop_quote("craft", "vanguard_warblade")
+	var made := smith.workshop_confirm(craft)
+	check("F4 craft retry returns same UID and one spend", made.ok and smith.workshop_confirm(craft) == made and int(smith.data.workshop.crafts) == 1)
+	if not made.ok:
+		return
+	var uid := str(made.uid)
+	var item := smith.item_instance(uid)
+	check("F4 T1 selected template, legal F3 roll", item.template_id == "vanguard_warblade" and item.rarity in ["normal","rare"] and Equip.valid_instance(item))
+	check("F4 T2 gated before Hall and clear", not smith.workshop_quote("craft", "azure_focus_staff").ok)
+	smith.equip_item("founder_paladin", uid)
+	var prev := int(smith.character_stats("founder_paladin").patk)
+	for level in [1, 2, 3]:
+		var q := smith.workshop_quote("enhance", uid)
+		var result := smith.workshop_confirm(q)
+		var patk := int(smith.character_stats("founder_paladin").patk)
+		check("F4 veteran benefits from paid step %d exactly once" % level, result.ok and patk == prev + 1 and smith.workshop_confirm(q) == result and int(smith.item_instance(uid).enhance_level) == level)
+		prev = patk
+	check("F4 protects equipped salvage and blocks early graduation", not smith.workshop_quote("dismantle", uid).ok and not smith.workshop_quote("graduate", "founder_paladin").ok)
+	smith.unequip_slot("founder_paladin", "weapon")
+	var salvage := smith.workshop_quote("dismantle", uid)
+	var wallet: Dictionary = smith.data.resources.duplicate()
+	check("F4 actual-paid salvage 40G/2W/1S", salvage.salvage == {"gold": 40, "wood": 2, "stone": 1})
+	var sold := smith.workshop_confirm(salvage, true)
+	check("F4 salvage replay preserves currency and deletes UID once", sold.ok and smith.workshop_confirm(salvage, true) == sold and smith.item_instance(uid).is_empty() and int(smith.data.resources.gold) == int(wallet.gold) + 40)
+	var rare_buy := smith.buy_equipment("sunforged_mace")
+	var rare_uid := str(rare_buy.uid)
+	var rare_salvage := smith.workshop_quote("dismantle", rare_uid)
+	check("F4 rare SHOP salvage requires explicit confirmation and returns 52G only", rare_salvage.salvage == {"gold": 52, "wood": 0, "stone": 0} and not smith.workshop_confirm(rare_salvage).ok)
+	smith.data.inventory.items[rare_uid].locked = true
+	check("F4 locked item must be unlocked separately", not smith.workshop_confirm(rare_salvage, true).ok and smith.workshop_confirm(smith.workshop_quote("unlock", rare_uid)).ok)
+	var failed := RpgState.new(smith.data, func(_candidate: Dictionary): return false)
+	var previous_state := failed.data.duplicate(true)
+	check("F4 failed persist keeps UID, wallet and sequence", not failed.workshop_confirm(failed.workshop_quote("dismantle", rare_uid), true).ok and failed.data == previous_state)
+	var sale := smith.workshop_quote("dismantle", rare_uid)
+	var sale_result := smith.workshop_confirm(sale, true)
+	loaded.state.rpg = smith.data
+	check("F4 sale receipt survives disk reload", repo.save_state(loaded.state) == OK and RpgState.new(repo.load_state(10000).state.rpg).workshop_confirm(sale, true).ok and sale_result.ok)
+	var starter := smith.equipped_item_uid("founder_paladin", "armor")
+	check("F4 starter protected from enhancement and salvage", not smith.workshop_quote("enhance", starter).ok and not smith.workshop_quote("dismantle", starter).ok)
+	var normal_uid := str(smith.buy_equipment("vanguard_warblade").uid)
+	for n in 3:
+		smith.workshop_confirm(smith.workshop_quote("enhance", normal_uid))
+	check("F4 blocks Normal +4", not smith.workshop_quote("enhance", normal_uid).ok)
+	# Rank 1 with empty weapon and starter armor. Both replacement tracks exceed twice its earned power.
+	var cadet_save := old.duplicate(true)
+	cadet_save.rpg.characters.founder_paladin.forge_tier = 1
+	var cadet := RpgState.new(Format.migrate_v9(cadet_save).rpg)
+	cadet.add_resource("wood", 30)
+	cadet.add_resource("stone", 20)
+	cadet.add_resource("gold", 500)
+	cadet.advance_cottage()
+	cadet.advance_smithy()
+	cadet.buy_equipment("vanguard_warblade", "founder_paladin")
+	var graduation := cadet.workshop_quote("graduate", "founder_paladin")
+	var armed := cadet.character_stats("founder_paladin").duplicate()
+	check("F4 displaced legacy can graduate with exact current combat parity", graduation.ok and cadet.workshop_confirm(graduation).ok and cadet.character_stats("founder_paladin") == armed and not cadet.character("founder_paladin").has("veteran"))
+	check("F4 graduated benefit stays retired after replacement", cadet.unequip_slot("founder_paladin", "weapon").ok and int(cadet.character_stats("founder_paladin").legacy_off) == 0)
+	var corrupt := old.duplicate(true)
+	corrupt.rpg.characters.founder_paladin.equipment.weapon = "missing_uid"
+	check("F4 unresolved v9 ownership rejected", Format.migrate_v9(corrupt).is_empty())
+	smith.advance_town_hall()
+	smith.data.campaign.regions.goblin_forest.highest_stage_cleared = 1
+	var catalog_ok := true
+	for tid: String in Equip.SHOP_ORDER:
+		var craft_result := smith.workshop_confirm(smith.workshop_quote("craft", tid))
+		catalog_ok = catalog_ok and craft_result.ok
+		if craft_result.ok:
+			var produced := smith.item_instance(str(craft_result.uid))
+			var floor_idx := Equip.GENERATABLE_RARITIES.find(Equip.template(tid).rarity)
+			catalog_ok = catalog_ok and produced.template_id == tid and Equip.GENERATABLE_RARITIES.find(produced.rarity) == floor_idx + int(craft_result.masterwork)
+	check("F4 all 18 exact recipes, rarity floors and one-step promotion", catalog_ok)
+	for tier in range(1,5):
+		var totals := Vector3i.ZERO
+		for n in range(1, 2 * tier + 2):
+			var cost := Equip.enhance_cost(tier, n)
+			totals += Vector3i(cost.gold, cost.wood, cost.stone)
+		check("F4 tier %d enhancement budget" % tier, totals == [Vector3i(72,1,0), Vector3i(300,4,2), Vector3i(756,9,6), Vector3i(1512,16,12)][tier - 1])

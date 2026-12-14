@@ -117,7 +117,7 @@ func _ready() -> void:
 	panel.close_requested.connect(func(): panel_mode_requested.emit(false))
 	panel.approve_build_requested.connect(_on_approve_build)
 	panel.cancel_project_requested.connect(_on_cancel_project)
-	panel.forge_character_requested.connect(_on_forge_character)
+	panel.workshop_completed.connect(_on_workshop_completed)
 	panel.item_action_for_char_requested.connect(_on_item_action_for_char)
 	panel.buy_equipment_requested.connect(_on_buy_equipment)
 	panel.buy_wares_requested.connect(_on_buy_wares)
@@ -355,6 +355,9 @@ func handle_pointer(event: InputEvent) -> void:
 
 func handle_key(event: InputEvent) -> void:
 	if event is InputEventKey:
+		if panel.panel_open and panel.active_screen == "smithy" and panel.smithy_tab == 0 and panel.workshop_key(event):
+			get_viewport().set_input_as_handled()
+			return
 		# Arrow keys pan Free Camera (A/D strictly reserved for potential manual hero controls!)
 		if event.keycode == KEY_LEFT:
 			_pan_left_held = event.pressed
@@ -535,17 +538,11 @@ func _on_recover_starter(char_id: String) -> void:
 		world._add_popup(anchor + Vector2(0, -36), "STARTER RESTORED", Color("9ee69a"))
 		_sync_hud()
 
-func _on_forge_requested() -> void:
-	if state != null:
-		_on_forge_character(state.lead_character_id())
-
-func _on_forge_character(char_id: String) -> void:
-	if state != null and state.forge_character(char_id):
+func _on_workshop_completed(action: String) -> void:
+	world.refresh_equipment()
+	if action in ["craft", "enhance"]:
 		world.trigger_forge_sequence(2)
-		var c: Dictionary = state.character(char_id)
-		var anchor: Vector2 = world.props["anvil"].position if world.props.has("anvil") else world.hero.position
-		world._add_popup(anchor + Vector2(0, -32), "%s T%d!" % [str(c.get("name", "HERO")).left(5), int(c.get("forge_tier", 0))], Color("ffe28a"))
-		_sync_hud()
+	_sync_hud()
 
 func _on_assign_med_bed(char_id: String) -> void:
 	if state != null and state.assign_med_bed(char_id):

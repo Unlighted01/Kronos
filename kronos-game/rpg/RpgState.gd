@@ -200,13 +200,6 @@ func roster_capacity() -> int:
 func highest_trained_level() -> int:
 	return Stats.highest_trained_level(data)
 
-func highest_forge_tier() -> int:
-	var best := 0
-	for cid_v: Variant in data.get("characters", {}):
-		var c: Dictionary = data.characters[cid_v]
-		best = maxi(best, int(c.get("forge_tier", 0)))
-	return best
-
 func _sync_all_max_hp(next: Dictionary, bonus_heal := 0) -> void:
 	for cid_v: Variant in next.characters:
 		var c: Dictionary = next.characters[cid_v]
@@ -769,6 +762,7 @@ func buy_equipment(template_id: String, auto_equip_char_id := "") -> Dictionary:
 				next.inventory.items[prev_uid].equipped_by = ""
 			equip_to = auto_equip_char_id
 	next.inventory.items[uid] = Equip.make_instance(uid, template_id, equip_to, "shop", "")
+	next.inventory.items[uid].paid = {"gold": int(tpl.price)}
 	if not equip_to.is_empty():
 		next.characters[equip_to].equipment[slot] = uid
 	if not _commit(next):
@@ -948,6 +942,7 @@ func buy_wares(slot_idx: int, auto_equip_char_id := "") -> Dictionary:
 	if generated.is_empty():
 		return {"ok": false, "reason": "gen_failed"}
 	next.resources.gold = int(next.resources.gold) - price
+	generated.paid = {"gold": price}
 	next.inventory.items[uid] = generated
 	if not equip_to.is_empty():
 		next.characters[equip_to].equipment[slot] = uid
@@ -1138,41 +1133,133 @@ func toggle_equip(uid_or_tpl: String, target_char_id := "") -> bool:
 		return bool(unequip_slot(cid, slot).get("ok", false))
 	return bool(equip_item(cid, uid).get("ok", false))
 
-func max_gear_level() -> int:
-	return Balance.GEAR_CAP_TOWN_HALL if int(data.town_hall_stage) >= 1 else Balance.GEAR_CAP_BASE
+func workshop_quote(action: String, key: String) -> Dictionary:
+	var q := {"action": action, "key": key, "seq": int(data.workshop.sequence), "ok": false, "reason": "", "cost": {}}
+	if read_only or not is_in_town() or not is_safe_phase() or int(data.smithy_stage) < 1:
+		q.reason = "Smithy unavailable"
+		return q
+	if action == "craft":
+		q.cost = Equip.recipe_cost(key)
+		if q.cost.is_empty():
+			q.reason = "Unknown recipe"
+		elif int(Equip.template(key).tier) == 2 and (int(data.town_hall_stage) < 1 or int(data.campaign.regions.goblin_forest.highest_stage_cleared) < 1):
+			q.reason = "Requires Hall and R1 clear"
+		elif stash_used() >= stash_capacity():
+			q.reason = "Stash full"
+	elif action == "graduate":
+		var c := character(key)
+		if not c.has("veteran"):
+			q.reason = "No veteran record"
+		else:
+			var stats := character_stats(key)
+			q.remaining = [stats.legacy_off, stats.legacy_def]
+			q.rank = int(c.veteran.rank)
+			if int(stats.legacy_off) + int(stats.legacy_def) > 0:
+				q.reason = "Legacy power still active"
+	else:
+		var item := item_instance(key)
+		if item.is_empty():
+			q.reason = "Item unavailable"
+			return q
+		var tid := str(item.template_id)
+		q.owner = str(item.equipped_by)
+		q.level = int(item.enhance_level)
+		q.rarity = str(item.rarity)
+		q.cap = int(Equip.ENHANCE_CAP.get(item.rarity, 0))
+		if Equip.is_starter_template(tid) or item.rarity == "unique":
+			q.reason = "Protected item"
+		elif action == "enhance":
+			if int(q.level) >= int(q.cap):
+				q.reason = "Maximum enhancement"
+			else:
+				q.cost = Equip.enhance_cost(int(Equip.template(tid).tier), int(q.level) + 1)
+				q.delta = Equip.enhancement_track(tid)
+				if not str(q.owner).is_empty():
+					var preview := data.duplicate(true)
+					preview.inventory.items[key].enhance_level = int(q.level) + 1
+					var after := Stats.compute(preview.characters[q.owner], preview)
+					var before := character_stats(q.owner)
+					q.wearer_delta = {}
+					for stat in ["patk", "mpow", "armor", "mres", "max_hp"]:
+						if after[stat] != before[stat]:
+							q.wearer_delta[stat] = int(after[stat]) - int(before[stat])
+		elif action == "dismantle":
+			var paid: Dictionary = item.get("paid", {})
+			q.salvage = {"gold": floori(int(paid.get("gold", 0)) * 35 / 100.0), "wood": int(paid.get("wood", 0)) >> 1, "stone": int(paid.get("stone", 0)) >> 1}
+			if not str(q.owner).is_empty():
+				q.reason = "Unequip first"
+			elif bool(item.locked):
+				q.reason = "Unlock first"
+			for resource in q.salvage:
+				if int(data.resources[resource]) + int(q.salvage[resource]) > 100000000:
+					q.reason = "Storage full"
+		elif action == "unlock":
+			if not bool(item.locked):
+				q.reason = "Already unlocked"
+		else:
+			q.reason = "Unknown action"
+	if q.reason == "" and not _can_afford(q.cost):
+		q.reason = "Insufficient resources"
+	if not q.cost.is_empty():
+		q.balance_after = {}
+		for resource in q.cost:
+			q.balance_after[resource] = int(data.resources[resource]) - int(q.cost[resource])
+	q.ok = q.reason == ""
+	return q
 
-func forge_cost_for(char_id: String) -> Dictionary:
-	var c := character(char_id)
-	return Balance.forge_cost(int(c.get("forge_tier", 0)))
-
-func can_forge_character(char_id: String) -> bool:
-	if not is_in_town():
-		return false
-	var c := character(char_id)
-	if c.is_empty() or int(data.smithy_stage) < 1:
-		return false
-	if int(c.get("forge_tier", 0)) >= max_gear_level():
-		return false
-	return _can_afford(forge_cost_for(char_id))
-
-func forge_character(char_id: String) -> bool:
-	if not can_forge_character(char_id):
-		return false
-	var cost := forge_cost_for(char_id)
+func workshop_confirm(quote: Dictionary, confirmed_rare := false) -> Dictionary:
+	var action := str(quote.get("action", ""))
+	var key := str(quote.get("key", ""))
+	var seq := int(quote.get("seq", -1))
+	var receipt: Dictionary = data.workshop.receipt
+	if not receipt.is_empty() and int(receipt.seq) == seq and receipt.action == action and receipt.key == key:
+		return receipt.duplicate(true)
+	var q := workshop_quote(action, key)
+	if not bool(q.ok) or q != quote:
+		return {"ok": false, "reason": "Preview expired"}
+	if action == "dismantle" and q.rarity != "normal" and not confirmed_rare:
+		return {"ok": false, "reason": "Confirm rare salvage"}
 	var next := data.duplicate(true)
+	var result := {"ok": true, "action": action, "key": key, "seq": seq}
+	var cost: Dictionary = q.cost
 	_spend(next, cost)
-	next.characters[char_id].forge_tier = mini(max_gear_level(), int(next.characters[char_id].forge_tier) + 1)
-	return _commit(next)
-
-# Convenience facade for lead hero (keeps quick ITEMS tab forge working smoothly)
-func forge_cost_spec() -> Dictionary:
-	return forge_cost_for(lead_character_id())
-
-func can_forge_upgrade() -> bool:
-	return can_forge_character(lead_character_id())
-
-func forge_upgrade() -> bool:
-	return forge_character(lead_character_id())
+	match action:
+		"craft":
+			var rng := RandomNumberGenerator.new()
+			rng.seed = int(next.wares.seed) + int(next.workshop.crafts) * 1000003
+			var floor_rarity := str(Equip.template(key).rarity)
+			var promoted := rng.randi_range(0, 99) < 12
+			var rarity := str(Equip.GENERATABLE_RARITIES[Equip.GENERATABLE_RARITIES.find(floor_rarity) + int(promoted)])
+			var uid := _allocate_uid(next)
+			var item := ItemGen.generate(uid, key, rarity, rng.randi(), "craft")
+			if item.is_empty():
+				return {"ok": false, "reason": "Invalid recipe"}
+			next.inventory.items[uid] = item
+			item.paid = cost.duplicate()
+			next.workshop.crafts = int(next.workshop.crafts) + 1
+			result.uid = uid
+			result.masterwork = promoted
+		"enhance":
+			var item: Dictionary = next.inventory.items[key]
+			item.enhance_level = int(q.level) + 1
+			next.workshop.milestone = maxi(int(next.workshop.milestone), int(item.enhance_level))
+			var paid: Dictionary = item.get("paid", {})
+			for resource in cost:
+				paid[resource] = int(paid.get(resource, 0)) + int(cost[resource])
+			item.paid = paid
+		"dismantle":
+			next.inventory.items.erase(key)
+			for resource in q.salvage:
+				next.resources[resource] = int(next.resources[resource]) + int(q.salvage[resource])
+		"unlock":
+			next.inventory.items[key].locked = false
+		"graduate":
+			next.characters[key].erase("veteran")
+	next.workshop.sequence = seq + 1
+	next.workshop.receipt = result.duplicate(true)
+	if not _commit(next):
+		return {"ok": false, "reason": "Save failed"}
+	return result
 
 # =============================================================================
 # MEDICAL CAMP ACTIVE SERVICE (2 TREATMENT BEDS) & INDIVIDUAL DAMAGE / HEAL
@@ -1357,9 +1444,7 @@ func _compute_unlocked_stage(d: Dictionary) -> int:
 	var unlocked := clampi(int(d.get("highest_dungeon_unlocked", 1)), 1, Balance.MAX_STAGE_ID)
 	var cleared := maxi(0, int(d.get("highest_dungeon_cleared", 0)))
 	var lv := Stats.highest_trained_level(d)
-	var gear := 0
-	for cid_v: Variant in d.get("characters", {}):
-		gear = maxi(gear, int(d.characters[cid_v].get("forge_tier", 0)))
+	var gear := int(d.workshop.milestone)
 	var hall := int(d.town_hall_stage)
 	var brks := int(d.barracks_stage)
 	var med := int(d.medical_camp_stage)
@@ -1378,11 +1463,11 @@ func next_unlock_hint() -> String:
 	var unlocked := int(data.highest_dungeon_unlocked)
 	var cleared := int(data.highest_dungeon_cleared)
 	if unlocked == 1:
-		return "CLR D1 + F1/LV3" if cleared < 1 else "FORGE +1 OR LV3"
+		return "CLR D1 + +1/LV3" if cleared < 1 else "ENHANCE +1 OR LV3"
 	if unlocked == 2:
-		return "CLR D2 + HALL/F3" if cleared < 2 else "HALL/F3/LV6: D3"
+		return "CLR D2 + HALL/+3" if cleared < 2 else "HALL/+3/LV6: D3"
 	if unlocked == 3:
-		return "CLR D3 + BRKS/MED" if cleared < 3 else "BRKS/MED/F5: D4"
+		return "CLR D3 + BRKS/MED" if cleared < 3 else "BRKS/MED/+5: D4"
 	return "CLR %s FOR +1" % Balance.stage_tag(unlocked)
 
 func select_dungeon(stage_id: int) -> bool:

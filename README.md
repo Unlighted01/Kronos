@@ -28,7 +28,11 @@ python kronos-game/tools/ImportRpgAssets.py
 # Run in Godot 4.7.2
 & "C:\Users\netne\AppData\Local\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.7.2-stable_win64_console.exe" --path "c:\Users\netne\Codes\Kronos\Kronos\kronos-game"
 
-# Headless verification suites
-& "C:\Users\netne\AppData\Local\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.7.2-stable_win64_console.exe" --headless --path "c:\Users\netne\Codes\Kronos\Kronos\kronos-game" -s res://verification/RpgCoreTests.gd -- --test-root="$env:TEMP\kronos-rpg-core"
-& "C:\Users\netne\AppData\Local\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.7.2-stable_win64_console.exe" --headless --path "c:\Users\netne\Codes\Kronos\Kronos\kronos-game" -s res://verification/RpgGameplayTests.gd -- --test-root="$env:TEMP\kronos-rpg-play"
+# Headless verification in a new temporary fixture per suite
+$engine = (Get-ChildItem "$env:LOCALAPPDATA/Microsoft/WinGet/Packages/GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe" -Filter '*console.exe').FullName
+foreach ($suite in 'Core', 'Gameplay') {
+    $fixture = Join-Path $env:TEMP ("kronos-test-" + [guid]::NewGuid())
+    & $engine --headless --path kronos-game -s "res://verification/Rpg${suite}Tests.gd" -- "--test-root=$fixture" "--profile-root=$fixture/profile"
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+}
 ```

@@ -23,7 +23,7 @@ const Equip = preload("res://rpg/EquipmentCatalog.gd")
 signal close_requested
 signal approve_build_requested(plot_id: String, building_key: String)
 signal cancel_project_requested(plot_id: String)
-signal forge_character_requested(char_id: String)
+signal workshop_completed(action: String)
 signal item_action_for_char_requested(item_id: String, char_id: String)
 signal buy_equipment_requested(template_id: String, char_id: String)
 signal buy_wares_requested(slot_idx: int, char_id: String)
@@ -124,6 +124,17 @@ var selected_plot_id := ""
 var char_tab := 0        # 0=OVRVW, 1=EQUIP, 2=TRAIT
 var town_hall_tab := 0   # 0=OVERVIEW, 1=PLOTS
 var smithy_tab := 0      # 0=FORGE, 1=SHOP, 2=WARES
+const WORK_ACTIONS := ["craft", "enhance", "dismantle", "graduate"]
+const WORK_PREV := Rect2(8, 119, 38, 18)
+const WORK_NEXT := Rect2(50, 119, 38, 18)
+const WORK_CANCEL := Rect2(94, 119, 68, 18)
+const WORK_ACCEPT := Rect2(168, 119, 144, 18)
+var work_action := "craft"
+var work_index := 0
+var work_confirm_focus := false
+var work_pending: Dictionary = {}
+var work_message := ""
+var work_result_detail := ""
 var shop_slot_filter := "weapon"
 var shop_page := 0
 var equip_picker_slot := ""
@@ -156,6 +167,8 @@ func open_screen(screen_id: String, char_id := "", instance_id := "", plot_id :=
 	elif state != null and not state.data.characters.has(selected_char_id):
 		selected_char_id = state.lead_character_id()
 
+	work_pending.clear()
+	work_message = ""
 	selected_building_id = instance_id
 	selected_plot_id = plot_id
 	if screen_id in ["cottage", "barracks", "smithy", "town_hall", "medical_camp", "tavern"] and state != null:
@@ -378,11 +391,13 @@ func _click_smithy(pos: Vector2) -> void:
 		queue_redraw()
 		return
 	if BTN_SMTH_TAB_SHOP.has_point(pos):
+		work_pending.clear()
 		smithy_tab = 1
 		shop_page = 0
 		queue_redraw()
 		return
 	if BTN_SMTH_TAB_WARES.has_point(pos):
+		work_pending.clear()
 		smithy_tab = 2
 		queue_redraw()
 		return
@@ -432,26 +447,111 @@ func _click_smithy(pos: Vector2) -> void:
 				buy_equipment_requested.emit(tid, sel_cid)
 				return
 		return
-	var all_ids: Array[String] = state.all_character_ids()
-	if all_ids.is_empty():
-		return
-	var cur_idx := maxi(0, all_ids.find(_ensure_selected_char()))
-	if BTN_SMTH_PREV.has_point(pos):
-		selected_char_id = all_ids[(cur_idx - 1 + all_ids.size()) % all_ids.size()]
-		queue_redraw()
-		return
-	if BTN_SMTH_NEXT.has_point(pos):
-		selected_char_id = all_ids[(cur_idx + 1) % all_ids.size()]
-		queue_redraw()
-		return
-	var cid := _ensure_selected_char()
-	if BTN_SMTH_FORGE.has_point(pos) and state.can_forge_character(cid):
-		forge_character_requested.emit(cid)
-		return
-	if BTN_SMTH_ITEM.has_point(pos):
-		var item_id := _shop_item_for_char(cid)
-		if not item_id.is_empty():
-			item_action_for_char_requested.emit(item_id, cid)
+	_click_workshop(pos)
+
+func workshop_key(event: InputEventKey) -> bool:
+	if event.keycode not in [KEY_LEFT, KEY_RIGHT, KEY_ENTER, KEY_KP_ENTER, KEY_BACKSPACE, KEY_TAB]:
+		return false
+	if not event.pressed or event.echo:
+		return true
+	match event.keycode:
+		KEY_TAB:
+			var direction := -1 if event.shift_pressed else 1
+			var idx := posmod(WORK_ACTIONS.find(work_action) + direction, WORK_ACTIONS.size())
+			_click_workshop(_work_tab(idx).get_center())
+		KEY_LEFT, KEY_RIGHT:
+			if work_pending.is_empty():
+				_click_workshop((WORK_PREV if event.keycode == KEY_LEFT else WORK_NEXT).get_center())
+			else:
+				work_confirm_focus = event.keycode == KEY_RIGHT
+				queue_redraw()
+		KEY_ENTER, KEY_KP_ENTER:
+			var accept := work_pending.is_empty() or work_confirm_focus
+			_click_workshop((WORK_ACCEPT if accept else WORK_CANCEL).get_center())
+		KEY_BACKSPACE:
+			_click_workshop(WORK_CANCEL.get_center())
+	return true
+
+func _work_keys() -> Array:
+	if work_action == "craft":
+		return Equip.SHOP_ORDER
+	if work_action == "graduate":
+		var veterans := []
+		for cid in state.all_character_ids():
+			if state.character(cid).has("veteran"):
+				veterans.append(cid)
+		return veterans
+	return state.inventory_items().keys()
+
+func _work_tab(i: int) -> Rect2:
+	return Rect2(8 + i * 77, 24, 74, 14)
+
+func _work_button(rect: Rect2, label: String, active := false) -> void:
+	draw_rect(rect, Color("453823") if active else Color("26333e"))
+	draw_rect(rect, Color("e0b667") if active else Color("607485"), false, 1)
+	_draw_centered(rect, label, Color("ffedc7") if active else Color("d4dee6"))
+
+func _work_quote() -> Dictionary:
+	var keys := _work_keys()
+	if keys.is_empty():
+		return {}
+	work_index = clampi(work_index, 0, keys.size() - 1)
+	var key := str(keys[work_index])
+	var action := work_action
+	if action == "dismantle":
+		var item: Dictionary = state.item_instance(key)
+		if item.locked and not Equip.is_starter_template(str(item.template_id)):
+			action = "unlock"
+	return state.workshop_quote(action, key)
+
+func _click_workshop(pos: Vector2) -> void:
+	for i in WORK_ACTIONS.size():
+		if _work_tab(i).has_point(pos):
+			work_action = WORK_ACTIONS[i]
+			work_index = 0
+			work_message = ""
+			work_pending.clear()
+			queue_redraw()
+			return
+	if WORK_CANCEL.has_point(pos):
+		work_message = ""
+		work_pending.clear()
+	elif WORK_PREV.has_point(pos) or WORK_NEXT.has_point(pos):
+		var size := _work_keys().size()
+		if size > 0:
+			work_index = posmod(work_index + (1 if WORK_NEXT.has_point(pos) else -1), size)
+		work_message = ""
+		work_pending.clear()
+	elif WORK_ACCEPT.has_point(pos):
+		if not work_message.is_empty():
+			work_message = ""
+		elif work_pending.is_empty():
+			var q := _work_quote()
+			if q.get("ok", false):
+				work_pending = q
+				work_confirm_focus = false
+		else:
+			var result: Dictionary = state.workshop_confirm(work_pending, true)
+			work_message = str(result.get("reason", "Completed")).to_upper()
+			work_result_detail = ""
+			if result.get("ok", false):
+				if result.action == "craft":
+					var item: Dictionary = state.item_instance(result.uid)
+					work_message = "%s %s" % ["MASTERWORK" if result.masterwork else "CRAFTED", Equip.template(item.template_id).short]
+					work_result_detail = "%s  %s" % [Equip.rarity_short(item.rarity), Equip.instance_summary(item, 38)]
+				else:
+					work_message = "%s COMPLETE" % str(result.action).to_upper()
+				workshop_completed.emit(result.action)
+			work_pending.clear()
+	queue_redraw()
+
+func _cost_text(amounts: Dictionary) -> String:
+	return "%dG %dW %dS" % [int(amounts.get("gold", 0)), int(amounts.get("wood", 0)), int(amounts.get("stone", 0))]
+
+func _delta_text(delta: Dictionary) -> String:
+	for stat in delta:
+		return "+%d %s" % [delta[stat], str(stat).replace("phys_atk", "PATK").replace("magic_power", "MPOW").replace("max_hp", "HP").to_upper()]
+	return "+0"
 
 func _shop_buy_rect(row_i: int) -> Rect2:
 	return Rect2(246, 44 + row_i * 27, 62, 19)
@@ -925,71 +1025,56 @@ func _draw_smithy() -> void:
 	if smithy_tab == 2:
 		_draw_smithy_wares()
 		return
-	var cid := _ensure_selected_char()
-	if cid.is_empty():
+	for i in WORK_ACTIONS.size():
+		_work_button(_work_tab(i), "VETERAN" if i == 3 else str(WORK_ACTIONS[i]).to_upper(), work_action == WORK_ACTIONS[i])
+	var wallet: Dictionary = state.data.resources
+	Type.text(self, "%s    STASH %d/%d" % [_cost_text(wallet), state.stash_used(), state.stash_capacity()], Vector2(10, 42), Color("ffd866"), 1)
+	if not work_message.is_empty():
+		Type.text(self, work_message, Vector2(10, 65), Color("a9e597"), 1)
+		Type.text(self, work_result_detail, Vector2(10, 80), Color("d4dee6"), 1)
+		_work_button(WORK_ACCEPT, "CONTINUE", true)
 		return
-	var c: Dictionary = state.character(cid)
-	var cls_spec: Dictionary = Balance.CLASS_SPECS.get(str(c.class_id), Balance.CLASS_SPECS["paladin"])
-	var ft := int(c.forge_tier)
-	var cap: int = state.max_gear_level()
-
-	# Hero selector bar
-	var ph := BTN_SMTH_PREV.has_point(_hover_pos)
-	draw_rect(BTN_SMTH_PREV, Color("2c3640") if ph else Color("1d242c"))
-	draw_rect(BTN_SMTH_PREV, Color("8aa2b8") if ph else Color("4f5c66"), false, 1)
-	_draw_h_chevron(BTN_SMTH_PREV.position.x + 7.0, BTN_SMTH_PREV.position.y + 8.0, false, Color("f0ead8"))
-
-	var nh := BTN_SMTH_NEXT.has_point(_hover_pos)
-	draw_rect(BTN_SMTH_NEXT, Color("2c3640") if nh else Color("1d242c"))
-	draw_rect(BTN_SMTH_NEXT, Color("8aa2b8") if nh else Color("4f5c66"), false, 1)
-	_draw_h_chevron(BTN_SMTH_NEXT.position.x + 8.0, BTN_SMTH_NEXT.position.y + 8.0, true, Color("f0ead8"))
-
-	_draw_centered(Rect2(30, 25, 260, 16), "%s  %s  FORGE T%d/%d" % [str(c.name).left(8), str(cls_spec.label), ft, cap], cls_spec.accent as Color)
-
-	# Left card: Per-hero Forge Upgrade (preserved until F4 retirement)
-	draw_rect(Rect2(8, 45, 150, 71), Color("1b222a"))
-	draw_rect(Rect2(8, 45, 150, 71), Color("4f5c66"), false, 1)
-	var is_mag := str(c.class_id) == "mage"
-	Type.text(self, "CURRENT: +%d %s +%d %s" % [ft * 2, "MAG" if is_mag else "ATK", ft * 3, "MRES" if is_mag else "ARM"], Vector2(14, 51), Color("d5dce4"), 1)
-	if ft < cap:
-		var fc: Dictionary = state.forge_cost_for(cid)
-		Type.text(self, "NEXT T%d: %dW %dS %dG" % [ft + 1, int(fc.wood), int(fc.stone), int(fc.gold)], Vector2(14, 65), Color("ffd866"), 1)
-		Type.text(self, "BONUS: +2 OFF / +3 DEF", Vector2(14, 78), Color("9ee69a"), 1)
+	var q := work_pending if not work_pending.is_empty() else _work_quote()
+	if q.is_empty():
+		Type.text(self, "NO VETERAN RECORDS" if work_action == "graduate" else "NO EQUIPMENT", Vector2(10, 64), Color("adb9c4"), 1)
+		return
+	var title := ""
+	var detail := ""
+	var budget := ""
+	if work_action == "graduate":
+		title = str(state.character(q.key).name)
+		detail = "REMAINING +%d OFF / +%d DEF" % q.remaining
+		budget = "ORIGINAL GEAR AFTER: -%d OFF -%d DEF" % [2 * int(q.rank), 3 * int(q.rank)]
+	elif work_action == "craft":
+		var tpl := Equip.template(q.key)
+		title = str(tpl.name)
+		detail = "T%d %s  %s  12%% MASTERWORK" % [tpl.tier, str(tpl.allowed_classes[0]).to_upper() if tpl.allowed_classes.size() == 1 else "MULTI", str(tpl.rarity).to_upper()]
+		budget = "COST " + _cost_text(q.cost) + "   " + str(tpl.summary)
 	else:
-		Type.text(self, "CAP REACHED - BUILD HALL", Vector2(14, 68), Color("9aa6b2"), 1)
-	var can_f: bool = state.can_forge_character(cid)
-	var fh := can_f and BTN_SMTH_FORGE.has_point(_hover_pos)
-	draw_rect(BTN_SMTH_FORGE, Color("4f3a1e") if fh else (Color("34291a") if can_f else Color("1f242a")))
-	draw_rect(BTN_SMTH_FORGE, Color("ffd866") if fh else (Color("c49767") if can_f else Color("3c444d")), false, 1)
-	_draw_centered(BTN_SMTH_FORGE, "FORGE T%d" % (ft + 1) if ft < cap else "MAX FORGE", Color("fff4d4") if can_f else Color("7c848c"))
-
-	# Right card: Class Prototype Weapon Quick Buy/Equip
-	draw_rect(Rect2(162, 45, 150, 71), Color("1b222a"))
-	draw_rect(Rect2(162, 45, 150, 71), Color("4f5c66"), false, 1)
-	var item_id := _shop_item_for_char(cid)
-	if item_id.is_empty():
-		Type.text(self, "CIVILIAN - TRAIN AT BRKS", Vector2(168, 68), Color("858d94"), 1)
-	else:
-		var spec: Dictionary = Equip.template(item_id)
-		var owned: bool = state.is_item_owned(item_id)
-		var eq_tid: String = state.equipped_item_template_id(cid, "weapon")
-		var eq_here := eq_tid == item_id
-		Type.text(self, str(spec.name).left(22), Vector2(168, 51), Equip.rarity_color(str(spec.rarity)), 1)
-		Type.text(self, str(spec.summary).left(22), Vector2(168, 65), Color("d5dce4"), 1)
-		var btn_ok: bool = owned or state.can_buy_item(item_id)
-		var ih: bool = btn_ok and BTN_SMTH_ITEM.has_point(_hover_pos)
-		draw_rect(BTN_SMTH_ITEM, Color("385234") if ih else (Color("243826") if eq_here else (Color("26303c") if btn_ok else Color("1f242a"))))
-		draw_rect(BTN_SMTH_ITEM, Color("a8e69a") if ih else (Color("6ea868") if eq_here else (Color("6e8ca6") if btn_ok else Color("3c444d"))), false, 1)
-		var ilbl := "UNEQUIP" if eq_here else ("EQUIP" if owned else "BUY %dG" % int(spec.price))
-		_draw_centered(BTN_SMTH_ITEM, ilbl, Color("e8ffd8") if btn_ok else Color("7c848c"))
-
-	# Bottom clearly labeled non-interactive F4 placeholders
-	draw_rect(Rect2(8, 120, 150, 15), Color("141920"))
-	draw_rect(Rect2(8, 120, 150, 15), Color("2c343d"), false, 1)
-	_draw_centered(Rect2(8, 120, 150, 15), "CRAFTING: SOON", Color("66707a"))
-	draw_rect(Rect2(162, 120, 150, 15), Color("141920"))
-	draw_rect(Rect2(162, 120, 150, 15), Color("2c343d"), false, 1)
-	_draw_centered(Rect2(162, 120, 150, 15), "ENHANCE: SOON", Color("66707a"))
+		var item: Dictionary = state.item_instance(q.key)
+		title = "%s  %s +%d/%d" % [Equip.template(item.template_id).short, Equip.rarity_short(item.rarity), q.level, q.cap]
+		detail = "%s  %s" % [q.key, "STASH" if str(q.owner).is_empty() else state.character(q.owner).name]
+		if q.has("delta"):
+			detail += "  ITEM " + _delta_text(q.delta)
+			if q.has("wearer_delta"):
+				detail += " HERO " + _delta_text(q.wearer_delta)
+			budget = "COST " + _cost_text(q.cost)
+		elif q.has("salvage"):
+			budget = "RECOVER " + _cost_text(q.salvage)
+	Type.text(self, "%d/%d  %s" % [work_index + 1, _work_keys().size(), title], Vector2(10, 56), Color("f2e9d8"), 1)
+	Type.text(self, detail.to_upper(), Vector2(10, 71), Color("c1d3df"), 1)
+	Type.text(self, budget, Vector2(10, 85), Color("ebcd91"), 1)
+	var hint := str(q.reason).to_upper()
+	if hint.is_empty() and q.has("balance_after"):
+		hint = "AFTER " + _cost_text(q.balance_after)
+	if not work_pending.is_empty():
+		hint = "PERMANENT - CONFIRM SALVAGE" if work_action == "dismantle" and q.action != "unlock" else "CONFIRM " + str(q.action).to_upper()
+	Type.text(self, hint, Vector2(10, 101), Color("f2ba96"), 1)
+	_work_button(WORK_PREV, "<")
+	_work_button(WORK_NEXT, ">")
+	if not work_pending.is_empty():
+		_work_button(WORK_CANCEL, "CANCEL", not work_confirm_focus)
+	_work_button(WORK_ACCEPT, "CONFIRM" if not work_pending.is_empty() else str(q.action).to_upper(), q.ok and (work_pending.is_empty() or work_confirm_focus))
 
 func _draw_smithy_shop() -> void:
 	# Filter pills: WPN | ARM | ACC + Stash counter + Page controls
@@ -1303,7 +1388,7 @@ func _draw_town_hall() -> void:
 		Type.text(self, "%s L%d" % [str(c.name).left(6), int(c.level)], Vector2(r.position.x + 4, r.position.y + 3), cls_spec.accent as Color, 1)
 		var tlbl := str(party_tasks.get(cid, "IDLE")).left(8)
 		Type.text(self, tlbl, Vector2(r.position.x + 86, r.position.y + 3), Color("c4e68a") if state.is_safe_phase() else Color("ff9f68"), 1)
-		Type.text(self, "HP %d/%d  F%d" % [int(c.hp), int(c.max_hp), int(c.forge_tier)], Vector2(r.position.x + 4, r.position.y + 13), Color("d5dce4"), 1)
+		Type.text(self, "HP %d/%d" % [int(c.hp), int(c.max_hp)], Vector2(r.position.x + 4, r.position.y + 13), Color("d5dce4"), 1)
 
 # -----------------------------------------------------------------------------
 # 7. CONTEXTUAL PLOT BUILD PICKER (CLICK EMPTY PLOT IN TOWN)
@@ -1438,8 +1523,8 @@ func _draw_character_side_by_side() -> void:
 			Type.text(self, "MPEN: %d%%" % int(roundf(float(st.magic_pen) * 100.0)), Vector2(112, 122), Color("8ce8ff"), 1)
 		elif float(st.armor_pen) > 0.0:
 			Type.text(self, "APEN: %d%%" % int(roundf(float(st.armor_pen) * 100.0)), Vector2(112, 122), Color("9ee69a"), 1)
-		else:
-			Type.text(self, "FORGE: T%d" % int(c.forge_tier), Vector2(112, 122), Color("ffd866"), 1)
+		elif c.has("veteran"):
+			Type.text(self, "VET +%d/+%d" % [st.legacy_off, st.legacy_def], Vector2(112, 122), Color("ffd866"), 1)
 	elif char_tab == 1:
 		# EQUIPMENT TAB (F2): 3 Interactive Slots (WPN/ARM/ACC), Direct Transfer Picker & Stat Delta Preview
 		if not equip_picker_slot.is_empty():
@@ -1476,6 +1561,8 @@ func _draw_character_side_by_side() -> void:
 						rtag = " CUR"
 					elif str(inst.get("rarity", "normal")) != "normal":
 						rtag = " %s" % rshort
+				if int(inst.get("enhance_level", 0)) > 0:
+					rtag += " +%d" % int(inst.enhance_level)
 				Type.text(self, "%s:%s%s" % [slot_labels[si], item_lbl, rtag], Vector2(sr.position.x + 4, sr.position.y + 3), rar_col if not inst.is_empty() else Color("858d94"), 1)
 				var sub_txt := Equip.instance_summary(inst).left(28) if not inst.is_empty() else ("TRAIN AT BARRACKS" if is_civ else "CLICK TO EQUIP")
 				Type.text(self, sub_txt, Vector2(sr.position.x + 4, sr.position.y + 11), Color("ffd866") if not Equip.instance_signatures(inst).is_empty() else (Color("9ee69a") if not tpl.is_empty() else Color("687480")), 1)
