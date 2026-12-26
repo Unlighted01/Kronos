@@ -1,0 +1,38 @@
+; Kronos — desktop auto-move platform RPG runtime.
+config_version=5
+
+[application]
+config/name="Kronos"
+config/description="A compact desktop auto-move platform RPG"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+run/main_scene="res://main.tscn"
+run/max_fps=30
+run/low_processor_mode=true
+run/low_processor_mode_sleep_usec=33333
+
+[display]
+window/size/viewport_width=1
+window/size/viewport_height=1
+window/size/borderless=true
+window/size/transparent=true
+window/size/no_focus=true
+window/per_pixel_transparency/allowed=true
+window/subwindows/embed_subwindows=false
+window/dpi/allow_hidpi=true
+
+[physics]
+common/physics_ticks_per_second=60
+common/physics_interpolation=true
+2d/default_gravity=750.0
+3d/active=false
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+viewport/transparent_background=true
+gl_compatibility/item_buffer_size=1024
+gl_compatibility/driver.windows="opengl3_angle"
+
+[audio]
+driver/enable_input=false
+driver/driver="Dummy"

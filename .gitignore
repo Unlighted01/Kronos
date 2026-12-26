@@ -1,0 +1,27 @@
+# Logs
+logs
+*.log
+
+# Python caches
+__pycache__/
+*.pyc
+
+# Godot 4 Build & Editor Artifacts
+.godot/
+*.translation
+export_presets.cfg
+!kronos-game/export_presets.cfg
+
+# Raw third-party source packs (curated runtime PNGs live in kronos-game/content/rpg/)
+Assets/
+*.aseprite
+
+# Local build products (never commit binaries)
+release/
+*.exe
+*.pck
+*.dll
+*.pdb
+*.msi
+*.zip
+**/.work/
