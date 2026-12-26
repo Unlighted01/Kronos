@@ -6,6 +6,7 @@ const World = preload("res://core/WorldSession.gd")
 const Catalog = preload("res://core/ContentCatalog.gd")
 const Shell = preload("res://desktop/DesktopShell.gd")
 const RpgState = preload("res://rpg/RpgState.gd")
+const Snapshot = preload("res://rpg/TraySnapshot.gd")
 const RpgView = preload("res://rpg/RpgView.gd")
 
 enum Mode { COMPACT, EXPANDED, INACTIVE }
@@ -23,6 +24,14 @@ var last_visible_mode := Mode.COMPACT
 var physics_enabled := true
 var _quitting := false
 var _can_save := false
+var _save_failed := false
+var _suspended: Dictionary = {}
+
+func _ticks() -> int:
+	return Time.get_ticks_msec()
+
+func _wall_time() -> int:
+	return int(Time.get_unix_time_from_system())
 
 static func argument(prefix: String, fallback: String = "") -> String:
 	for arg: String in OS.get_cmdline_user_args():
@@ -37,10 +46,11 @@ func _ready() -> void:
 	lease = Lease.new()
 	_can_save = lease.acquire(profile)
 	repository = Repository.new(profile)
-	var now_unix := int(Time.get_unix_time_from_system())
+	repository.lease = lease
+	var now_unix := _wall_time()
 	var loaded := repository.load_state(now_unix)
 	repository.read_only = repository.read_only or not _can_save
-	world = World.new(loaded.state, now_unix, Time.get_ticks_msec())
+	world = World.new(loaded.state, now_unix, _ticks())
 	rpg = RpgState.new(world.state.rpg, _persist_rpg)
 	rpg.read_only = repository.read_only
 	rpg.apply_offline(float(world.state.elapsed_world_seconds) - float(loaded.state.elapsed_world_seconds))
@@ -63,6 +73,10 @@ func _ready() -> void:
 	shell.position_changed.connect(_sync_dock_layout)
 
 	var prefs: Dictionary = world.state.preferences
+	# Retire the preview setting without changing existing 1/2/3 choices.
+	if prefs.get("scale_150", false) == true:
+		prefs.ui_scale = 2.0
+	prefs.erase("scale_150")
 	last_visible_mode = Mode.COMPACT
 	shell.set_pinned(bool(prefs.pinned))
 	if prefs.has("window_position"):
@@ -71,7 +85,9 @@ func _ready() -> void:
 		var rect := DisplayServer.screen_get_usable_rect()
 		shell.companion.position = rect.position + Vector2i(16, maxi(0, rect.size.y - 160))
 
-	if not _can_save:
+	if lease.incomplete:
+		shell.set_error("Incomplete session.lock. Read-only. See README for profile recovery.")
+	elif not _can_save:
 		shell.set_error("This profile is already open or cannot be saved. Progress is read-only.")
 	elif not loaded.ok:
 		shell.set_error("Save could not be loaded. Existing save files were protected.")
@@ -79,6 +95,10 @@ func _ready() -> void:
 		shell.set_error("Progress recovered from backup.")
 
 	set_mode(last_visible_mode)
+	if rpg.wipe_due():
+		presentation.world.request_return_to_town(true)
+	elif rpg.is_in_expedition():
+		presentation.world.show_restart_checkpoint()
 	_save_checkpoint()
 
 	var autosave := Timer.new()
@@ -93,6 +113,13 @@ func set_mode(value: int) -> void:
 	if value not in [Mode.COMPACT, Mode.EXPANDED, Mode.INACTIVE]:
 		return
 	if value == Mode.INACTIVE:
+		if mode == Mode.INACTIVE:
+			return
+		if is_instance_valid(presentation):
+			var strip := presentation.world
+			if rpg.is_in_expedition() or rpg.is_dungeon_phase() or strip.is_transitioning() or not rpg.pending_outcome().is_empty():
+				_suspended = Snapshot.capture(strip)
+			presentation.process_mode = Node.PROCESS_MODE_DISABLED
 		_save_checkpoint()
 		mode = Mode.INACTIVE
 		shell.hide_companion()
@@ -118,8 +145,8 @@ func set_mode(value: int) -> void:
 		mode = value as Mode
 		last_visible_mode = mode
 		var elapsed_before := float(world.state.elapsed_world_seconds)
-		world.checkpoint(int(Time.get_unix_time_from_system()), Time.get_ticks_msec())
-		if was_inactive:
+		world.checkpoint(_wall_time(), _ticks())
+		if was_inactive and _suspended.is_empty():
 			rpg.apply_offline(float(world.state.elapsed_world_seconds) - elapsed_before)
 		world.state.preferences.last_visible_mode = mode
 		var target_h := 144 if mode == Mode.EXPANDED else (96 if (is_instance_valid(presentation) and presentation.camp_open) else 0)
@@ -130,17 +157,21 @@ func set_mode(value: int) -> void:
 			presentation.state = rpg
 			presentation.view_mode = str(world.state.preferences.get("view_mode", "ground"))
 			presentation.reduced_motion = bool(world.state.preferences.get("reduced_motion", false))
-			presentation.ui_scale = float(world.state.preferences.get("ui_scale", 1.0))
+			presentation.ui_scale = shell.ui_scale
 			presentation.pinned = bool(world.state.preferences.get("pinned", true))
 			presentation.initial_camera_mode = str(world.state.preferences.get("camera_mode", "follow"))
 			presentation.initial_camera_target = str(world.state.preferences.get("camera_target", "founder_paladin"))
 			shell.stage.add_child(presentation)
+			if not _suspended.is_empty():
+				Snapshot.restore(presentation.world, _suspended)
+				_suspended = {}
 			presentation.camp_requested.connect(func(): _action("quick_menu"))
 			presentation.panel_mode_requested.connect(func(open: bool): set_mode(Mode.EXPANDED if open else Mode.COMPACT))
 			presentation.move_requested.connect(shell._drag_input)
 			presentation.action_requested.connect(_action)
 			presentation.scale_requested.connect(_change_scale)
 			presentation.camera_pref_changed.connect(_on_camera_pref_changed)
+		presentation.set_ui_scale(shell.ui_scale)
 		presentation.set_panel_open(mode == Mode.EXPANDED)
 		_sync_dock_layout()
 		shell.show_companion()
@@ -176,6 +207,7 @@ func _set_quick_menu(open: bool) -> void:
 	if is_instance_valid(presentation):
 		presentation.set_camp_open(open)
 		shell.set_panel_layout(96 if open else 0, float(world.state.preferences.ui_scale))
+		presentation.set_ui_scale(shell.ui_scale)
 		_sync_dock_layout()
 
 func _action(action: String) -> void:
@@ -247,12 +279,21 @@ func _persist_rpg(candidate: Dictionary) -> bool:
 		return false
 	var before: Dictionary = world.state.rpg
 	world.state.rpg = candidate.duplicate(true)
-	var result := repository.save_state(world.checkpoint(int(Time.get_unix_time_from_system()), Time.get_ticks_msec()))
+	var result := repository.save_state(world.checkpoint(_wall_time(), _ticks()))
 	if result != OK:
 		world.state.rpg = before
-		if shell != null:
-			shell.set_error("Progress could not be saved.")
+	_report_save_result(result)
 	return result == OK
+
+func _report_save_result(result: Error) -> void:
+	if shell == null:
+		return
+	if result != OK:
+		_save_failed = true
+		shell.set_error("Progress could not be saved.")
+	elif _save_failed:
+		_save_failed = false
+		shell.set_error("")
 
 func _save_checkpoint() -> bool:
 	if repository == null or world == null or repository.read_only:
@@ -261,9 +302,11 @@ func _save_checkpoint() -> bool:
 	world.state.preferences.window_position = [pos.x, pos.y]
 	if rpg != null:
 		world.state.rpg = rpg.data.duplicate(true)
-	var result := repository.save_state(world.checkpoint(int(Time.get_unix_time_from_system()), Time.get_ticks_msec()))
-	if result != OK and shell != null:
-		shell.set_error("Progress could not be saved.")
+	# A hidden save or quit must leave the original hide timestamp intact.
+	var checkpoint := world.state.duplicate(true) if mode == Mode.INACTIVE else world.checkpoint(_wall_time(), _ticks())
+	var result := repository.save_state(checkpoint)
+	if result != OK or rpg == null or rpg.pending_outcome().is_empty():
+		_report_save_result(result)
 	return result == OK
 
 func request_quit() -> void:
@@ -272,6 +315,9 @@ func request_quit() -> void:
 	_quitting = true
 	_save_checkpoint()
 	lease.release()
+	_quit_tree()
+
+func _quit_tree() -> void:
 	get_tree().quit()
 
 func _exit_tree() -> void:

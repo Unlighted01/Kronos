@@ -103,6 +103,7 @@ func _ready() -> void:
 	hud.abort_raid_requested.connect(_on_abort_raid_requested)
 	hud.scale_requested.connect(func(v: float): scale_requested.emit(v))
 	hud.view_cycled.connect(func(): action_requested.emit("cycle_view"))
+	hud.weather_cycled.connect(_on_weather_cycled)
 	hud.reduced_motion_toggled.connect(func(): action_requested.emit("toggle_calm"))
 	hud.pin_toggled.connect(func(): action_requested.emit("pin"))
 	hud.save_requested.connect(_on_save_requested)
@@ -122,6 +123,7 @@ func _ready() -> void:
 	panel.buy_equipment_requested.connect(_on_buy_equipment)
 	panel.buy_wares_requested.connect(_on_buy_wares)
 	panel.equip_item_requested.connect(_on_equip_item)
+	panel.build_changed.connect(_on_build_changed)
 	panel.unequip_slot_requested.connect(_on_unequip_slot)
 	panel.recover_starter_requested.connect(_on_recover_starter)
 	panel.assign_med_bed_requested.connect(_on_assign_med_bed)
@@ -133,11 +135,14 @@ func _ready() -> void:
 	panel.swap_party_requested.connect(_on_swap_party)
 	panel.remove_party_requested.connect(_on_remove_party)
 	panel.select_region_requested.connect(_on_select_region)
+	panel.select_stage_requested.connect(_on_select_stage)
 	panel.select_objective_requested.connect(_on_select_objective)
 	panel.depart_expedition_requested.connect(_on_depart_expedition)
 	panel.return_town_requested.connect(_on_return_to_town)
 	panel.start_stage_requested.connect(_on_start_stage_from_panel)
+	panel.start_outbreak_requested.connect(_on_start_outbreak_from_panel)
 	panel.abort_stage_requested.connect(_on_abort_raid_requested)
+	panel.monster_craft_requested.connect(_on_monster_craft)
 	add_child(panel)
 
 	resize(_size)
@@ -159,12 +164,30 @@ func _sync_hud() -> void:
 		return
 	hud.hero_mode = world.brain.mode
 	hud.view_mode = view_mode
+	hud.weather_label = world.weather_mode_label()
 	hud.reduced_motion = reduced_motion
 	hud.ui_scale = ui_scale
 	hud.pinned = pinned
 	hud.camera_mode = world.camera_mode
 	hud.camera_target = world.camera_target
 	hud.dungeon_remaining = world.dungeon_remaining_count()
+	hud.farm_active = world.is_farm_timer_active()
+	hud.farm_remaining = world.farm_remaining_seconds()
+	hud.combat_timed = world.is_timed_combat_active()
+	hud.combat_remaining = world.combat_remaining_seconds()
+	hud.combat_phase = world.combat_phase
+	hud.combat_sealed = world.combat_portal_sealed
+	hud.combat_boss = world.combat_boss_spawned
+	hud.combat_kills = world.combat_kills
+	hud.charges.clear()
+	hud.guard_id = ""
+	if state != null and state.is_dungeon_phase():
+		for unit in world.party_members():
+			if unit.alive and not unit.incapacitated:
+				hud.charges[unit.char_id] = unit.followup_charge
+				if unit.holds_line:
+					hud.guard_id = unit.char_id
+	hud.sync_threat(world.enemies if not hud.charges.is_empty() else [])
 	var tasks: Dictionary = {}
 	if state != null:
 		for cid: String in state.active_party_ids():
@@ -194,6 +217,13 @@ func set_view_mode(value: String) -> void:
 		world.set_view_mode(value)
 	if hud != null:
 		hud.view_mode = value
+		hud.queue_redraw()
+
+func _on_weather_cycled() -> void:
+	if world != null:
+		world.cycle_weather_mode()
+	if hud != null and world != null:
+		hud.weather_label = world.weather_mode_label()
 		hud.queue_redraw()
 
 func set_reduced_motion(value: bool) -> void:
@@ -424,10 +454,22 @@ func _on_return_to_town() -> void:
 	world.request_return_to_town()
 	_sync_hud()
 
+func _on_select_stage(stage_idx: int) -> void:
+	if state != null and state.select_expedition_stage(stage_idx):
+		_sync_hud()
+
 func _on_start_stage_from_panel() -> void:
 	if panel_open:
 		panel_mode_requested.emit(false)
 	_on_raid_requested()
+
+func _on_start_outbreak_from_panel() -> void:
+	if world == null or state == null or state.is_in_town() or not state.is_safe_phase():
+		return
+	if panel_open:
+		panel_mode_requested.emit(false)
+	world.start_dungeon_raid(true)
+	_sync_hud()
 
 func _on_save_requested() -> void:
 	action_requested.emit("save")
@@ -448,6 +490,8 @@ func _on_approve_build(plot_id: String, bkey: String) -> void:
 	if state != null and state.approve_build(plot_id, bkey):
 		if world != null:
 			world.refresh_buildings()
+			if world.brain != null and world.brain.coordinator != null:
+				world.brain.coordinator.trigger_immediate_recheck()
 			var px := float(Balance.PLOT_SPECS.get(plot_id, {}).get("x", 158.0))
 			var title := str(Balance.BUILDING_META.get(bkey, {}).get("label", bkey.to_upper()))
 			world._add_popup(Vector2(px, world.REAR_Y - 40.0), "APPROVED %s" % title, Color("c4e68a"))
@@ -492,6 +536,19 @@ func _on_buy_equipment(template_id: String, char_id: String) -> void:
 		world._add_popup(anchor + Vector2(0, -36), "%s %s" % [verb, str(tpl.get("short", template_id))], Equip.rarity_color(str(tpl.get("rarity", "normal"))))
 		_sync_hud()
 
+func _on_monster_craft(template_id: String, char_id: String) -> void:
+	if state == null:
+		return
+	var res: Dictionary = state.monster_craft_item(template_id, char_id)
+	if res.get("ok", false) and world != null:
+		world.refresh_equipment()
+		world.trigger_forge_sequence(2)
+		var tpl: Dictionary = Equip.template(template_id)
+		var verb := "MW! " if bool(res.get("masterwork", false)) else ("EQUIP " if bool(res.get("equipped", false)) else "CRAFT ")
+		var anchor: Vector2 = world.hero.position if world.hero != null else Vector2(120, 114)
+		world._add_popup(anchor + Vector2(0, -38), "%s%s" % [verb, str(tpl.get("short", template_id))], Equip.rarity_color(str(res.get("rarity", "normal"))))
+		_sync_hud()
+
 func _on_buy_wares(slot_idx: int, char_id: String) -> void:
 	if state == null:
 		return
@@ -504,6 +561,11 @@ func _on_buy_wares(slot_idx: int, char_id: String) -> void:
 		var verb := "EQUIPPED" if not eq_by.is_empty() else "STASHED"
 		var anchor: Vector2 = world.hero.position if world.hero != null else Vector2(120, 114)
 		world._add_popup(anchor + Vector2(0, -36), "%s %s" % [verb, str(tpl.get("short", "ITEM"))], Equip.rarity_color(rar))
+		_sync_hud()
+
+func _on_build_changed() -> void:
+	if world != null:
+		world.refresh_equipment()
 		_sync_hud()
 
 func _on_equip_item(char_id: String, item_uid: String) -> void:
@@ -596,6 +658,8 @@ func _on_remove_party(char_id: String) -> void:
 
 func _on_raid_requested() -> void:
 	if world == null or state == null:
+		return
+	if world.retry_settlement():
 		return
 	if state.is_in_town():
 		_on_portal_clicked()

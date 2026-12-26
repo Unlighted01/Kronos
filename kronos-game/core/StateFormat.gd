@@ -15,12 +15,12 @@ const WORLD_IDS := ["town", "expedition"]
 const WORLD_SUBSTATES := ["town_safe", "expedition_explore", "expedition_combat"]
 const CARGO_KEYS := ["wood", "stone"]
 const CAMERA_MODES := ["follow", "free"]
-const CLASS_IDS := ["civilian", "paladin", "ranger", "mage"]
+const CLASS_IDS := ["civilian", "paladin", "ranger", "mage", "assassin", "dragoon"]
 const RARITY_IDS := ["normal", "rare", "epic", "legendary", "unique"]
 const ASSIGNMENTS := ["active_party", "reserve", "training", "recovery", "town_duty"]
 const ENEMY_KEYS := ["goblin", "orc", "blood_monster", "demon"]
 const RESOURCE_KEYS := ["wood", "stone", "gold"]
-const NODE_KEYS := ["oak_1", "oak_2", "stone_deposit_1", "stone_deposit_2"]
+const NODE_KEYS := ["oak_1", "oak_2", "oak_3", "oak_4", "stone_deposit_1", "stone_deposit_2", "stone_deposit_3", "stone_deposit_4", "mine_shaft_1", "mine_shaft_2"]
 const PLOT_KEYS := ["plot_0", "plot_1", "plot_2", "plot_3", "plot_4", "plot_5", "plot_6", "plot_7", "plot_8"]
 const BUILDING_KEYS := ["cottage", "smithy", "town_hall", "barracks", "medical_camp", "tavern"]
 const PROJECT_STATUSES := ["approved", "under_construction"]
@@ -54,9 +54,28 @@ static func fresh_nodes() -> Dictionary:
 	return {
 		"oak_1": {"remaining": 4, "max_yield": 4, "clears_since_depleted": 0, "replenish_clears": 1},
 		"oak_2": {"remaining": 4, "max_yield": 4, "clears_since_depleted": 0, "replenish_clears": 1},
+		"oak_3": {"remaining": 4, "max_yield": 4, "clears_since_depleted": 0, "replenish_clears": 1},
+		"oak_4": {"remaining": 4, "max_yield": 4, "clears_since_depleted": 0, "replenish_clears": 1},
 		"stone_deposit_1": {"remaining": 3, "max_yield": 3, "clears_since_depleted": 0, "replenish_clears": 2},
-		"stone_deposit_2": {"remaining": 3, "max_yield": 3, "clears_since_depleted": 0, "replenish_clears": 2}
+		"stone_deposit_2": {"remaining": 3, "max_yield": 3, "clears_since_depleted": 0, "replenish_clears": 2},
+		"stone_deposit_3": {"remaining": 3, "max_yield": 3, "clears_since_depleted": 0, "replenish_clears": 2},
+		"stone_deposit_4": {"remaining": 3, "max_yield": 3, "clears_since_depleted": 0, "replenish_clears": 2},
+		"mine_shaft_1": {"remaining": 4, "max_yield": 4, "clears_since_depleted": 0, "replenish_clears": 2},
+		"mine_shaft_2": {"remaining": 4, "max_yield": 4, "clears_since_depleted": 0, "replenish_clears": 2}
 	}
+
+static func backfill_nodes_inplace(state: Dictionary) -> void:
+	if not state is Dictionary or not state.get("rpg") is Dictionary:
+		return
+	var rpg: Dictionary = state.rpg
+	if not rpg.has("nodes") or not rpg.nodes is Dictionary:
+		rpg["nodes"] = fresh_nodes()
+		return
+	var defaults := fresh_nodes()
+	var nodes: Dictionary = rpg.nodes
+	for k: String in NODE_KEYS:
+		if not nodes.has(k) or not nodes[k] is Dictionary:
+			nodes[k] = defaults[k].duplicate(true)
 
 static func fresh_plots() -> Dictionary:
 	return {
@@ -132,7 +151,7 @@ static func make_character(
 		"traits": traits.duplicate(),
 		"assignment": assignment,
 		"party_slot": party_slot,
-		"equipment": {"weapon": weapon_id, "armor": "", "accessory": ""},
+		"equipment": {"weapon": weapon_id, "armor": "", "accessory": "", "head": "", "gloves": "", "boots": "", "cape": ""},
 		"forge_tier": clampi(forge_tier, 0, MAX_GEAR_LEVEL),
 		"skills": [],
 		"visual_tint": "#ffffff",
@@ -727,7 +746,7 @@ static func migrate_v8(state: Dictionary) -> Dictionary:
 		var ch: Dictionary = chars[cid]
 		var cls_id := str(ch.get("class_id", "paladin"))
 		if not ch.get("equipment") is Dictionary:
-			ch.equipment = {"weapon": "", "armor": "", "accessory": ""}
+			ch.equipment = {"weapon": "", "armor": "", "accessory": "", "head": "", "gloves": "", "boots": "", "cape": ""}
 		var eq: Dictionary = ch.equipment
 		for sk: String in Equip.SLOTS:
 			var ref := str(eq.get(sk, ""))
@@ -779,7 +798,9 @@ static func migrate_v9(state: Dictionary) -> Dictionary:
 	if not state.get("rpg") is Dictionary:
 		return {}
 	if int(state.rpg.get("version", 0)) == VERSION:
-		return state.duplicate(true) if valid(state) else {}
+		var same_v := state.duplicate(true)
+		backfill_nodes_inplace(same_v)
+		return same_v if valid(same_v) else {}
 	if not valid_rpg(state.rpg, 9):
 		return {}
 	var next := state.duplicate(true)
@@ -800,6 +821,7 @@ static func migrate_v9(state: Dictionary) -> Dictionary:
 		if Stats.compute(c, rpg) != before:
 			return {}
 	rpg.version = VERSION
+	backfill_nodes_inplace(next)
 	return next if valid(next) else {}
 
 static func _is_int(value: Variant, low: int, high: int) -> bool:
@@ -820,6 +842,8 @@ static func valid(state: Dictionary) -> bool:
 	return valid_rpg(state.rpg)
 
 static func valid_preferences(prefs: Dictionary) -> bool:
+	if not prefs.get("scale_150", false) is bool:
+		return false
 	if not _is_num(prefs.get("ui_scale"), 1.0, 3.0) or float(prefs.ui_scale) not in VALID_SCALES:
 		return false
 	if not prefs.get("pinned") is bool:
@@ -1041,6 +1065,62 @@ static func _valid_inventory(inventory: Variant, chars: Variant) -> bool:
 		return false
 	return true
 
+# Presets hold references, never item copies. Missing UIDs are allowed here
+# because an item can be dismantled after the player saves a build.
+static func valid_guard(rpg: Dictionary, cid: Variant) -> bool:
+	if not cid is String:
+		return false
+	if cid.is_empty():
+		return true
+	if cid not in rpg.active_party or not rpg.characters.has(cid):
+		return false
+	return not Balance.Abilities.passive(rpg.characters[cid].class_id, "shield").is_empty()
+
+static func valid_support_pair(rpg: Dictionary, pair: Variant) -> bool:
+	if not pair is Array:
+		return false
+	if pair.is_empty():
+		return true
+	if pair.size() != 2:
+		return false
+	var classes := {}
+	for cid in pair:
+		if not cid is String or cid not in rpg.active_party or not rpg.characters.has(cid):
+			return false
+		var cls := str(rpg.characters[cid].class_id)
+		if classes.has(cls) or not Balance.Abilities.SUPPORT.has(cls):
+			return false
+		classes[cls] = true
+	return true
+
+static func _valid_builds(c: Dictionary) -> bool:
+	if not c.get("extra_build", false) is bool or not c.get("builds", {}) is Dictionary:
+		return false
+	var paths: Dictionary = Stats.PATHS.get(c.class_id, {})
+	var selected: Variant = c.get("specialization", "")
+	if not selected is String or (selected != "" and (not paths.has(selected) or int(c.level) < 5)):
+		return false
+	if paths.is_empty() and (c.get("extra_build", false) or not c.get("builds", {}).is_empty()):
+		return false
+	for name in c.get("builds", {}):
+		if name not in ["A","B","C"] or (name == "C" and not c.get("extra_build", false)):
+			return false
+		var entry: Variant = c.builds[name]
+		if not entry is Dictionary or entry.size() != 2 or not entry.get("path") is String or not entry.get("gear") is Dictionary:
+			return false
+		if entry.path != "" and (not paths.has(entry.path) or int(c.level) < 5):
+			return false
+		if entry.gear.size() != Equip.SLOTS.size():
+			return false
+		var seen := {}
+		for slot in Equip.SLOTS:
+			var uid: Variant = entry.gear.get(slot)
+			if not uid is String or uid.length() > 48 or seen.has(uid):
+				return false
+			if uid != "":
+				seen[uid] = true
+	return true
+
 static func _valid_characters(chars: Variant, active_party: Variant, owned_items: Variant, inventory: Variant = {}) -> bool:
 	if not chars is Dictionary or chars.is_empty() or chars.size() > Balance.MAX_ROSTER_HARD_CAP:
 		return false
@@ -1078,11 +1158,13 @@ static func _valid_characters(chars: Variant, active_party: Variant, owned_items
 			return false
 		if not c.get("assignment") is String or str(c.assignment) not in ASSIGNMENTS:
 			return false
-		if not _is_int(c.get("level"), 1, 999):
+		if not _is_int(c.get("level"), 1, 999) or not _valid_builds(c):
 			return false
 		if not _is_int(c.get("xp"), 0, 100000000):
 			return false
 		if not _is_int(c.get("max_hp"), 1, 100000):
+			return false
+		if c.has("gear_hp_share") and not _is_num(c.gear_hp_share, 0.0, 1.0):
 			return false
 		if not _is_int(c.get("hp"), 0, int(c.max_hp)):
 			return false
@@ -1100,7 +1182,7 @@ static func _valid_characters(chars: Variant, active_party: Variant, owned_items
 		if not Stats.are_traits_compatible(c.traits):
 			return false
 		var eq: Dictionary = c.equipment
-		for sk: String in ["weapon", "armor", "accessory"]:
+		for sk: String in Equip.SLOTS:
 			var item_v: Variant = eq.get(sk, "")
 			if not item_v is String or str(item_v).length() > 48:
 				return false
@@ -1161,7 +1243,13 @@ static func _valid_world(world: Variant) -> bool:
 		return false
 	if not _is_int(world.get("stage_index"), 1, 20):
 		return false
+	if not world.get("greater_ward", false) is bool or (world.get("greater_ward", false) and world.get("ward_requested") != true):
+		return false
+	if not world.get("hard_rematch", false) is bool or not world.get("ward_requested", false) is bool:
+		return false
 	if not world.get("objective") is String or str(world.objective) not in ExpCatalog.OBJECTIVE_ORDER:
+		return false
+	if not _is_int(world.get("encounter_id", 0), 0, 9007199254740991):
 		return false
 	if not _is_int(world.get("pending_return_clears"), 0, 100):
 		return false
@@ -1172,13 +1260,39 @@ static func _valid_cargo(cargo: Variant) -> bool:
 		return false
 	var total := 0
 	for k: String in CARGO_KEYS:
-		if not _is_int(cargo.get(k), 0, ExpCatalog.EXPEDITION_CARGO_CAP):
+		if not _is_int(cargo.get(k), 0, ExpCatalog.EXPEDITION_CARGO_MAX_CAP):
 			return false
 		total += int(cargo[k])
-	return total <= ExpCatalog.EXPEDITION_CARGO_CAP
+	return total <= ExpCatalog.EXPEDITION_CARGO_MAX_CAP
+
+const FESTIVAL_GOALS := [1, 5, 10, 15, 20, 30, 50]
+
+static func festival_themes(count: int) -> int:
+	for i in FESTIVAL_GOALS.size():
+		if count < FESTIVAL_GOALS[i]:
+			return i
+	return FESTIVAL_GOALS.size()
 
 static func _valid_campaign(campaign: Variant) -> bool:
 	if not campaign is Dictionary or not campaign.get("regions") is Dictionary:
+		return false
+	if not _is_int(campaign.get("postgame_wins", 0), 0, 15):
+		return false
+	if not _is_int(campaign.get("hard_wins", 0), 0, 100000):
+		return false
+	if not _is_int(campaign.get("trophies", 0), 0, int(campaign.get("hard_wins", 0))):
+		return false
+	var festivals: Variant = campaign.get("festivals", 0)
+	if not _is_int(festivals, 0, int(campaign.get("hard_wins", 0))):
+		return false
+	if not _is_int(campaign.get("festival_trim", 0), 0, mini(int(festivals), 3)):
+		return false
+	if not _is_int(campaign.get("festival_theme", 0), 0, festival_themes(int(festivals))):
+		return false
+	var points: Variant = campaign.get("contract_points", 0)
+	if not _is_int(points, 0, int(campaign.get("hard_wins", 0)) * 2):
+		return false
+	if not _is_int(campaign.get("contract_claims", 0), 0, floori(float(points) / 4.0)):
 		return false
 	var regions: Dictionary = campaign.regions
 	if regions.size() != ExpCatalog.REGION_ORDER.size():
@@ -1261,6 +1375,10 @@ static func valid_rpg(rpg: Dictionary, version := VERSION) -> bool:
 		return false
 	if not _valid_characters(rpg.get("characters"), rpg.get("active_party"), rpg.get("owned_items"), rpg.get("inventory")):
 		return false
+	if not valid_guard(rpg, rpg.get("preferred_guard", "")) or not rpg.get("cast_first", false) is bool:
+		return false
+	if not valid_support_pair(rpg, rpg.get("support_pair", [])):
+		return false
 	if version == VERSION and not _valid_workshop(rpg):
 		return false
 	for key: String in ENEMY_KEYS:
@@ -1298,7 +1416,7 @@ static func _valid_workshop(rpg: Dictionary) -> bool:
 	if int(w.sequence) == 0:
 		if not receipt.is_empty():
 			return false
-	elif receipt.get("ok") != true or not _is_int(receipt.get("seq"), int(w.sequence) - 1, int(w.sequence) - 1) or receipt.get("action") not in ["craft", "enhance", "unlock", "dismantle", "graduate"] or not receipt.get("key") is String:
+	elif receipt.get("ok") != true or not _is_int(receipt.get("seq"), int(w.sequence) - 1, int(w.sequence) - 1) or receipt.get("action") not in ["craft", "enhance", "unlock", "dismantle", "graduate", "mentor"] or not receipt.get("key") is String:
 		return false
 	for c: Dictionary in rpg.characters.values():
 		if int(c.forge_tier) != 0:

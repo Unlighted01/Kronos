@@ -11,6 +11,7 @@ const Gen = preload("res://rpg/CharacterGenerator.gd")
 const ExpCatalog = preload("res://rpg/ExpeditionCatalog.gd")
 const Equip = preload("res://rpg/EquipmentCatalog.gd")
 const ItemGen = preload("res://rpg/ItemGenerator.gd")
+const Loot = preload("res://rpg/LootCatalog.gd")
 
 const COTTAGE_STAGE_NAMES := Balance.COTTAGE_STAGE_NAMES
 const COTTAGE_COSTS := Balance.COTTAGE_COSTS
@@ -23,21 +24,82 @@ var data: Dictionary
 var writer: Callable
 var read_only := false
 var _rng := RandomNumberGenerator.new()
+var _crit_streaks: Dictionary = {}
 var _stats_cache: Dictionary = {}
 
 func _init(initial: Dictionary = {}, persist: Callable = Callable()) -> void:
 	data = Format.fresh_rpg() if initial.is_empty() else initial.duplicate(true)
 	if not data.has("wares") or not data.wares is Dictionary:
 		data["wares"] = Format.fresh_wares()
+	if not data.has("potions") or not data.potions is Dictionary:
+		data["potions"] = Balance.POTION_START_STOCK.duplicate(true)
+	if not data.has("materials") or not data.materials is Dictionary:
+		data["materials"] = {}
+	if not data.has("expedition_satchel") or not data.expedition_satchel is Dictionary:
+		data["expedition_satchel"] = {}
+	if not data.has("outbreak") or not data.outbreak is Dictionary:
+		data["outbreak"] = {"gauge": 0, "active": false, "clears": 0}
+	if data.get("characters") is Dictionary:
+		_sync_all_max_hp(data, 0)
+		_sync_town_recovery(data)
+	# Older saves could select a locked stage. Keep earned access and repair
+	# the destination before a cold restart can launch an invalid raid.
+	_sync_campaign_unlocks(data)
+	if data.has("world") and is_safe_phase():
+		if not is_region_unlocked(selected_region_id()):
+			data.world.region_id = ExpCatalog.REGION_ORDER[0]
+			data.world.stage_index = 1
+			data.selected_dungeon = 1
+			data.wave = 1
+		data.world.stage_index = clampi(selected_stage_index(), 1, maxi(1, highest_unlocked_stage_in_region(selected_region_id())))
 	data.current_progression_objective = str(compute_objective(data).id)
 	writer = persist
 	_rng.randomize()
 	_stats_cache.clear()
 
-func _commit(candidate: Dictionary) -> bool:
+# Transition IDs advance on entry, start and settlement, even for aborted raids.
+# The lifetime reward count remains independent of the encounter identity.
+var _pending_settlement: Dictionary = {}
+
+func encounter_id() -> int:
+	return int(data.world.get("encounter_id", 0))
+
+func wipe_due() -> bool:
+	return is_in_expedition() and not any_active_alive()
+
+func pending_outcome() -> String:
+	return str(_pending_settlement.get("kind", ""))
+
+func _settle(kind: String, candidate: Dictionary, receipt: Dictionary) -> Dictionary:
+	_pending_settlement = {"kind": kind, "id": encounter_id(), "candidate": candidate, "receipt": receipt}
+	return _retry_outcome(kind)
+
+func _retry_outcome(kind: String) -> Dictionary:
+	if pending_outcome() != kind or _pending_settlement.id != encounter_id():
+		return {"ok": false, "reason": "different_outcome"}
+	var receipt: Dictionary = _pending_settlement.receipt
+	if not _commit(_pending_settlement.candidate, true):
+		return {"ok": false, "reason": "commit_failed"}
+	return receipt
+
+func _commit(candidate: Dictionary, settling := false) -> bool:
+	if not _pending_settlement.is_empty() and not settling:
+		return false
+	if candidate.phase != data.phase or candidate.world.active_world != data.world.active_world:
+		candidate.world["encounter_id"] = encounter_id() + 1
 	_sync_building_summary_scalars(candidate)
 	Format.sync_owned_items_mirror(candidate)
+	if not candidate.has("potions") or not candidate.potions is Dictionary:
+		candidate["potions"] = Balance.POTION_START_STOCK.duplicate(true)
+	if not candidate.has("materials") or not candidate.materials is Dictionary:
+		candidate["materials"] = {}
+	if not candidate.has("expedition_satchel") or not candidate.expedition_satchel is Dictionary:
+		candidate["expedition_satchel"] = {}
+	if not candidate.has("outbreak") or not candidate.outbreak is Dictionary:
+		candidate["outbreak"] = {"gauge": 0, "active": false, "clears": 0}
 	_sync_all_max_hp(candidate, 0)
+	if not is_safe_phase() or active_world() != "town":
+		_sync_town_recovery(candidate)
 	candidate.highest_dungeon_unlocked = _compute_unlocked_stage(candidate)
 	candidate.selected_dungeon = clampi(int(candidate.selected_dungeon), 1, int(candidate.highest_dungeon_unlocked))
 	_sync_campaign_unlocks(candidate)
@@ -47,6 +109,8 @@ func _commit(candidate: Dictionary) -> bool:
 	if writer.is_valid() and not writer.call(candidate):
 		return false
 	data = candidate
+	if settling:
+		_pending_settlement = {}
 	_stats_cache.clear()
 	state_changed.emit()
 	return true
@@ -74,12 +138,23 @@ func _sync_campaign_unlocks(candidate: Dictionary) -> void:
 	if not candidate.has("campaign") or not candidate.campaign is Dictionary:
 		return
 	var regions: Dictionary = candidate.campaign.get("regions", {})
-	var max_u := int(candidate.get("highest_dungeon_unlocked", 1))
+	# Legacy saves import their access once in StateFormat.fresh_campaign.
+	# A forge upgrade or level gain must never unlock another region.
+	var available := true
 	for rid: String in ExpCatalog.REGION_ORDER:
-		if regions.has(rid) and regions[rid] is Dictionary:
-			var ridx := int(ExpCatalog.region_spec(rid).index)
-			if ridx == 1 or max_u >= ridx:
-				regions[rid].unlocked = true
+		var rec: Dictionary = regions.get(rid, {})
+		if rec.is_empty():
+			return
+		if available:
+			rec.unlocked = true
+		rec.highest_stage_unlocked = _stage_limit(rid, rec)
+		available = rec.unlocked and rec.boss_defeated
+		if rec.unlocked:
+			var legacy := int(ExpCatalog.region_spec(rid).legacy_stage_id)
+			candidate.highest_dungeon_unlocked = maxi(int(candidate.highest_dungeon_unlocked), legacy)
+
+func _stage_limit(region_id: String, rec: Dictionary) -> int:
+	return clampi(int(rec.get("highest_stage_cleared", 0)) + 1, 1, int(ExpCatalog.region_spec(region_id).stage_count))
 
 func is_safe_phase() -> bool:
 	return str(data.get("phase", "safe")) == "safe"
@@ -103,7 +178,7 @@ func selected_region_id() -> String:
 	return str(data.get("world", {}).get("region_id", "goblin_forest"))
 
 func selected_stage_index() -> int:
-	return int(data.get("world", {}).get("stage_index", 1))
+	return clampi(int(data.get("world", {}).get("stage_index", 1)), 1, 5)
 
 func expedition_objective() -> String:
 	return str(data.get("world", {}).get("objective", "balanced"))
@@ -116,7 +191,7 @@ func region_data(region_id: String) -> Dictionary:
 
 func is_region_unlocked(region_id: String) -> bool:
 	var r := region_data(region_id)
-	return not r.is_empty() and bool(r.get("unlocked", false))
+	return region_id in ExpCatalog.REGION_ORDER and bool(r.get("unlocked", false))
 
 func cargo_wood() -> int:
 	return int(data.get("expedition_cargo", {}).get("wood", 0))
@@ -128,7 +203,7 @@ func cargo_total() -> int:
 	return cargo_wood() + cargo_stone()
 
 func cargo_capacity() -> int:
-	return ExpCatalog.EXPEDITION_CARGO_CAP
+	return mini(ExpCatalog.EXPEDITION_CARGO_MAX_CAP, ExpCatalog.EXPEDITION_CARGO_CAP + int(data.get("town_hall_stage", 0)) * ExpCatalog.EXPEDITION_CARGO_TOWN_HALL_BONUS)
 
 func cargo_free() -> int:
 	return maxi(0, cargo_capacity() - cargo_total())
@@ -208,10 +283,69 @@ func _sync_all_max_hp(next: Dictionary, bonus_heal := 0) -> void:
 		var prev_max := int(c.get("max_hp", new_max))
 		c.max_hp = new_max
 		var gain := maxi(0, new_max - prev_max) + bonus_heal
-		if gain > 0 and int(c.hp) > 0:
+		var previous: Dictionary = data.get("characters", {}).get(cid_v, {})
+		var changed_gear: bool = not previous.is_empty() and (previous.get("equipment", {}) != c.get("equipment", {}) or previous.get("specialization", "") != c.get("specialization", ""))
+		# Reuse the unrounded share only while it still represents current HP.
+		# Recomputing it from rounded HP on every swap can heal a 1 HP hero.
+		var share := float(c.get("gear_hp_share", 0.0))
+		if share <= 0.0 or clampi(roundi(share * prev_max + 0.0000001), 1, prev_max) != int(c.hp) or (new_max != prev_max and not changed_gear):
+			c.erase("gear_hp_share")
+			share = 0.0
+		if changed_gear and prev_max > 0 and new_max != prev_max and int(c.hp) > 0:
+			if share <= 0.0:
+				share = float(c.hp) / prev_max
+			c.gear_hp_share = share
+			c.hp = clampi(roundi(share * new_max + 0.0000001), 1, new_max)
+		elif gain > 0 and int(c.hp) > 0:
 			c.hp = mini(new_max, int(c.hp) + gain)
 		else:
 			c.hp = clampi(int(c.hp), 0, new_max)
+		var new_max_mp := maxi(1, int(st.get("max_mp", 80)))
+		var prev_max_mp := int(c.get("max_mp", 0))
+		c.max_mp = new_max_mp
+		if not c.has("mp"):
+			c.mp = new_max_mp
+		else:
+			var mp_gain := maxi(0, new_max_mp - prev_max_mp) if prev_max_mp > 0 else 0
+			if mp_gain > 0 and int(c.hp) > 0 and not changed_gear:
+				c.mp = mini(new_max_mp, int(c.mp) + mp_gain)
+			else:
+				c.mp = clampi(int(c.mp), 0, new_max_mp)
+
+func set_formation(preferred: String, cast_first: bool) -> bool:
+	if not is_in_town() or not is_safe_phase() or read_only or not pending_outcome().is_empty() or not Format.valid_guard(data, preferred):
+		return false
+	var next := data.duplicate(true)
+	next.preferred_guard = preferred
+	next.cast_first = cast_first
+	return _commit(next)
+
+# One substitute defender, chosen at raid entry. Solo heroes get no formation bonus.
+func substitute_guard() -> String:
+	return guard_for(data.get("preferred_guard", ""))
+
+func guard_for(preferred: String) -> String:
+	var eligible := {}
+	var chosen := ""
+	var count := 0
+	for cid in active_party_ids():
+		var c := character(cid)
+		if c.hp <= 0 or c.status.incapacitated or c.class_id == "civilian":
+			continue
+		if c.class_id == "paladin":
+			return ""
+		count += 1
+		if cid == preferred:
+			chosen = cid
+		if not eligible.has(c.class_id):
+			eligible[c.class_id] = cid
+	if count >= 2:
+		if not chosen.is_empty():
+			return chosen
+		for cls in ["dragoon", "assassin", "ranger", "mage"]:
+			if eligible.has(cls):
+				return eligible[cls]
+	return ""
 
 func any_active_alive() -> bool:
 	for cid: String in active_party_ids():
@@ -230,12 +364,57 @@ func is_node_harvestable(node_key: String) -> bool:
 	var n: Dictionary = node_data(node_key)
 	return not n.is_empty() and int(n.get("remaining", 0)) > 0
 
-func harvest_node(node_key: String) -> Dictionary:
+func refill_node(node_key: String) -> bool:
+	if not data.get("nodes", {}).has(node_key):
+		return false
+	var next := data.duplicate(true)
+	var n: Dictionary = next.nodes[node_key]
+	var my := maxi(1, int(n.get("max_yield", 4)))
+	if int(n.get("remaining", 0)) >= my and int(n.get("clears_since_depleted", 0)) == 0:
+		return true
+	n.remaining = my
+	n.clears_since_depleted = 0
+	return _commit(next)
+
+func refill_all_nodes() -> bool:
+	var next := data.duplicate(true)
+	var nodes: Dictionary = next.get("nodes", {})
+	var defaults := Format.fresh_nodes()
+	var changed := false
+	for k: String in Format.NODE_KEYS:
+		if not nodes.has(k) or not nodes[k] is Dictionary:
+			nodes[k] = defaults[k].duplicate(true)
+			changed = true
+		var n: Dictionary = nodes[k]
+		var my := maxi(1, int(n.get("max_yield", 4)))
+		if int(n.get("remaining", 0)) < my or int(n.get("clears_since_depleted", 0)) != 0:
+			n.remaining = my
+			n.clears_since_depleted = 0
+			changed = true
+	return _commit(next) if changed else true
+
+func gather_hits_for(char_id: String, node_key: String) -> int:
+	var hits := int(character_stats(char_id).get("gather_hits", Balance.NODE_MAX_HITS))
+	var cls_id := str(character(char_id).get("class_id", ""))
+	var spec: Dictionary = Balance.NODE_SPECS.get(node_key, {})
+	var nkind := str(spec.get("kind", ""))
+	if cls_id == "paladin" and nkind in ["stone_deposit", "mine_entrance"]:
+		hits -= 1
+	elif cls_id == "ranger" and nkind == "oak":
+		hits -= 1
+	elif cls_id == "mage" and nkind in ["stone_deposit", "mine_entrance"]:
+		hits -= 1
+	return maxi(1, hits)
+
+func harvest_node(node_key: String, harvester_cid := "") -> Dictionary:
 	if not is_node_harvestable(node_key) or not Balance.NODE_SPECS.has(node_key):
 		return {"ok": false}
 	var spec: Dictionary = Balance.NODE_SPECS[node_key]
 	var res_type := str(spec.res_type)
+	var nkind := str(spec.get("kind", ""))
+	var is_rich := bool(spec.get("rich_biome", false))
 	var in_exp := is_in_expedition()
+	var cap := cargo_capacity()
 	if in_exp and cargo_free() <= 0:
 		return {"ok": false, "reason": "cargo_full"}
 	var next := data.duplicate(true)
@@ -243,13 +422,40 @@ func harvest_node(node_key: String) -> Dictionary:
 	n.remaining = maxi(0, int(n.remaining) - 1)
 	if int(n.remaining) == 0:
 		n.clears_since_depleted = 0
+	var yield_qty := 1
+	var bonus_gold := 0
+	var bonus_mat := ""
+	var cls_id := str(character(harvester_cid).get("class_id", "")) if not harvester_cid.is_empty() else ""
 	if in_exp:
-		next.expedition_cargo[res_type] = mini(ExpCatalog.EXPEDITION_CARGO_CAP, int(next.expedition_cargo.get(res_type, 0)) + 1)
+		if is_rich:
+			bonus_gold += 4
+			bonus_mat = str(ExpCatalog.region_spec(selected_region_id()).get("biome_mat", ""))
+		if not cls_id.is_empty():
+			if cls_id == "paladin" and nkind in ["stone_deposit", "mine_entrance"] and _rng.randf() < 0.25:
+				yield_qty += 1
+			elif cls_id == "assassin" and _rng.randf() < 0.25:
+				yield_qty += 1
+				bonus_gold += 5
+		var added := mini(yield_qty, cargo_free())
+		next.expedition_cargo[res_type] = mini(cap, int(next.expedition_cargo.get(res_type, 0)) + added)
+		if bonus_gold > 0:
+			next.resources.gold = mini(100000000, int(next.resources.gold) + bonus_gold)
+		if bonus_mat.is_empty():
+			var mat_prob := 0.40
+			if (cls_id == "ranger" and nkind == "oak") or (cls_id == "mage" and nkind in ["stone_deposit", "mine_entrance"]):
+				mat_prob += 0.30
+			if _rng.randf() <= mat_prob:
+				bonus_mat = str(ExpCatalog.region_spec(selected_region_id()).get("biome_mat", ""))
+		if not bonus_mat.is_empty():
+			if not next.has("expedition_satchel") or not next.expedition_satchel is Dictionary:
+				next.expedition_satchel = {}
+			next.expedition_satchel[bonus_mat] = mini(9999, int(next.expedition_satchel.get(bonus_mat, 0)) + 1)
+		yield_qty = added
 	else:
 		next.resources[res_type] = mini(100000000, int(next.resources[res_type]) + 1)
 	if not _commit(next):
 		return {"ok": false}
-	return {"ok": true, "resource": res_type, "dest": "cargo" if in_exp else "storage", "remaining": int(data.nodes[node_key].remaining)}
+	return {"ok": true, "resource": res_type, "qty": yield_qty, "dest": "cargo" if in_exp else "storage", "remaining": int(data.nodes[node_key].remaining), "bonus_mat": bonus_mat, "bonus_gold": bonus_gold}
 
 # =============================================================================
 # MULTI-INSTANCE BUILDINGS, 9 TOWN PLOTS & DUNGEON-CYCLE CONSTRUCTION PROJECTS
@@ -398,7 +604,9 @@ func can_build_cottage(instance_id := "bldg_cottage_0") -> bool:
 	return not cost.is_empty() and _can_afford(cost)
 
 func smithy_unlocked() -> bool:
-	return int(data.cottage_stage) >= 1
+	# Paid projects cannot be cancelled. Both can earn the same next clear.
+	var foundation: Dictionary = data.projects.get("plot_0", {})
+	return int(data.cottage_stage) >= 1 or (foundation.get("building") == "cottage" and foundation.get("status") == "under_construction" and bool(foundation.get("cost_paid", false)))
 
 func can_build_smithy() -> bool:
 	return smithy_unlocked() and can_place_new_instance("smithy") and _can_afford(Balance.BUILDING_COSTS.smithy)
@@ -720,14 +928,33 @@ func _allocate_uid(next: Dictionary) -> String:
 	inv.next_uid = seq + 1
 	return uid
 
+# Catalog tier 2 denotes rare weapons and the visible T3 armor sets.
+# Previously unlocked regions count, even on migrated profiles.
+static func _gear_lock(profile: Dictionary, tid: String) -> String:
+	if int(profile.smithy_stage) < 1:
+		return "need_smithy"
+	var tpl := Equip.template(tid)
+	var rare_gear: bool = int(tpl.get("tier", 0)) == 2 and tpl.get("slot") != "accessory"
+	if (rare_gear or tpl.get("requires_town_hall", false)) and int(profile.town_hall_stage) < 1:
+		return "need_town_hall"
+	if rare_gear:
+		var modular := tid in Equip.MODULAR_ARMOR_ORDER
+		var rid := "blood_caverns" if modular else "orc_highlands"
+		if not profile.campaign.regions[rid].unlocked:
+			return "need_r3" if modular else "need_r2"
+	return ""
+
 func can_buy_equipment(template_id: String, auto_equip_char_id := "") -> Dictionary:
+	if not is_safe_phase() or not is_in_town():
+		return {"ok": false, "reason": "not_in_town"}
 	if not Equip.has_template(template_id):
 		return {"ok": false, "reason": "invalid"}
 	var tpl: Dictionary = Equip.template(template_id)
 	if not bool(tpl.get("shop", false)):
 		return {"ok": false, "reason": "not_for_sale"}
-	if bool(tpl.get("requires_town_hall", false)) and int(data.town_hall_stage) < 1:
-		return {"ok": false, "reason": "need_town_hall"}
+	var lock := _gear_lock(data, template_id)
+	if not lock.is_empty():
+		return {"ok": false, "reason": lock}
 	var price := int(tpl.get("price", 0))
 	if int(data.resources.gold) < price:
 		return {"ok": false, "reason": "need_gold"}
@@ -784,7 +1011,7 @@ static func _roll_wares_rarity(rng: RandomNumberGenerator) -> String:
 			return r
 	return "normal"
 
-static func _build_wares_stock(wares_seed: int, refresh_index: int, town_hall_built: bool) -> Array:
+static func _build_wares_stock(wares_seed: int, refresh_index: int, profile: Dictionary) -> Array:
 	var rng := RandomNumberGenerator.new()
 	var s_val := (absi(wares_seed * 1000003 + refresh_index * 7919 + 424242) % 2147483646) + 1
 	rng.seed = s_val
@@ -793,7 +1020,7 @@ static func _build_wares_stock(wares_seed: int, refresh_index: int, town_hall_bu
 		var tpl: Dictionary = Equip.template(tid)
 		if not bool(tpl.get("shop", false)):
 			continue
-		if bool(tpl.get("requires_town_hall", false)) and not town_hall_built:
+		if not _gear_lock(profile, tid).is_empty():
 			continue
 		pool.append(tid)
 	var out: Array = []
@@ -831,7 +1058,7 @@ func _ensure_wares_dict(d: Dictionary) -> Dictionary:
 	if not w.has("stock") or not w.stock is Array:
 		w["stock"] = []
 	if int(d.get("smithy_stage", 0)) >= 1 and w.stock.is_empty():
-		w.stock = _build_wares_stock(int(w.seed), int(w.refresh_index), int(d.get("town_hall_stage", 0)) >= 1)
+		w.stock = _build_wares_stock(int(w.seed), int(w.refresh_index), d)
 	return w
 
 func _advance_wares_clear(next: Dictionary) -> bool:
@@ -842,7 +1069,7 @@ func _advance_wares_clear(next: Dictionary) -> bool:
 	if int(w.clears_since_refresh) >= Equip.WARES_REFRESH_CLEARS:
 		w.clears_since_refresh = 0
 		w.refresh_index = int(w.refresh_index) + 1
-		w.stock = _build_wares_stock(int(w.seed), int(w.refresh_index), int(next.get("town_hall_stage", 0)) >= 1)
+		w.stock = _build_wares_stock(int(w.seed), int(w.refresh_index), next)
 		return true
 	return false
 
@@ -854,7 +1081,7 @@ func wares_info() -> Dictionary:
 	var csr := clampi(int(w_raw.get("clears_since_refresh", 0)), 0, Equip.WARES_REFRESH_CLEARS)
 	var raw_stock: Array = w_raw.get("stock", []) if w_raw.get("stock") is Array else []
 	if ready and raw_stock.is_empty():
-		raw_stock = _build_wares_stock(w_seed, r_idx, int(data.get("town_hall_stage", 0)) >= 1)
+		raw_stock = _build_wares_stock(w_seed, r_idx, data)
 	var stock_view: Array[Dictionary] = []
 	for i: int in raw_stock.size():
 		var entry: Dictionary = raw_stock[i]
@@ -896,6 +1123,9 @@ func can_buy_wares(slot_idx: int, auto_equip_char_id := "") -> Dictionary:
 	var tid := str(entry.get("template_id", ""))
 	if not Equip.has_template(tid):
 		return {"ok": false, "reason": "invalid"}
+	var lock := _gear_lock(data, tid)
+	if not lock.is_empty():
+		return {"ok": false, "reason": lock}
 	var price := int(entry.get("price", 0))
 	if int(data.resources.gold) < price:
 		return {"ok": false, "reason": "need_gold"}
@@ -950,6 +1180,120 @@ func buy_wares(slot_idx: int, auto_equip_char_id := "") -> Dictionary:
 	if not _commit(next):
 		return {"ok": false, "reason": "commit_failed"}
 	return {"ok": true, "uid": uid, "template_id": tid, "rarity": rar, "equipped_by": equip_to, "price": price}
+
+const EXTRA_BUILD_COST := 5000
+
+func build_snapshot(cid: String) -> Dictionary:
+	var c := character(cid)
+	var gear := {}
+	for slot in Equip.SLOTS:
+		gear[slot] = c.get("equipment", {}).get(slot, "")
+	return {"path": c.get("specialization", ""), "gear": gear}
+
+# Quote the whole transaction. Loading never takes another hero's equipment.
+func build_quote(cid: String, action: String, key: String) -> Dictionary:
+	var q := {"cid": cid, "action": action, "key": key, "ok": false, "reason": "TOWN ONLY"}
+	var c := character(cid)
+	if not is_in_town() or not is_safe_phase() or read_only or not pending_outcome().is_empty():
+		return q
+	if c.is_empty() or not Stats.PATHS.has(c.class_id):
+		q.reason = "TRAIN A CLASS FIRST"
+		return q
+	q.current = build_snapshot(cid)
+	q.target = q.current.duplicate(true)
+	q.reason = "INVALID BUILD"
+	if action == "path":
+		if key != "" and not Stats.PATHS[c.class_id].has(key):
+			return q
+		q.target.path = key
+	elif key not in ["A","B","C"]:
+		return q
+	elif action == "unlock":
+		if key != "C" or c.get("extra_build", false):
+			return q
+		if int(data.campaign.get("hard_wins", 0)) == 0:
+			q.reason = "WIN A HARD RAID FIRST"
+			return q
+		q.cost = EXTRA_BUILD_COST
+		q.gold = int(data.resources.gold)
+		q.held = (GREATER_COST.gold if greater_ward() else WARD_COST.gold) if ward_selected() else 0
+		if q.gold < q.cost + q.held:
+			q.reason = "WARD RESERVED" if q.gold >= q.cost else "NEED 5000 GOLD"
+			return q
+	elif action in ["save","load"]:
+		if key == "C" and not c.get("extra_build", false):
+			q.reason = "SLOT C LOCKED"
+			return q
+		q.saved = c.get("builds", {}).get(key, {}).duplicate(true)
+		if action == "load":
+			if q.saved.is_empty():
+				q.reason = "EMPTY PRESET"
+				return q
+			q.target = q.saved.duplicate(true)
+	else:
+		return q
+	if q.target.path != "" and int(c.level) < 5:
+		q.reason = "UNLOCKS AT LEVEL 5"
+		return q
+	if action == "load":
+		var used := stash_used()
+		for slot: String in Equip.SLOTS:
+			var uid := str(q.target.gear[slot])
+			if uid == q.current.gear[slot]:
+				continue
+			if q.current.gear[slot] != "":
+				used += 1
+			if uid == "":
+				continue
+			var item := item_instance(uid)
+			if item.is_empty():
+				q.reason = "MISSING " + slot.to_upper()
+				return q
+			if item.equipped_by != "":
+				q.reason = slot.to_upper() + " ON " + str(character(item.equipped_by).get("name","HERO"))
+				return q
+			if Equip.slot_of(item.template_id) != slot or not Equip.can_class_equip(item.template_id, c.class_id):
+				q.reason = "INVALID " + slot.to_upper()
+				return q
+			used -= 1
+		if used > stash_capacity():
+			q.reason = "STASH FULL"
+			return q
+	var preview := c.duplicate(true)
+	preview.equipment = q.target.gear
+	preview.specialization = q.target.path
+	q.before = Stats.compute(c, data)
+	q.after = Stats.compute(preview, data)
+	q.ok = true
+	q.reason = ""
+	return q
+
+func confirm_build(quote: Dictionary) -> bool:
+	var q := build_quote(str(quote.get("cid", "")), str(quote.get("action", "")), str(quote.get("key", "")))
+	if not q.ok or q != quote:
+		return false
+	var next := data.duplicate(true)
+	var c: Dictionary = next.characters[q.cid]
+	match q.action:
+		"unlock":
+			next.resources.gold -= q.cost
+			c.extra_build = true
+		"save":
+			if not c.has("builds"):
+				c.builds = {}
+			c.builds[q.key] = q.current.duplicate(true)
+		"load", "path":
+			if q.action == "load":
+				for slot in Equip.SLOTS:
+					var old_uid: String = q.current.gear[slot]
+					var uid: String = q.target.gear[slot]
+					if old_uid != "":
+						next.inventory.items[old_uid].equipped_by = ""
+					if uid != "":
+						next.inventory.items[uid].equipped_by = q.cid
+				c.equipment = q.target.gear.duplicate(true)
+			c.specialization = q.target.path
+	return _commit(next)
 
 func can_equip_item(char_id: String, item_uid: String) -> Dictionary:
 	if not is_safe_phase():
@@ -1082,11 +1426,26 @@ func preview_equip_delta(char_id: String, slot: String, candidate_uid := "") -> 
 	var c := character(char_id)
 	if c.is_empty() or slot not in Equip.SLOTS:
 		return {}
+	if not candidate_uid.is_empty():
+		var tid := str(item_instance(candidate_uid).get("template_id", ""))
+		if Equip.slot_of(tid) != slot or not Equip.can_class_equip(tid, str(c.class_id)):
+			return {}
 	var before := character_stats(char_id)
 	var sim_char := c.duplicate(true)
 	sim_char.equipment[slot] = candidate_uid
 	var after: Dictionary = Stats.compute(sim_char, data)
+	var lost_signatures: Array[String] = []
+	var gained_signatures: Array[String] = []
+	for sig: String in before.signatures:
+		if sig not in after.signatures:
+			lost_signatures.append(sig)
+	for sig: String in after.signatures:
+		if sig not in before.signatures:
+			gained_signatures.append(sig)
 	return {
+		"lost_set": before.set_bonus.threshold > after.set_bonus.threshold or (before.set_bonus.threshold > 0 and before.set_bonus.set_id != after.set_bonus.set_id),
+		"gained_set": after.set_bonus.threshold > before.set_bonus.threshold or (after.set_bonus.threshold > 0 and before.set_bonus.set_id != after.set_bonus.set_id),
+		"lost_signatures": lost_signatures, "gained_signatures": gained_signatures,
 		"before": before,
 		"after": after,
 		"max_hp": int(after.max_hp) - int(before.max_hp),
@@ -1142,10 +1501,33 @@ func workshop_quote(action: String, key: String) -> Dictionary:
 		q.cost = Equip.recipe_cost(key)
 		if q.cost.is_empty():
 			q.reason = "Unknown recipe"
-		elif int(Equip.template(key).tier) == 2 and (int(data.town_hall_stage) < 1 or int(data.campaign.regions.goblin_forest.highest_stage_cleared) < 1):
-			q.reason = "Requires Hall and R1 clear"
+		elif not _gear_lock(data, key).is_empty():
+			q.reason = _gear_lock(data, key).replace("_", " ")
 		elif stash_used() >= stash_capacity():
 			q.reason = "Stash full"
+	elif action == "mentor":
+		var c := character(key)
+		if key not in reserve_character_ids() or c.get("class_id", "civilian") == "civilian" or c.assignment != "reserve":
+			q.reason = "Need a trained reserve"
+			return q
+		# Keep the last level earned in combat. No reserve can raise the ceiling.
+		var lead := 1
+		for cid in active_party_ids():
+			lead = maxi(lead, int(character(cid).level))
+		q.level = int(c.level)
+		q.limit = maxi(1, lead - 5 + int(data.tavern_stage))
+		q.target = maxi(q.level, mini(q.limit, q.level + 5))
+		if int(data.barracks_stage) < 1 or int(data.tavern_stage) < 1:
+			q.reason = "Build Barracks and Tavern"
+		elif c.status.incapacitated or c.status.in_med_bed or int(c.hp) <= 0:
+			q.reason = "Recover in town first"
+		elif q.target == q.level:
+			q.reason = "At limit - raise party or Tavern" if int(data.tavern_stage) < 4 else "At limit - raise party level"
+		else:
+			var gold := 0
+			for lv in range(q.level + 1, q.target + 1):
+				gold += 60 + lv * 12
+			q.cost = {"gold": gold, "wood": q.target - q.level, "stone": 2 * (q.target - q.level)}
 	elif action == "graduate":
 		var c := character(key)
 		if not c.has("veteran"):
@@ -1253,6 +1635,8 @@ func workshop_confirm(quote: Dictionary, confirmed_rare := false) -> Dictionary:
 				next.resources[resource] = int(next.resources[resource]) + int(q.salvage[resource])
 		"unlock":
 			next.inventory.items[key].locked = false
+		"mentor":
+			next.characters[key].level = q.target
 		"graduate":
 			next.characters[key].erase("veteran")
 	next.workshop.sequence = seq + 1
@@ -1304,17 +1688,452 @@ func camp_regen_per_sec(char_id := "") -> float:
 		return base * Balance.MEDICAL_REGEN_MULT
 	return base
 
-func damage_character(char_id: String, raw: int, damage_type := "physical", extra_ctx: Dictionary = {}) -> int:
+func crit_miss_streak(char_id: String) -> int:
+	return maxi(0, int(_crit_streaks.get(char_id, 0)))
+
+func _update_crit_streak(char_id: String, did_crit: bool) -> void:
+	_crit_streaks[char_id] = 0 if did_crit else (crit_miss_streak(char_id) + 1)
+
+func gain_mana(char_id: String, amount: int) -> int:
+	if amount <= 0 or not data.characters.has(char_id):
+		return 0
+	var c: Dictionary = data.characters[char_id]
+	var max_mp := maxi(1, int(c.get("max_mp", 80)))
+	var before := clampi(int(c.get("mp", 0)), 0, max_mp)
+	c.mp = mini(max_mp, before + amount)
+	var gained := int(c.mp) - before
+	if gained > 0:
+		state_changed.emit()
+	return gained
+
+func consume_mana(char_id: String, amount: int) -> bool:
+	if amount <= 0 or not data.characters.has(char_id):
+		return false
+	var c: Dictionary = data.characters[char_id]
+	var max_mp := maxi(1, int(c.get("max_mp", 80)))
+	var cur := clampi(int(c.get("mp", 0)), 0, max_mp)
+	if cur < amount:
+		return false
+	c.mp = cur - amount
+	state_changed.emit()
+	return true
+
+func skill_cost(char_id: String) -> int:
+	return Balance.skill_cost(str(character(char_id).get("class_id", "")))
+
+func can_cast_skill(char_id: String) -> bool:
+	if not data.characters.has(char_id):
+		return false
+	var c: Dictionary = data.characters[char_id]
+	if int(c.get("hp", 0)) <= 0 or bool(c.get("status", {}).get("incapacitated", false)):
+		return false
+	var cost := skill_cost(char_id)
+	return cost > 0 and int(c.get("mp", 0)) >= cost
+
+# Auto-use spends shared stock and restores MP in one durable transaction.
+func use_combat_mp_potion(char_id: String) -> int:
+	if not is_dungeon_phase() or potion_count("mp_potion") <= 0 or char_id not in active_party_ids():
+		return 0
+	var c := character(char_id)
+	var cost := skill_cost(char_id)
+	var current := int(c.mp)
+	if cost <= 0 or current > cost * Balance.MP_POTION_TRIGGER or int(c.hp) <= 0 or c.status.incapacitated:
+		return 0
+	var amount := maxi(Balance.MP_POTION_FLAT, roundi(cost * Balance.MP_POTION_PCT))
+	var gained := mini(amount, int(c.max_mp) - current)
+	if gained <= 0:
+		return 0
+	var next := data.duplicate(true)
+	next.potions.mp_potion -= 1
+	next.characters[char_id].mp += gained
+	return gained if _commit(next) else 0
+
+func potion_count(kind: String) -> int:
+	if not data.has("potions") or not data.potions is Dictionary:
+		return 0
+	return int(data.potions.get(kind, 0)) if kind in Balance.POTION_COSTS else 0
+
+func material_count(mat_id: String) -> int:
+	if not data.has("materials") or not data.materials is Dictionary:
+		return 0
+	return maxi(0, int(data.materials.get(mat_id, 0)))
+
+func satchel_count(mat_id: String) -> int:
+	if not data.has("expedition_satchel") or not data.expedition_satchel is Dictionary:
+		return 0
+	return maxi(0, int(data.expedition_satchel.get(mat_id, 0)))
+
+func satchel_total() -> int:
+	if not data.has("expedition_satchel") or not data.expedition_satchel is Dictionary:
+		return 0
+	var total := 0
+	for k: Variant in data.expedition_satchel:
+		total += maxi(0, int(data.expedition_satchel[k]))
+	return total
+
+func all_materials() -> Dictionary:
+	return data.get("materials", {}).duplicate()
+
+func add_material(mat_id: String, qty: int, to_satchel := false) -> bool:
+	if not Loot.MATERIALS.has(mat_id) or qty <= 0:
+		return false
+	var next := data.duplicate(true)
+	var key := "expedition_satchel" if to_satchel else "materials"
+	if not next.has(key) or not next[key] is Dictionary:
+		next[key] = {}
+	next[key][mat_id] = mini(9999, int(next[key].get(mat_id, 0)) + qty)
+	return _commit(next)
+
+func highest_unlocked_stage_in_region(region_id: String) -> int:
+	if not is_region_unlocked(region_id):
+		return 0
+	return _stage_limit(region_id, region_data(region_id))
+
+func can_select_stage(region_id: String, stage: int) -> bool:
+	return stage >= 1 and stage <= highest_unlocked_stage_in_region(region_id)
+
+func select_expedition_stage(stage_idx: int) -> bool:
+	if not is_safe_phase() or not can_select_stage(selected_region_id(), stage_idx):
+		return false
+	var next := data.duplicate(true)
+	if stage_idx != selected_stage_index():
+		next.world.erase("hard_rematch")
+		next.world.erase("ward_requested")
+		next.world.erase("greater_ward")
+	next.world.stage_index = stage_idx
+	return _commit(next)
+
+func outbreak_gauge() -> int:
+	return clampi(int(data.get("outbreak", {}).get("gauge", 0)), 0, Balance.OUTBREAK_GAUGE_MAX)
+
+func is_outbreak_ready() -> bool:
+	return outbreak_gauge() >= Balance.OUTBREAK_GAUGE_MAX
+
+func is_outbreak_active() -> bool:
+	return is_dungeon_phase() and bool(data.get("outbreak", {}).get("active", false))
+
+func monster_craft_quote(template_id: String, target_char_id := "") -> Dictionary:
+	var recipe: Dictionary = Loot.recipe_for(template_id)
+	var tpl: Dictionary = Equip.template(template_id)
+	if recipe.is_empty() or tpl.is_empty():
+		return {"ok": false, "reason": "unknown_recipe"}
+	var gold_cost := int(recipe.get("gold", 0))
+	var mats: Dictionary = recipe.get("mats", {})
+	var missing: Dictionary = {}
+	var has_mats := true
+	for mid_v: Variant in mats:
+		var mid := str(mid_v)
+		var req := int(mats[mid_v])
+		var have := material_count(mid)
+		if have < req:
+			has_mats = false
+			missing[mid] = req - have
+	var direct_equip := false
+	if not target_char_id.is_empty() and data.characters.has(target_char_id):
+		var tc: Dictionary = data.characters[target_char_id]
+		var slot := str(tpl.slot)
+		if Equip.can_class_equip(template_id, str(tc.get("class_id", ""))) and str(tc.equipment.get(slot, "")).is_empty():
+			direct_equip = true
+	var reason := ""
+	if not is_safe_phase() or not is_in_town():
+		reason = "not_in_town"
+	elif not _gear_lock(data, template_id).is_empty():
+		reason = _gear_lock(data, template_id)
+	elif int(data.resources.get("gold", 0)) < gold_cost:
+		reason = "need_gold"
+	elif not has_mats:
+		reason = "need_mats"
+	elif not direct_equip and stash_used() >= stash_capacity():
+		reason = "stash_full"
+	return {
+		"ok": reason.is_empty(),
+		"reason": reason,
+		"template_id": template_id,
+		"gold": gold_cost,
+		"mats": mats.duplicate(),
+		"missing": missing,
+		"direct_equip": direct_equip
+	}
+
+func monster_craft_item(template_id: String, target_char_id := "") -> Dictionary:
+	var q := monster_craft_quote(template_id, target_char_id)
+	if not bool(q.get("ok", false)):
+		return q
+	var recipe: Dictionary = Loot.recipe_for(template_id)
+	var tpl: Dictionary = Equip.template(template_id)
+	var next := data.duplicate(true)
+	next.resources.gold = int(next.resources.gold) - int(q.gold)
+	var mats: Dictionary = q.mats
+	for mid_v: Variant in mats:
+		var mid := str(mid_v)
+		var rem := int(next.materials.get(mid, 0)) - int(mats[mid_v])
+		if rem <= 0:
+			next.materials.erase(mid)
+		else:
+			next.materials[mid] = rem
+	var uid := _allocate_uid(next)
+	var equip_to := target_char_id if bool(q.direct_equip) else ""
+	var uses_essence := mats.has("outbreak_essence")
+	var mw_chance := 0.35 if uses_essence else 0.14
+	var is_mw := _rng.randf() <= mw_chance
+	var base_rar := str(tpl.get("rarity", "normal"))
+	var out_rar := "epic" if (is_mw and base_rar == "rare") else ("rare" if is_mw else base_rar)
+	var rec: Dictionary = {}
+	if is_mw and out_rar in Equip.GENERATABLE_RARITIES:
+		rec = ItemGen.generate(uid, template_id, out_rar, _rng.randi_range(1, 999999), "monster_craft", equip_to)
+	if rec.is_empty():
+		rec = Equip.make_instance(uid, template_id, equip_to, "monster_craft", "")
+	rec.paid = {"gold": int(q.gold)}
+	next.inventory.items[uid] = rec
+	if not equip_to.is_empty():
+		next.characters[equip_to].equipment[str(tpl.slot)] = uid
+	if not _commit(next):
+		return {"ok": false, "reason": "commit_failed"}
+	return {
+		"ok": true,
+		"uid": uid,
+		"template_id": template_id,
+		"rarity": str(rec.get("rarity", base_rar)),
+		"masterwork": is_mw,
+		"equipped": not equip_to.is_empty(),
+		"equipped_by": equip_to
+	}
+
+# Explicit town purchases. Recompute the quote at confirmation so spending,
+# changing wards or consuming a potion invalidates an old confirmation.
+const TROPHY_COST := 2200
+const FESTIVAL_COST := 2000
+const FESTIVAL_WOOD := 100
+const FESTIVAL_STONE := 80
+const FESTIVAL_NAMES := ["OFF", "EMBER", "TIDE", "ORCHID", "GROVE", "DAWN", "FROST", "ROYAL"]
+const TROPHY_LIMIT := 100000
+
+# Hard wins advance a shared track. Rewards can wait in town while the next
+# objective progresses. A party can always finish without matching the bonus.
+const CONTRACT_GOALS := ["3 DIFFERENT CLASSES", "3 RANGED HEROES", "2 HEROES WITH 3PC SETS", "ASSASSIN WITHOUT PALADIN"]
+const CONTRACT_TARGET := 4
+const CONTRACT_MATERIAL := 25
+const CONTRACT_SUPPLY := 5
+
+# RpgState survives tray suspension. Cold recovery always starts a new fight.
+# Keep the earned formation bonus through casualties, retries and tray restore.
+var _contract_encounter := -1
+var _contract_gain := 1
+
+func _formation_gain(index: int) -> int:
+	var classes := {}
+	var ranged := 0
+	var sets := 0
+	for cid in active_party_ids():
+		var c := character(cid)
+		if c.hp <= 0 or c.status.incapacitated or c.class_id == "civilian":
+			continue
+		classes[c.class_id] = true
+		if c.class_id in ["mage", "ranger"]:
+			ranged += 1
+		if index == 2 and Equip.active_set_bonus(c, data).threshold >= 3:
+			sets += 1
+	var qualifies: bool = [classes.size() >= 3, ranged >= 3, sets >= 2,
+		classes.has("assassin") and not classes.has("paladin")][index]
+	return 2 if qualifies else 1
+
+func contract_status() -> Dictionary:
+	var points := int(data.campaign.get("contract_points", 0))
+	var completed := floori(float(points) / CONTRACT_TARGET)
+	var index := completed % CONTRACT_GOALS.size()
+	var locked := is_dungeon_phase() and _contract_encounter == encounter_id()
+	var gain := _contract_gain if locked else _formation_gain(index)
+	var claimed := int(data.campaign.get("contract_claims", 0))
+	return {"goal": CONTRACT_GOALS[index], "points": points, "progress": points % CONTRACT_TARGET,
+		"gain": gain, "available": completed - claimed, "claimed": claimed}
+
+func contract_quote(choice: String) -> Dictionary:
+	var status := contract_status()
+	var q := {"choice": choice, "points": status.points, "claimed": status.claimed,
+		"ok": false, "reason": "", "reward": {}}
+	if not is_in_town() or not is_safe_phase() or read_only or not pending_outcome().is_empty():
+		q.reason = "TOWN ONLY"
+	elif status.available <= 0:
+		q.reason = "NO REWARD"
+	elif choice == "supplies":
+		for kind: String in Balance.POTION_COSTS:
+			q.reward[kind] = mini(CONTRACT_SUPPLY, Balance.POTION_MAX_STACK - potion_count(kind))
+		if q.reward.hp_potion + q.reward.mp_potion == 0:
+			q.reason = "BELT FULL"
+	elif choice in ["wood", "stone"]:
+		if int(data.resources[choice]) > 100000000 - CONTRACT_MATERIAL:
+			q.reason = "STORAGE FULL"
+		else:
+			q.reward[choice] = CONTRACT_MATERIAL
+	else:
+		q.reason = "INVALID"
+	q.ok = q.reason == ""
+	return q
+
+func claim_contract(quote: Dictionary) -> bool:
+	var q := contract_quote(str(quote.get("choice", "")))
+	if not q.ok or q != quote:
+		return false
+	var next := data.duplicate(true)
+	var target: Dictionary = next.potions if q.choice == "supplies" else next.resources
+	for key in q.reward:
+		target[key] = int(target[key]) + int(q.reward[key])
+	next.campaign.contract_claims = q.claimed + 1
+	return _commit(next)
+
+func expedition_quote(action: String) -> Dictionary:
+	var wins := int(data.campaign.get("hard_wins", 0))
+	var trophies := int(data.campaign.get("trophies", 0))
+	var q := {"action": action, "ok": false, "reason": "", "gold": int(data.resources.gold),
+		"held": 0, "cost": 0, "wins": wins, "trophies": trophies,
+		"hp": potion_count("hp_potion"), "mp": potion_count("mp_potion")}
+	if not is_in_town() or not is_safe_phase() or read_only or not pending_outcome().is_empty():
+		q.reason = "TOWN ONLY"
+		return q
+	if ward_selected():
+		q.held = GREATER_COST.gold if greater_ward() else WARD_COST.gold
+	if action in ["refill", "pack"]:
+		q.additions = {}
+		for kind: String in Balance.POTION_COSTS:
+			var missing := Balance.POTION_MAX_STACK - potion_count(kind)
+			q.additions[kind] = mini(3, missing) if action == "pack" else missing
+			q.cost += q.additions[kind] * int(Balance.POTION_COSTS[kind])
+		if data.medical_camp_stage < 1:
+			q.reason = "NEED MED CAMP"
+		elif q.cost == 0:
+			q.reason = "BELT FULL"
+	elif action in ["festival", "trim", "theme"]:
+		q.count = int(data.campaign.get("festivals", 0))
+		q.trim = int(data.campaign.get("festival_trim", 0))
+		q.theme = int(data.campaign.get("festival_theme", 0))
+		q.themes = Format.festival_themes(q.count)
+		q.next_theme = Format.FESTIVAL_GOALS[q.themes] if q.themes < Format.FESTIVAL_GOALS.size() else 0
+		q.wood = int(data.resources.wood)
+		q.stone = int(data.resources.stone)
+		q.stone_held = (GREATER_COST.stone if greater_ward() else WARD_COST.stone) if ward_selected() else 0
+		if action == "festival":
+			q.cost = FESTIVAL_COST
+			if not region_data("demon_wastes").boss_defeated or wins <= q.count:
+				q.reason = "WIN HARD RAID"
+		elif action == "trim":
+			if q.trim >= 3:
+				q.reason = "MAX TRIM"
+			elif q.trim >= q.count:
+				q.reason = "SPONSOR FIRST"
+			elif q.wood < FESTIVAL_WOOD or q.stone < FESTIVAL_STONE:
+				q.reason = "NEED MATERIALS"
+			elif q.stone < FESTIVAL_STONE + q.stone_held:
+				q.reason = "WARD RESERVED"
+		elif q.count == 0:
+			q.reason = "SPONSOR FIRST"
+	elif action == "trophy":
+		q.cost = TROPHY_COST
+		if not region_data("demon_wastes").boss_defeated or wins <= trophies:
+			q.reason = "WIN HARD RAID"
+	else:
+		q.reason = "INVALID"
+	if q.reason == "" and q.cost > 0 and q.gold < q.held + q.cost:
+		q.reason = "WARD RESERVED" if q.gold >= q.cost else "NEED GOLD"
+	q.ok = q.reason == ""
+	return q
+
+func buy_expedition_order(quote: Dictionary) -> bool:
+	var q := expedition_quote(str(quote.get("action", "")))
+	if not q.ok or q != quote:
+		return false
+	var candidate := data.duplicate(true)
+	candidate.resources.gold -= q.cost
+	if q.action in ["refill", "pack"]:
+		for kind: String in Balance.POTION_COSTS:
+			candidate.potions[kind] += q.additions[kind]
+	elif q.action == "festival":
+		candidate.campaign.festivals = q.count + 1
+		if q.count == 0:
+			candidate.campaign.festival_theme = 1
+	elif q.action == "theme":
+		candidate.campaign.festival_theme = (q.theme + 1) % (q.themes + 1)
+	elif q.action == "trim":
+		candidate.resources.wood -= FESTIVAL_WOOD
+		candidate.resources.stone -= FESTIVAL_STONE
+		candidate.campaign.festival_trim = q.trim + 1
+	else:
+		candidate.campaign.trophies = q.trophies + 1
+	return _commit(candidate)
+
+func trophy_title() -> String:
+	var count := int(data.campaign.get("trophies", 0))
+	if count >= 30:
+		return "LEGEND +%d" % floori((count - 25) / 5.0)
+	if count >= 25:
+		return "WASTES LEGEND"
+	if count >= 10:
+		return "CHAMPION"
+	if count >= 3:
+		return "VETERAN"
+	return "CHALLENGER" if count > 0 else "UNRANKED"
+
+func buy_potion(kind: String) -> Dictionary:
+	if not Balance.POTION_COSTS.has(kind):
+		return {"ok": false, "reason": "Unknown potion"}
+	var cur := potion_count(kind)
+	if cur >= Balance.POTION_MAX_STACK:
+		return {"ok": false, "reason": "Belt full"}
+	var cost := int(Balance.POTION_COSTS.get(kind, 25))
+	if int(data.resources.get("gold", 0)) < cost:
+		return {"ok": false, "reason": "Need %dG" % cost}
+	var candidate := data.duplicate(true)
+	if not candidate.has("potions") or not candidate.potions is Dictionary:
+		candidate["potions"] = Balance.POTION_START_STOCK.duplicate(true)
+	if not candidate.has("materials") or not candidate.materials is Dictionary:
+		candidate["materials"] = {}
+	if not candidate.has("expedition_satchel") or not candidate.expedition_satchel is Dictionary:
+		candidate["expedition_satchel"] = {}
+	if not candidate.has("outbreak") or not candidate.outbreak is Dictionary:
+		candidate["outbreak"] = {"gauge": 0, "active": false, "clears": 0}
+	candidate.resources["gold"] = int(candidate.resources.get("gold", 0)) - cost
+	candidate.potions[kind] = mini(Balance.POTION_MAX_STACK, int(candidate.potions.get(kind, 0)) + 1)
+	if not _commit(candidate):
+		return {"ok": false, "reason": "Save failed"}
+	return {"ok": true, "count": potion_count(kind), "gold": int(data.resources.get("gold", 0))}
+
+func consume_potion(kind: String) -> bool:
+	if not Balance.POTION_COSTS.has(kind):
+		return false
+	var cur := potion_count(kind)
+	if cur <= 0:
+		return false
+	var candidate := data.duplicate(true)
+	if not candidate.has("potions") or not candidate.potions is Dictionary:
+		return false
+	candidate.potions[kind] = maxi(0, cur - 1)
+	return _commit(candidate)
+
+func grant_combat_hit_mana(char_id: String, is_crit := false, is_finisher := false, is_skill := false) -> int:
+	# A signature spends mana once. Its damage never earns basic attack rewards.
+	if is_skill:
+		return 0
 	if not data.characters.has(char_id):
 		return 0
+	var c: Dictionary = data.characters[char_id]
+	if int(c.get("hp", 0)) <= 0 or bool(c.get("status", {}).get("incapacitated", false)):
+		return 0
+	var amt := Balance.Abilities.hit_mana(str(c.class_id), is_crit, is_finisher)
+	return gain_mana(char_id, amt)
+
+func damage_character_detailed(char_id: String, raw: int, damage_type := "physical", extra_ctx: Dictionary = {}) -> Dictionary:
+	if not data.characters.has(char_id):
+		return {"final_damage": 0, "crit": false, "shield_absorbed": 0, "remaining_shield": int(extra_ctx.get("defender_shield", 0)), "reduced": false}
 	var c: Dictionary = data.characters[char_id]
 	var st := character_stats(char_id)
 	var ctx := {
 		"raw_override": float(raw),
+		"attacker_stats": extra_ctx.get("attacker_stats", {}),
 		"defender_stats": st,
 		"damage_type": damage_type,
-		"can_crit": false,
+		"can_crit": bool(extra_ctx.get("can_crit", false)),
+		"is_enemy_attack": bool(extra_ctx.get("is_enemy_attack", false)),
 		"skill_coeff": float(extra_ctx.get("skill_coeff", 1.0)),
+		"flat_shred": float(extra_ctx.get("flat_shred", 0.0)),
 		"armor_pen": float(extra_ctx.get("armor_pen", 0.0)),
 		"magic_pen": float(extra_ctx.get("magic_pen", 0.0)),
 		"defender_shield": int(extra_ctx.get("defender_shield", 0)),
@@ -1324,29 +2143,56 @@ func damage_character(char_id: String, raw: int, damage_type := "physical", extr
 	}
 	var res: Dictionary = Combat.resolve_hit(ctx, _rng)
 	var dealt := int(res.final_damage)
+	var absorbed := int(res.get("shield_absorbed", 0))
+	var changed := false
 	if dealt > 0:
 		c.hp = maxi(0, int(c.hp) - dealt)
 		if int(c.hp) <= 0:
 			c.status.incapacitated = true
+		changed = true
+	if int(c.hp) > 0 and (dealt > 0 or absorbed > 0) and not bool(extra_ctx.get("periodic", false)):
+		var mp_taken := Balance.Abilities.defend_mana(str(c.class_id), bool(extra_ctx.get("holds_line", extra_ctx.get("ranged_guard", false))))
+		if mp_taken > 0:
+			var max_mp := maxi(1, int(c.get("max_mp", 80)))
+			var cur_mp := clampi(int(c.get("mp", 0)), 0, max_mp)
+			if cur_mp < max_mp:
+				c.mp = mini(max_mp, cur_mp + mp_taken)
+				changed = true
+	if changed:
 		state_changed.emit()
-	return dealt
+	return res
+
+func damage_character(char_id: String, raw: int, damage_type := "physical", extra_ctx: Dictionary = {}) -> int:
+	return int(damage_character_detailed(char_id, raw, damage_type, extra_ctx).get("final_damage", 0))
 
 func heal_character(char_id: String, amount: int) -> int:
-	if amount <= 0 or not data.characters.has(char_id):
+	if amount <= 0 or not data.characters.has(char_id) or wipe_due() or not _pending_settlement.is_empty():
 		return 0
 	var c: Dictionary = data.characters[char_id]
 	var before := int(c.hp)
 	var max_hp := int(c.max_hp)
 	c.hp = mini(max_hp, before + amount)
 	var gained := int(c.hp) - before
+	_update_recovery(c)
+	if gained > 0 or not bool(c.status.get("incapacitated", false)):
+		state_changed.emit()
+	return gained
+
+# Level-up healing can cross the revive threshold before town regeneration runs.
+func _sync_town_recovery(snapshot: Dictionary) -> void:
+	if snapshot.get("phase") != "safe" or snapshot.get("world", {}).get("active_world") != "town":
+		return
+	for c in snapshot.characters.values():
+		if c is Dictionary and c.get("status") is Dictionary and c.status.get("incapacitated", false):
+			_update_recovery(c)
+
+func _update_recovery(c: Dictionary) -> void:
+	var max_hp := int(c.max_hp)
 	var revive_threshold := int(ceil(float(max_hp) * Balance.INCAP_REVIVE_HP_RATIO))
 	if bool(c.status.get("incapacitated", false)) and int(c.hp) >= revive_threshold:
 		c.status.incapacitated = false
 	if bool(c.status.get("in_med_bed", false)) and int(c.hp) >= max_hp:
 		c.status.in_med_bed = false
-	if gained > 0 or not bool(c.status.get("incapacitated", false)):
-		state_changed.emit()
-	return gained
 
 func set_lead_x(x: float) -> void:
 	data.lead_x = clampf(x, 0.0, Format.MAX_WORLD_X)
@@ -1372,6 +2218,7 @@ func respawn_party_after_wipe() -> bool:
 	for cid: String in active_party_ids():
 		var c: Dictionary = next.characters[cid]
 		c.hp = maxi(1, int(round(float(int(c.max_hp)) * pct)))
+		c.mp = maxi(0, int(round(float(maxi(1, int(c.get("max_mp", 80)))) * pct)))
 		c.status.incapacitated = false
 		c.status.in_med_bed = false
 	return _commit(next)
@@ -1379,7 +2226,7 @@ func respawn_party_after_wipe() -> bool:
 # =============================================================================
 # INDIVIDUAL COMBAT ROLLS & GOLD MULTIPLIER
 # =============================================================================
-func roll_character_attack(char_id: String, force_crit := -1, skill_coeff := 1.0, damage_type_override := "") -> Dictionary:
+func roll_character_attack(char_id: String, force_crit := -1, skill_coeff := 1.0, damage_type_override := "", extra_ctx: Dictionary = {}) -> Dictionary:
 	var c := character(char_id)
 	if c.is_empty():
 		return {"damage": 1, "raw_post_crit": 1.0, "crit": false, "damage_type": "physical", "armor_pen": 0.0, "magic_pen": 0.0}
@@ -1393,11 +2240,18 @@ func roll_character_attack(char_id: String, force_crit := -1, skill_coeff := 1.0
 		"stat_source": "mpow" if is_magic else "patk",
 		"skill_coeff": skill_coeff,
 		"can_crit": true,
-		"force_crit": force_crit
+		"force_crit": force_crit,
+		"crit_miss_streak": crit_miss_streak(char_id),
+		"bonus_crit_chance": float(extra_ctx.get("bonus_crit_chance", 0.0)),
+		"apply_variance": bool(extra_ctx.get("apply_variance", false))
 	}, _rng)
+	if force_crit == -1 and float(res.effective_crit_chance) > 0.0:
+		_update_crit_streak(char_id, bool(res.crit))
 	return {
 		"damage": int(res.final_damage),
 		"raw_pre_crit": float(res.raw_pre_crit),
+		"crit_multiplier": float(res.crit_multiplier),
+		"effective_crit_chance": float(res.effective_crit_chance),
 		"raw_post_crit": float(res.raw_post_crit),
 		"crit": bool(res.crit),
 		"damage_type": str(res.damage_type),
@@ -1423,16 +2277,27 @@ func resolve_character_hit(char_id: String, defender_stats: Dictionary, skill_co
 		"can_crit": true,
 		"allow_true_crit": bool(extra_ctx.get("allow_true_crit", false)),
 		"force_crit": force_crit,
+		"crit_miss_streak": crit_miss_streak(char_id),
+		"bonus_crit_chance": float(extra_ctx.get("bonus_crit_chance", 0.0)),
+		"flat_shred": float(extra_ctx.get("flat_shred", 0.0)),
+		"apply_variance": bool(extra_ctx.get("apply_variance", false)),
 		"defender_shield": int(extra_ctx.get("defender_shield", 0)),
 		"defender_immune": bool(extra_ctx.get("defender_immune", false)),
 		"damage_dealt_mult": float(extra_ctx.get("damage_dealt_mult", 1.0)),
 		"defender_hp_ratio": float(extra_ctx.get("defender_hp_ratio", 1.0)),
 		"dmg_taken_mult": float(extra_ctx.get("dmg_taken_mult", 1.0))
 	}
-	return Combat.resolve_hit(ctx, _rng)
+	var res := Combat.resolve_hit(ctx, _rng)
+	if force_crit == -1 and float(res.effective_crit_chance) > 0.0:
+		_update_crit_streak(char_id, bool(res.crit))
+	return res
 
 func gold_multiplier() -> float:
 	return Balance.TOWN_HALL_GOLD_MULT if int(data.town_hall_stage) >= 1 else 1.0
+
+# Use the same payout and rounding for the portal preview and settlement.
+func clear_gold_for(spec: Dictionary) -> int:
+	return floori(int(spec.clear_gold) * gold_multiplier())
 
 func total_kills() -> int:
 	return int(data.kills.goblin) + int(data.kills.orc) + int(data.kills.blood_monster) + int(data.kills.demon)
@@ -1471,7 +2336,7 @@ func next_unlock_hint() -> String:
 	return "CLR %s FOR +1" % Balance.stage_tag(unlocked)
 
 func select_dungeon(stage_id: int) -> bool:
-	if not is_safe_phase():
+	if not is_safe_phase() or not is_in_town():
 		return false
 	var clamped := clampi(stage_id, 1, int(data.highest_dungeon_unlocked))
 	if clamped != stage_id:
@@ -1479,17 +2344,26 @@ func select_dungeon(stage_id: int) -> bool:
 	var next := data.duplicate(true)
 	next.selected_dungeon = clamped
 	next.wave = clamped
-	next.world.region_id = ExpCatalog.region_id_for_legacy_stage(clamped)
-	next.world.stage_index = 1
+	var rid := ExpCatalog.region_id_for_legacy_stage(clamped)
+	if is_region_unlocked(rid):
+		next.world.region_id = rid
+		next.world.stage_index = 1
+		next.world.erase("hard_rematch")
+		next.world.erase("ward_requested")
+		next.world.erase("greater_ward")
 	return _commit(next)
 
 func select_expedition_region(region_id: String, stage_index := 1) -> bool:
-	if not is_safe_phase() or not is_region_unlocked(region_id):
+	if not is_safe_phase() or not is_in_town() or not can_select_stage(region_id, stage_index):
 		return false
 	var rspec: Dictionary = ExpCatalog.region_spec(region_id)
 	var next := data.duplicate(true)
+	if region_id != selected_region_id() or stage_index != selected_stage_index():
+		next.world.erase("hard_rematch")
+		next.world.erase("ward_requested")
+		next.world.erase("greater_ward")
 	next.world.region_id = region_id
-	next.world.stage_index = clampi(stage_index, 1, maxi(1, int(rspec.stage_count)))
+	next.world.stage_index = stage_index
 	var leg := clampi(int(rspec.legacy_stage_id), 1, int(next.highest_dungeon_unlocked))
 	next.selected_dungeon = leg
 	next.wave = leg
@@ -1504,20 +2378,33 @@ func set_expedition_objective(obj_id: String) -> bool:
 	next.world.objective = obj_id
 	return _commit(next)
 
-func can_enter_expedition(region_id := "") -> bool:
-	if not is_in_town() or not is_safe_phase() or not any_active_alive():
+func departure_stage(region_id: String, stage_index: int) -> int:
+	if stage_index != -1:
+		return stage_index
+	return selected_stage_index() if region_id == selected_region_id() else 1
+
+func can_enter_expedition(region_id := "", stage_index := -1) -> bool:
+	if not is_in_town() or not is_safe_phase() or not any_active_alive() or not pending_outcome().is_empty():
 		return false
 	var rid := selected_region_id() if region_id.is_empty() else region_id
-	return is_region_unlocked(rid)
+	var stage := departure_stage(rid, stage_index)
+	# Do not silently discard a promised ward when another purchase spent its funds.
+	if ward_selected() and rid == selected_region_id() and stage == selected_stage_index() and not is_outbreak_ready() and not can_pay_ward():
+		return false
+	return can_select_stage(rid, stage)
 
 func enter_expedition(region_id := "", stage_index := -1, objective := "") -> Dictionary:
 	var rid := selected_region_id() if region_id.is_empty() else region_id
-	if not can_enter_expedition(rid):
+	if not can_enter_expedition(rid, stage_index):
 		return {"ok": false}
 	var rspec: Dictionary = ExpCatalog.region_spec(rid)
-	var sidx := selected_stage_index() if stage_index < 1 else clampi(stage_index, 1, maxi(1, int(rspec.stage_count)))
+	var sidx := departure_stage(rid, stage_index)
 	var next := data.duplicate(true)
 	next.phase = "safe"
+	if rid != selected_region_id() or sidx != selected_stage_index() or is_outbreak_ready():
+		next.world.erase("hard_rematch")
+		next.world.erase("ward_requested")
+		next.world.erase("greater_ward")
 	next.world.active_world = "expedition"
 	next.world.substate = "expedition_explore"
 	next.world.region_id = rid
@@ -1536,8 +2423,13 @@ func enter_expedition(region_id := "", stage_index := -1, objective := "") -> Di
 		return {"ok": false}
 	return {"ok": true, "region_id": rid, "stage_index": sidx, "objective": expedition_objective()}
 
-func return_to_town(is_wipe := false) -> Dictionary:
-	if not is_in_expedition():
+func return_to_town(is_wipe := false, expected_id := -1) -> Dictionary:
+	if not is_in_expedition() or (expected_id >= 0 and expected_id != encounter_id()):
+		return {"ok": false}
+	if not _pending_settlement.is_empty():
+		return _retry_outcome("return")
+	is_wipe = is_wipe or wipe_due()
+	if read_only:
 		return {"ok": false}
 	var next := data.duplicate(true)
 	# 1. Cargo Transfer (100% on manual/victory return; 50% rounded down per resource on party wipe; zeroed atomically!)
@@ -1548,10 +2440,27 @@ func return_to_town(is_wipe := false) -> Dictionary:
 	next.resources.wood = mini(100000000, int(next.resources.wood) + tw)
 	next.resources.stone = mini(100000000, int(next.resources.stone) + ts)
 	next.expedition_cargo = Format.fresh_cargo()
+	var transferred_mats: Dictionary = {}
+	var sat: Dictionary = next.get("expedition_satchel", {})
+	if not next.has("materials") or not next.materials is Dictionary:
+		next["materials"] = {}
+	for mid_v: Variant in sat:
+		var mid := str(mid_v)
+		var qty := int(sat[mid_v])
+		var keep := int(qty / 2) if is_wipe else qty
+		if keep > 0:
+			next.materials[mid] = mini(9999, int(next.materials.get(mid, 0)) + keep)
+			transferred_mats[mid] = keep
+	next.expedition_satchel = {}
+	if next.has("outbreak") and next.outbreak is Dictionary:
+		next.outbreak["active"] = false
 
 	# 2. Switch world back to Town HQ & clear any active encounter eligibility
 	next.phase = "safe"
 	next.world.active_world = "town"
+	next.world.erase("hard_rematch")
+	next.world.erase("ward_requested")
+	next.world.erase("greater_ward")
 	next.world.substate = "town_safe"
 	var banked_total := int(next.world.get("pending_return_clears", 0))
 	next.world.pending_return_clears = 0
@@ -1606,19 +2515,18 @@ func return_to_town(is_wipe := false) -> Dictionary:
 				next.characters[cid].hp = 1
 				next.characters[cid].status.incapacitated = true
 
-	if not _commit(next):
-		return {"ok": false}
-	return {
+	return _settle("return", next, {
 		"ok": true,
 		"is_wipe": is_wipe,
 		"transferred": {"wood": tw, "stone": ts},
+		"transferred_materials": transferred_mats,
 		"lost": {"wood": cw - tw, "stone": cs - ts},
 		"applied_clears": banked_total,
 		"completed_buildings": completed_buildings,
 		"graduated_ids": graduated_ids,
 		"arrived_visitors": arrived_visitors,
 		"wares_refreshed": wares_refreshed
-	}
+	})
 
 func _try_spawn_tavern_visitor(next: Dictionary) -> Dictionary:
 	if int(next.tavern_stage) < 1:
@@ -1756,7 +2664,7 @@ func trainable_civilian_ids() -> Array[String]:
 func can_start_training(char_id: String, target_class: String, barracks_id := "") -> bool:
 	if not is_in_town() or not is_safe_phase() or built_building_count("barracks") < 1:
 		return false
-	if target_class not in ["paladin", "ranger", "mage"]:
+	if target_class not in Balance.Abilities.LOADOUTS:
 		return false
 	var target_bid := barracks_id if not barracks_id.is_empty() else first_free_barracks_id()
 	if target_bid.is_empty():
@@ -1810,7 +2718,7 @@ func _graduate_trainee_in_barracks(next: Dictionary, bid: String, cid: String) -
 		if not b_cls.is_empty():
 			target_cls = b_cls
 		next.buildings[bid].service = Format.fresh_barracks_service()
-	if target_cls in ["paladin", "ranger", "mage"]:
+	if target_cls in Balance.Abilities.LOADOUTS:
 		c.class_id = target_cls
 		# Grant free protected T0 Starter Armor to newly graduated recruits (replaces F1 bridge!)
 		if str(c.equipment.get("armor", "")).is_empty():
@@ -1874,6 +2782,22 @@ func reserve_character_ids() -> Array[String]:
 			out.append(cid)
 	return out
 
+func support_partner(cid: String) -> String:
+	var pair: Array = data.get("support_pair", [])
+	if pair.size() != 2 or cid not in pair:
+		return ""
+	return pair[1] if pair[0] == cid else pair[0]
+
+func set_support_pair(pair: Array) -> bool:
+	if not is_in_town() or not is_safe_phase() or read_only or not pending_outcome().is_empty() or not Format.valid_support_pair(data, pair):
+		return false
+	var next := data.duplicate(true)
+	if pair.is_empty():
+		next.erase("support_pair")
+	else:
+		next.support_pair = pair.duplicate()
+	return _commit(next)
+
 func can_swap_into_party(reserve_id: String, active_slot_idx: int) -> bool:
 	if not is_in_town() or not is_safe_phase():
 		return false
@@ -1897,6 +2821,10 @@ func swap_party_member(reserve_id: String, active_slot_idx: int) -> bool:
 	var ap: Array = next.active_party
 	if active_slot_idx < ap.size():
 		var out_id := str(ap[active_slot_idx])
+		if out_id == next.get("preferred_guard", ""):
+			next.erase("preferred_guard")
+		if out_id in next.get("support_pair", []):
+			next.erase("support_pair")
 		if next.characters.has(out_id):
 			next.characters[out_id].assignment = "reserve"
 			next.characters[out_id].party_slot = -1
@@ -1917,6 +2845,10 @@ func remove_from_party(char_id: String) -> bool:
 		return false
 	var next := data.duplicate(true)
 	next.active_party.remove_at(idx)
+	if char_id == next.get("preferred_guard", ""):
+		next.erase("preferred_guard")
+	if char_id in next.get("support_pair", []):
+		next.erase("support_pair")
 	if next.characters.has(char_id):
 		next.characters[char_id].assignment = "reserve"
 		next.characters[char_id].party_slot = -1
@@ -2014,20 +2946,99 @@ func stage_clear_count(stage_id: int) -> int:
 # =============================================================================
 # DUNGEON START / COMPLETE / ABORT & EQUAL ACTIVE-PARTY XP
 # =============================================================================
-func start_dungeon() -> Dictionary:
-	if not is_safe_phase() or not any_active_alive():
-		return {"ok": false}
-	var stage_id := clampi(int(data.selected_dungeon), 1, int(data.highest_dungeon_unlocked))
-	var spec := Balance.dungeon_stage(stage_id)
+const WARD_COST := {"gold": 1500, "stone": 20}
+const WARD_ATK_PERCENT := 20
+const GREATER_COST := {"gold": 2700, "stone": 30}
+
+func greater_ward() -> bool:
+	return ward_selected() and data.world.get("greater_ward", false)
+
+func ward_discount() -> int:
+	return 25 if greater_ward() else WARD_ATK_PERCENT
+
+func ward_selected() -> bool:
+	return data.world.get("ward_requested", false)
+
+func can_pay_ward() -> bool:
+	return _can_afford(GREATER_COST if greater_ward() else WARD_COST)
+
+func set_rematch_ward(enabled: bool, greater := false) -> bool:
+	if not can_choose_rematch() or (enabled and not _can_afford(GREATER_COST if greater else WARD_COST)):
+		return false
 	var next := data.duplicate(true)
+	next.world.ward_requested = enabled
+	if enabled and greater:
+		next.world.greater_ward = true
+	else:
+		next.world.erase("greater_ward")
+	return _commit(next)
+
+func can_choose_rematch() -> bool:
+	return is_in_town() and is_safe_phase() and not read_only and not is_outbreak_ready() and selected_region_id() == "demon_wastes" and selected_stage_index() == 5 and region_data("demon_wastes").boss_defeated and can_select_stage("demon_wastes", 5)
+
+func set_hard_rematch(enabled: bool) -> bool:
+	if not can_choose_rematch():
+		return false
+	var next := data.duplicate(true)
+	next.world.hard_rematch = enabled
+	return _commit(next)
+
+# Six full postgame wins, then five points per win down to half.
+func campaign_gold_percent() -> int:
+	if not region_data("demon_wastes").get("boss_defeated", false):
+		return 100
+	return 100 - 5 * clampi(int(data.campaign.get("postgame_wins", 0)) - 5, 0, 10)
+
+func campaign_spec(rid: String, stage: int, legacy: int, outbreak: bool) -> Dictionary:
+	var spec := ExpCatalog.stage_spec(rid, stage, legacy, outbreak)
+	var rate := campaign_gold_percent()
+	if rate < 100:
+		spec.clear_gold = floori(float(spec.clear_gold) * rate / 100.0)
+		spec.gold_mult *= rate / 100.0
+	if data.world.get("hard_rematch", false) and rid == "demon_wastes" and not outbreak and spec.is_boss_stage and region_data(rid).boss_defeated:
+		spec.hp_mult *= 1.4
+		spec.atk_mult *= 1.4
+		spec.elite_times = [25.0, 50.0, 75.0]
+		spec.clear_xp = roundi(float(spec.clear_xp) * 1.25)
+		spec.tag += "+"
+		spec.rematch = true
+	return spec
+
+func start_dungeon(force_outbreak := false) -> Dictionary:
+	if not _pending_settlement.is_empty() or not is_safe_phase() or not any_active_alive():
+		return {"ok": false}
+	var in_exp := is_in_expedition()
+	var stage_id := clampi(int(data.selected_dungeon), 1, int(data.highest_dungeon_unlocked))
+	if in_exp and not can_select_stage(selected_region_id(), int(data.world.stage_index)):
+		return {"ok": false, "reason": "locked_stage"}
+	var ob := in_exp and force_outbreak and is_outbreak_ready()
+	var spec := campaign_spec(selected_region_id(), selected_stage_index(), stage_id, ob) if in_exp else Balance.dungeon_stage(stage_id)
+	var next := data.duplicate(true)
+	# Charge once in the same write as combat entry. Abandoned departures are free.
+	next.world.erase("ward_requested")
+	next.world.erase("greater_ward")
+	if ward_selected() and in_exp and not ob and selected_region_id() == "demon_wastes" and selected_stage_index() == 5 and region_data("demon_wastes").boss_defeated and can_pay_ward():
+		_spend(next, GREATER_COST if greater_ward() else WARD_COST)
+		spec.atk_mult *= 1.0 - ward_discount() / 100.0
+		spec.ward = true
 	next.phase = "dungeon"
 	if str(next.world.get("active_world", "town")) == "expedition":
 		next.world.substate = "expedition_combat"
+	if not next.has("outbreak") or not next.outbreak is Dictionary:
+		next["outbreak"] = {"gauge": 0, "active": false, "clears": 0}
+	next.outbreak["active"] = ob
+	if ob:
+		next.outbreak["gauge"] = 0
 	next.selected_dungeon = stage_id
 	next.wave = stage_id
-	# Pull active heroes out of Medical Camp beds when entering combat
+	# Pull active heroes out of Medical Camp beds & cap opener MP at 35% of one cast so heroes build into skills
 	for cid: String in active_party_ids():
 		next.characters[cid].status.in_med_bed = false
+		var m_mp := skill_cost(cid)
+		if m_mp <= 0:
+			continue
+		var open_cap := maxi(1, int(roundf(float(m_mp) * Balance.RAID_START_MP_RATIO)))
+		next.characters[cid].mp = mini(int(next.characters[cid].get("mp", open_cap)), open_cap)
 	for pid: String in next.projects:
 		var p: Dictionary = next.projects[pid]
 		p.raid_eligible = (str(p.get("status", "")) == "under_construction" and bool(p.get("cost_paid", false)))
@@ -2047,8 +3058,11 @@ func start_dungeon() -> Dictionary:
 			c.status.training_raid_eligible = false
 	if not _commit(next):
 		return {"ok": false}
+	_crit_streaks.clear()
+	_contract_gain = contract_status().gain
+	_contract_encounter = encounter_id()
 	spec["ok"] = true
-	spec["clear_id"] = int(data.dungeon_clears) + 1
+	spec["clear_id"] = encounter_id()
 	return spec
 
 func _apply_party_xp(next: Dictionary, base_xp: int) -> Array[String]:
@@ -2068,9 +3082,12 @@ func _apply_party_xp(next: Dictionary, base_xp: int) -> Array[String]:
 			c.level = int(c.level) + 1
 			var new_st: Dictionary = Stats.compute(c, next)
 			c.max_hp = int(new_st.max_hp)
+			c.max_mp = maxi(1, int(new_st.get("max_mp", 80)))
 			if int(c.hp) > 0:
 				var burst := int(roundf(float(int(c.max_hp)) * Balance.LEVEL_HEAL_FRACTION))
 				c.hp = mini(int(c.max_hp), int(c.hp) + maxi(10, burst))
+				var mp_burst := roundi(Balance.skill_cost(str(c.class_id)) * Balance.LEVEL_HEAL_FRACTION)
+				c.mp = mini(int(c.max_mp), int(c.get("mp", 0)) + maxi(8, mp_burst))
 			did_level = true
 		if did_level:
 			leveled_ids.append(cid)
@@ -2079,32 +3096,70 @@ func _apply_party_xp(next: Dictionary, base_xp: int) -> Array[String]:
 func complete_dungeon(clear_id: int) -> Dictionary:
 	if not is_dungeon_phase():
 		return {"ok": false, "reason": "not_in_dungeon"}
-	if clear_id <= int(data.last_clear_reward_id):
+	if not _pending_settlement.is_empty() and clear_id == encounter_id():
+		return _retry_outcome("clear")
+	if wipe_due():
+		return {"ok": false, "reason": "wipe"}
+	if clear_id != encounter_id():
 		return {"ok": false, "reason": "duplicate_clear"}
 	var stage_id := int(data.selected_dungeon)
-	var spec := Balance.dungeon_stage(stage_id)
-	var bonus_gold := int(floor(float(int(spec.clear_gold)) * gold_multiplier()))
+	var in_exp := is_in_expedition()
+	var rid := str(data.get("world", {}).get("region_id", "goblin_forest"))
+	var sidx := selected_stage_index()
+	if in_exp and not can_select_stage(rid, int(data.world.stage_index)):
+		return {"ok": false, "reason": "locked_stage"}
+	var was_ob := bool(data.get("outbreak", {}).get("active", false))
+	var unlock_tag := ""
+	var spec := campaign_spec(rid, sidx, stage_id, was_ob) if in_exp else Balance.dungeon_stage(stage_id)
+	var bonus_gold := clear_gold_for(spec)
 	var bonus_xp := int(spec.clear_xp)
 	var unlocked_before := int(data.highest_dungeon_unlocked)
-	var in_exp := is_in_expedition()
 	var next := data.duplicate(true)
 	next.phase = "safe"
+	if not next.has("outbreak") or not next.outbreak is Dictionary:
+		next["outbreak"] = {"gauge": 0, "active": false, "clears": 0}
+	var clear_drops: Dictionary = {}
 	if in_exp:
 		next.world.substate = "expedition_explore"
+		if spec.get("rematch", false) and not was_ob:
+			next.campaign.hard_wins = mini(TROPHY_LIMIT, int(data.campaign.get("hard_wins", 0)) + 1)
+			var contract := contract_status()
+			next.campaign.contract_points = mini(TROPHY_LIMIT * 2, contract.points + contract.gain)
+		if region_data("demon_wastes").boss_defeated:
+			next.campaign.postgame_wins = mini(15, int(next.campaign.get("postgame_wins", 0)) + 1)
 		next.world.pending_return_clears = mini(100, int(next.world.get("pending_return_clears", 0)) + 1)
-		var rid := str(next.world.get("region_id", "goblin_forest"))
-		var sidx := int(next.world.get("stage_index", 1))
-		if next.campaign.regions.has(rid):
+		if not was_ob and next.campaign.regions.has(rid):
 			var rrec: Dictionary = next.campaign.regions[rid]
 			rrec.highest_stage_cleared = maxi(int(rrec.highest_stage_cleared), sidx)
 			var sk := str(sidx)
 			rrec.stage_clears[sk] = mini(100000, int(rrec.stage_clears.get(sk, 0)) + 1)
+			if sidx == int(ExpCatalog.region_spec(rid).stage_count):
+				rrec.boss_defeated = true
+				var next_rid := ExpCatalog.next_region_id(rid)
+				if not next_rid.is_empty() and not is_region_unlocked(next_rid):
+					unlock_tag = str(ExpCatalog.region_spec(next_rid).short)
+			elif sidx == highest_unlocked_stage_in_region(rid):
+				unlock_tag = "R%d-%d" % [int(ExpCatalog.region_spec(rid).index), sidx + 1]
+		if was_ob:
+			next.outbreak["active"] = false
+			next.outbreak["clears"] = mini(100000, int(next.outbreak.get("clears", 0)) + 1)
+		else:
+			next.outbreak["gauge"] = mini(Balance.OUTBREAK_GAUGE_MAX, int(next.outbreak.get("gauge", 0)) + Balance.OUTBREAK_GAUGE_PER_CLEAR)
+		clear_drops = Loot.roll_clear_bonus_drops(rid, sidx, was_ob, _rng)
+		if not next.has("expedition_satchel") or not next.expedition_satchel is Dictionary:
+			next["expedition_satchel"] = {}
+		for dmid_v: Variant in clear_drops:
+			var dmid := str(dmid_v)
+			next.expedition_satchel[dmid] = mini(9999, int(next.expedition_satchel.get(dmid, 0)) + int(clear_drops[dmid_v]))
 	next.dungeon_clears = mini(100000, int(next.dungeon_clears) + 1)
-	next.last_clear_reward_id = clear_id
-	next.highest_dungeon_cleared = maxi(int(next.highest_dungeon_cleared), stage_id)
-	var key := str(stage_id)
-	next.stage_clears[key] = mini(100000, int(next.stage_clears.get(key, 0)) + 1)
-	next.resources.gold = mini(100000000, int(next.resources.gold) + bonus_gold)
+	next.last_clear_reward_id = mini(100000, int(data.last_clear_reward_id) + 1)
+	# Outbreaks count toward lifetime wins and town services only.
+	if not was_ob:
+		next.highest_dungeon_cleared = maxi(int(next.highest_dungeon_cleared), stage_id)
+		var key := str(stage_id)
+		next.stage_clears[key] = mini(100000, int(next.stage_clears.get(key, 0)) + 1)
+	bonus_gold = mini(bonus_gold, 100000000 - int(next.resources.gold))
+	next.resources.gold += bonus_gold
 	var leveled_ids := _apply_party_xp(next, bonus_xp)
 
 	# Any active hero downed during a victorious raid returns to SAFE at 1 HP (incapacitated -> auto-heals in SAFE!)
@@ -2186,10 +3241,8 @@ func complete_dungeon(clear_id: int) -> Dictionary:
 	if not in_exp and int(next.smithy_stage) >= 1:
 		wares_refreshed = _advance_wares_clear(next)
 
-	if not _commit(next):
-		return {"ok": false, "reason": "commit_failed"}
-	var newly_unlocked := int(data.highest_dungeon_unlocked) > unlocked_before
-	return {
+	var unlocked_after := _compute_unlocked_stage(next)
+	return _settle("clear", next, {
 		"ok": true,
 		"banked": in_exp,
 		"stage_id": stage_id,
@@ -2197,22 +3250,30 @@ func complete_dungeon(clear_id: int) -> Dictionary:
 		"xp": bonus_xp,
 		"leveled": not leveled_ids.is_empty(),
 		"leveled_ids": leveled_ids,
-		"clears": int(data.dungeon_clears),
-		"unlocked_stage": int(data.highest_dungeon_unlocked) if newly_unlocked else 0,
+		"clears": int(next.dungeon_clears),
+		"campaign_unlock": unlock_tag,
+		"unlocked_stage": unlocked_after if not in_exp and unlocked_after > unlocked_before else 0,
 		"completed_buildings": completed_buildings,
 		"banked_projects": banked_projects,
-		"pending_return_clears": pending_return_clears(),
+		"pending_return_clears": int(next.world.pending_return_clears),
 		"replenished_nodes": replenished_nodes,
 		"graduated_ids": graduated_ids,
 		"arrived_visitor": arrived_visitor,
-		"wares_refreshed": wares_refreshed
-	}
+		"wares_refreshed": wares_refreshed,
+		"drops": clear_drops,
+		"was_outbreak": was_ob
+	})
 
-func abort_dungeon() -> bool:
-	if not is_dungeon_phase():
+func abort_dungeon(expected_id := -1) -> bool:
+	if not is_dungeon_phase() or (expected_id >= 0 and expected_id != encounter_id()):
 		return false
+	if wipe_due():
+		return bool(return_to_town(true, expected_id).ok)
+	if not _pending_settlement.is_empty():
+		return bool(_retry_outcome("abort").ok)
 	var next := data.duplicate(true)
 	next.phase = "safe"
+	next.outbreak.active = false
 	if str(next.world.get("active_world", "town")) == "expedition":
 		next.world.substate = "expedition_explore"
 	for pid: String in next.projects:
@@ -2228,22 +3289,36 @@ func abort_dungeon() -> bool:
 		if next.characters.has(cid) and int(next.characters[cid].hp) <= 0:
 			next.characters[cid].hp = 1
 			next.characters[cid].status.incapacitated = true
-	return _commit(next)
+	return bool(_settle("abort", next, {"ok": true}).ok)
 
-func award_kill(kind: String, stage_gold_mult := 1.0) -> Dictionary:
-	if not ENEMY_TABLE.has(kind):
+func award_kill(kind: String, stage_gold_mult := 1.0, is_elite := false, is_boss := false) -> Dictionary:
+	if not _pending_settlement.is_empty():
+		return {"ok": false}
+	if wipe_due() or not ENEMY_TABLE.has(kind):
 		return {"ok": false}
 	var spec: Dictionary = ENEMY_TABLE[kind]
 	var kill_key := str(spec.get("kill_key", kind))
-	var base_gold := float(int(spec.gold)) * stage_gold_mult
+	var elite_mult := 2.2 if is_boss else (1.5 if is_elite else 1.0)
+	var base_gold := float(int(spec.gold)) * stage_gold_mult * elite_mult
 	var earned_gold := maxi(1, int(floor(base_gold * gold_multiplier())))
 	var next := data.duplicate(true)
 	if next.kills.has(kill_key):
 		next.kills[kill_key] = mini(100000000, int(next.kills[kill_key]) + 1)
-	next.resources.gold = mini(100000000, int(next.resources.gold) + earned_gold)
-	var leveled_ids := _apply_party_xp(next, int(spec.xp))
-	var ok := _commit(next)
-	return {"ok": ok, "xp": int(spec.xp), "gold": earned_gold, "leveled": not leveled_ids.is_empty(), "leveled_ids": leveled_ids}
+	earned_gold = mini(earned_gold, 100000000 - int(next.resources.gold))
+	next.resources.gold += earned_gold
+	var xp_gain := maxi(1, int(roundf(float(int(spec.xp)) * elite_mult)))
+	var leveled_ids := _apply_party_xp(next, xp_gain)
+	var drops: Dictionary = Loot.roll_mob_drops(kind, selected_region_id(), selected_stage_index(), is_elite or is_boss, is_outbreak_active(), _rng)
+	var dest_key := "expedition_satchel" if is_in_expedition() else "materials"
+	if not next.has(dest_key) or not next[dest_key] is Dictionary:
+		next[dest_key] = {}
+	for mid_v: Variant in drops:
+		var mid := str(mid_v)
+		next[dest_key][mid] = mini(9999, int(next[dest_key].get(mid, 0)) + int(drops[mid_v]))
+	return _settle("kill", next, {"ok": true, "xp": xp_gain, "gold": earned_gold, "drops": drops, "leveled": not leveled_ids.is_empty(), "leveled_ids": leveled_ids})
+
+func retry_kill() -> Dictionary:
+	return _retry_outcome("kill")
 
 func add_resource(kind: String, amount: int) -> bool:
 	if kind not in Format.RESOURCE_KEYS or amount <= 0:
@@ -2266,7 +3341,7 @@ func advance_cottage(plot_id := "plot_0") -> bool:
 	return _commit(next)
 
 func advance_smithy(plot_id := "plot_1") -> bool:
-	if not can_build_smithy():
+	if int(data.cottage_stage) < 1 or not can_build_smithy():
 		return false
 	var next := data.duplicate(true)
 	_spend(next, Balance.BUILDING_COSTS.smithy)
@@ -2315,22 +3390,23 @@ func advance_tavern(plot_id := "plot_4") -> bool:
 	return _commit(next)
 
 func apply_offline(seconds: float) -> Dictionary:
-	# M3-C/D Policy: NO passive offline Wood/Stone. Restores all heroes' HP & Town Hall Gold tax (8h cap).
-	var elapsed := clampf(seconds, 0.0, Format.MAX_CATCHUP_SECONDS)
-	if elapsed < 30.0:
-		return {"gold": 0, "wood": 0, "stone": 0}
-	var minutes := int(elapsed / 60.0)
-	var gold := mini(240, int(floor(float(minutes) * gold_multiplier()))) if int(data.town_hall_stage) >= 1 else 0
-	data.phase = "safe"
-	for cid_v: Variant in data.characters:
-		var c: Dictionary = data.characters[cid_v]
-		c.hp = int(c.max_hp)
-		c.status.incapacitated = false
-		c.status.in_med_bed = false
-	data.resources.gold = mini(100000000, int(data.resources.gold) + gold)
+	var payout := {"gold": 0, "wood": 0, "stone": 0}
+	if read_only or not is_finite(seconds) or seconds < 30.0 or not is_in_town() or not is_safe_phase() or not _pending_settlement.is_empty():
+		return payout
+	var elapsed := minf(seconds, Format.MAX_CATCHUP_SECONDS)
+	if int(data.town_hall_stage) >= 1:
+		var tax := floori(floorf(elapsed / 60.0) * gold_multiplier())
+		payout.gold = mini(mini(240, tax), maxi(0, 100000000 - int(data.resources.gold)))
+		data.resources.gold += payout.gold
+	for cid in data.characters:
+		var c: Dictionary = data.characters[cid]
+		c.hp = mini(int(c.max_hp), int(c.hp) + floori(elapsed * camp_regen_per_sec(cid)))
+		c.mp = mini(int(c.max_mp), int(c.mp) + floori(elapsed * Balance.TOWN_MP_REGEN_BASE))
+		_update_recovery(c)
 	_stats_cache.clear()
 	state_changed.emit()
-	return {"gold": gold, "wood": 0, "stone": 0}
+	return payout
 
 func reset_run() -> bool:
+	_crit_streaks.clear()
 	return _commit(Format.fresh_rpg())

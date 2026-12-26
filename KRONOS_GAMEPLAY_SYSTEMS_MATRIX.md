@@ -1,5 +1,7 @@
 # Kronos — Gameplay Systems Matrix
 
+> Historical reference. The original findings and version numbers below belong to this audit. [Current overview](PROJECT_SUMMARY.md) · [Handover](DEV_CONTEXT.md) · [Roadmap](ROADMAP.md#m4-f)
+
 **Audit Date:** 2026-12-08 · **Schema:** `v5` · **Companion Document:** `KRONOS_CODEBASE_REFERENCE.md`  
 **Status Legend:** `IMPLEMENTED` · `PARTIALLY IMPLEMENTED` · `PLACEHOLDER` · `PLANNED / NOT IMPLEMENTED`
 

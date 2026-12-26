@@ -2,7 +2,7 @@ extends Node2D
 ## Ground-aligned sprite sheet animator with hit-frame signals, hurt recoil,
 ## supporting BOTH:
 ##  1. Legacy 100x100 socket paper-doll mode (mobs: weapon/offhand tracked via per-frame sockets)
-##  2. Sculpted 64x56 6-layer paper-doll mode (heroes: back -> base -> armor -> head -> weapon -> offhand
+##  2. Sculpted 64x56 modular paper-doll mode (heroes: after_fx -> back -> base -> boots -> armor -> gloves -> head -> weapon -> offhand -> set_fx -> heal_fx
 ##     composited from the single heroes.png atlas with zero extra ContentCatalog slots).
 signal hit_frame_reached(clip_name: String)
 signal clip_finished(clip_name: String)
@@ -10,16 +10,21 @@ signal clip_finished(clip_name: String)
 var actor_id := "soldier"
 var spec: Dictionary = {}
 var _is_paperdoll6 := false
+var after_fx_sprite: Sprite2D
 var sprite: Sprite2D
 var back_sprite: Sprite2D
+var boots_sprite: Sprite2D
 var armor_sprite: Sprite2D
+var gloves_sprite: Sprite2D
 var head_sprite: Sprite2D
 var weapon_sprite: Sprite2D
 var offhand_sprite: Sprite2D
+var set_fx_sprite: Sprite2D
+var heal_fx_sprite: Sprite2D
 var equip_meta: Dictionary = {}
 var weapon_id := ""
 var offhand_id := ""
-var _pd_rows := {"back": -1, "armor": -1, "head": -1, "weapon": -1, "offhand": -1}
+var _pd_rows := {"after_fx": -1, "back": -1, "boots": -1, "armor": -1, "gloves": -1, "head": -1, "weapon": -1, "offhand": -1, "set_fx": -1, "heal_fx": -1}
 var clip := "idle"
 var frame_index := 0
 var facing_left := false
@@ -46,48 +51,78 @@ func setup(id: String, actor_spec: Dictionary, texture: Texture2D) -> void:
 	spec = actor_spec
 	_is_paperdoll6 = str(spec.get("mode", "")) == "paperdoll_6layer"
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	if after_fx_sprite == null:
+		after_fx_sprite = _make_layer(-2, false)
 	if back_sprite == null:
 		back_sprite = _make_layer(-1, false)
 	if sprite == null:
 		sprite = _make_layer(0, true)
+	if boots_sprite == null:
+		boots_sprite = _make_layer(1, false)
 	if armor_sprite == null:
-		armor_sprite = _make_layer(1, false)
+		armor_sprite = _make_layer(2, false)
+	if gloves_sprite == null:
+		gloves_sprite = _make_layer(3, false)
 	if head_sprite == null:
-		head_sprite = _make_layer(2, false)
+		head_sprite = _make_layer(4, false)
 	if weapon_sprite == null:
-		weapon_sprite = _make_layer(3 if _is_paperdoll6 else 1, false)
+		weapon_sprite = _make_layer(5 if _is_paperdoll6 else 1, false)
 	if offhand_sprite == null:
-		offhand_sprite = _make_layer(4 if _is_paperdoll6 else 1, false)
-	weapon_sprite.z_index = 3 if _is_paperdoll6 else 1
-	offhand_sprite.z_index = 4 if _is_paperdoll6 else 1
+		offhand_sprite = _make_layer(6 if _is_paperdoll6 else 1, false)
+	if set_fx_sprite == null:
+		set_fx_sprite = _make_layer(7, false)
+	if heal_fx_sprite == null:
+		heal_fx_sprite = _make_layer(8, false)
+	weapon_sprite.z_index = 5 if _is_paperdoll6 else 1
+	offhand_sprite.z_index = 6 if _is_paperdoll6 else 1
 	sprite.texture = texture
 	if _is_paperdoll6:
+		after_fx_sprite.texture = texture
 		back_sprite.texture = texture
+		boots_sprite.texture = texture
 		armor_sprite.texture = texture
+		gloves_sprite.texture = texture
 		head_sprite.texture = texture
 		weapon_sprite.texture = texture
 		offhand_sprite.texture = texture
+		set_fx_sprite.texture = texture
+		heal_fx_sprite.texture = texture
+		var rows: Dictionary = spec.get("rows", {})
+		_pd_rows["after_fx"] = int(rows.get("after_fx:" + actor_id, -1))
+		_pd_rows["heal_fx"] = int(rows.get("heal_fx:all", -1))
 	else:
+		after_fx_sprite.visible = false
 		back_sprite.visible = false
+		boots_sprite.visible = false
 		armor_sprite.visible = false
+		gloves_sprite.visible = false
 		head_sprite.visible = false
+		set_fx_sprite.visible = false
+		heal_fx_sprite.visible = false
 	_align_sprite()
 	play("idle", true)
 
 func is_paperdoll_6layer() -> bool:
 	return _is_paperdoll6
 
-func set_paperdoll_loadout(back_key: String, armor_key: String, head_key: String, weapon_key: String, offhand_key: String, logical_weapon_id: String, logical_offhand_id := "") -> void:
+func set_paperdoll_loadout(back_key: String, armor_key: String, head_key: String, weapon_key: String, offhand_key: String, logical_weapon_id: String, logical_offhand_id := "", boots_key := "", gloves_key := "", set_fx_key := "") -> void:
 	weapon_id = logical_weapon_id
 	offhand_id = logical_offhand_id
 	if not _is_paperdoll6:
 		return
 	var rows: Dictionary = spec.get("rows", {})
+	var eff_boots := boots_key if not boots_key.is_empty() else armor_key
+	var eff_gloves := gloves_key if not gloves_key.is_empty() else armor_key
 	_pd_rows["back"] = int(rows.get("back:" + back_key, -1)) if not back_key.is_empty() else -1
+	_pd_rows["boots"] = int(rows.get("boots:" + eff_boots, -1)) if not eff_boots.is_empty() else -1
 	_pd_rows["armor"] = int(rows.get("armor:" + armor_key, -1)) if not armor_key.is_empty() else -1
+	_pd_rows["gloves"] = int(rows.get("gloves:" + eff_gloves, -1)) if not eff_gloves.is_empty() else -1
 	_pd_rows["head"] = int(rows.get("head:" + head_key, -1)) if not head_key.is_empty() else -1
 	_pd_rows["weapon"] = int(rows.get("weapon:" + weapon_key, -1)) if not weapon_key.is_empty() else -1
 	_pd_rows["offhand"] = int(rows.get("offhand:" + offhand_key, -1)) if not offhand_key.is_empty() else -1
+	_pd_rows["after_fx"] = int(rows.get("after_fx:" + actor_id, -1))
+	_pd_rows["set_fx"] = int(rows.get("set_fx:" + set_fx_key, -1)) if not set_fx_key.is_empty() else -1
+	_pd_rows["heal_fx"] = int(rows.get("heal_fx:all", -1))
 	_apply_region()
 
 func set_equipment(equip_tex: Texture2D, equipment_manifest: Dictionary, new_weapon_id: String, new_offhand_id := "") -> void:
@@ -126,7 +161,7 @@ func _align_sprite() -> void:
 	sprite.flip_h = facing_left
 	sprite.position = aligned_pos
 	if _is_paperdoll6:
-		for layer: Sprite2D in [back_sprite, armor_sprite, head_sprite, weapon_sprite, offhand_sprite]:
+		for layer: Sprite2D in [after_fx_sprite, back_sprite, boots_sprite, armor_sprite, gloves_sprite, head_sprite, weapon_sprite, offhand_sprite, set_fx_sprite, heal_fx_sprite]:
 			if layer != null:
 				layer.flip_h = facing_left
 				layer.position = aligned_pos
@@ -193,12 +228,12 @@ func set_reduced_motion(value: bool) -> void:
 		_flash = 0.0
 		_recoil = 0.0
 		_align_sprite()
-		for layer: Sprite2D in [sprite, back_sprite, armor_sprite, head_sprite, weapon_sprite, offhand_sprite]:
+		for layer: Sprite2D in [sprite, after_fx_sprite, back_sprite, boots_sprite, armor_sprite, gloves_sprite, head_sprite, weapon_sprite, offhand_sprite, set_fx_sprite, heal_fx_sprite]:
 			if layer != null:
 				layer.modulate = Color.WHITE
 
 func cancel_attack() -> void:
-	if clip in ["attack01", "attack02", "attack03"]:
+	if clip in ["attack01", "attack02", "attack03", "attack04", "gather"]:
 		_hit_fired = true
 		_finished = true
 		playback_speed = 1.0
@@ -207,7 +242,7 @@ func play(name: String, force := false, speed_scale := 1.0) -> bool:
 	var clips: Dictionary = spec.get("clips", {})
 	if not clips.has(name):
 		return false
-	var target_speed := clampf(speed_scale, 0.50, 3.0) if name in ["attack01", "attack02", "attack03"] else 1.0
+	var target_speed := clampf(speed_scale, 0.50, 3.0) if name in ["attack01", "attack02", "attack03", "attack04"] else 1.0
 	if clip == name and not force and not _finished:
 		playback_speed = target_speed
 		return true
@@ -263,15 +298,30 @@ func _apply_region() -> void:
 	if _is_paperdoll6:
 		var col := int(info.get("col_start", 0)) + frame_index
 		var base_row := int(spec.get("base_row", 0))
-		sprite.region_rect = Rect2(col * w, base_row * h, w, h)
+		sprite.region_rect = frame_region(spec, col, base_row, w, h)
+		_apply_pd_layer(after_fx_sprite, int(_pd_rows["after_fx"]), col, w, h)
 		_apply_pd_layer(back_sprite, int(_pd_rows["back"]), col, w, h)
+		_apply_pd_layer(boots_sprite, int(_pd_rows["boots"]), col, w, h)
 		_apply_pd_layer(armor_sprite, int(_pd_rows["armor"]), col, w, h)
+		_apply_pd_layer(gloves_sprite, int(_pd_rows["gloves"]), col, w, h)
+		var hide_arms: bool = clip == "gather"
 		_apply_pd_layer(head_sprite, int(_pd_rows["head"]), col, w, h)
-		_apply_pd_layer(weapon_sprite, int(_pd_rows["weapon"]), col, w, h)
-		_apply_pd_layer(offhand_sprite, int(_pd_rows["offhand"]), col, w, h)
+		_apply_pd_layer(weapon_sprite, -1 if hide_arms else int(_pd_rows["weapon"]), col, w, h)
+		_apply_pd_layer(offhand_sprite, -1 if hide_arms else int(_pd_rows["offhand"]), col, w, h)
+		_apply_pd_layer(set_fx_sprite, int(_pd_rows["set_fx"]), col, w, h)
+		_apply_pd_layer(heal_fx_sprite, int(_pd_rows["heal_fx"]) if clip == "healed" else -1, col, w, h)
 		return
 	sprite.region_rect = Rect2(frame_index * w, int(info.row) * h, w, h)
 	_sync_equipment_layers()
+
+# The world and equipment preview share one logical-to-physical frame map.
+static func frame_region(actor: Dictionary, col: int, row: int, w: int, h: int) -> Rect2:
+	if actor.has("hero_cells"):
+		var cells: Dictionary = actor.hero_cells
+		var idx := int(cells.rows[row][col])
+		var width := int(cells.columns)
+		return Rect2((idx % width) * w, floori(float(idx) / width) * h, w, h)
+	return Rect2(col * w, row * h, w, h)
 
 func _apply_pd_layer(layer: Sprite2D, row_idx: int, col: int, w: int, h: int) -> void:
 	if layer == null:
@@ -279,7 +329,7 @@ func _apply_pd_layer(layer: Sprite2D, row_idx: int, col: int, w: int, h: int) ->
 	if row_idx < 0:
 		layer.visible = false
 		return
-	layer.region_rect = Rect2(col * w, row_idx * h, w, h)
+	layer.region_rect = frame_region(spec, col, row_idx, w, h)
 	layer.visible = true
 
 func _process(delta: float) -> void:
@@ -288,7 +338,7 @@ func _process(delta: float) -> void:
 	if _flash > 0.0:
 		_flash = maxf(0.0, _flash - delta)
 		var mod := Color(1.7, 0.85, 0.85) if _flash > 0.0 else Color.WHITE
-		for layer: Sprite2D in [sprite, back_sprite, armor_sprite, head_sprite, weapon_sprite, offhand_sprite]:
+		for layer: Sprite2D in [sprite, after_fx_sprite, back_sprite, boots_sprite, armor_sprite, gloves_sprite, head_sprite, weapon_sprite, offhand_sprite, set_fx_sprite, heal_fx_sprite]:
 			if layer != null:
 				layer.modulate = mod
 	if absf(_recoil) > 0.05:
@@ -299,7 +349,7 @@ func _process(delta: float) -> void:
 		return
 	var active_clip := clip
 	var info: Dictionary = clips[active_clip]
-	var is_attack_clip := active_clip in ["attack01", "attack02", "attack03"]
+	var is_attack_clip := active_clip in ["attack01", "attack02", "attack03", "attack04"]
 	var speed_mult := playback_speed if is_attack_clip else 1.0
 	var fps := maxf(1.0, float(info.fps) * speed_mult)
 	var frames := maxi(1, int(info.frames))

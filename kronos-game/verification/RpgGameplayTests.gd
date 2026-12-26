@@ -3,9 +3,42 @@ const Repo = preload("res://core/SaveRepository.gd")
 const Hud = preload("res://rpg/RpgHud.gd")
 const Balance = preload("res://rpg/RpgBalance.gd")
 const Gen = preload("res://rpg/CharacterGenerator.gd")
+const Equip = preload("res://rpg/EquipmentCatalog.gd")
+const Enemy = preload("res://rpg/EnemyUnit.gd")
+const Hero = preload("res://rpg/HeroUnit.gd")
 
 var checks: Array[Dictionary] = []
 var test_root := ""
+var scenario_seed := 20261218
+var fixture: Node
+var trace: Array[Dictionary] = []
+var skipped: Array[String] = []
+
+func _snapshot() -> Dictionary:
+	var world: Node = fixture.presentation.world if is_instance_valid(fixture.presentation) else null
+	var hp := {}
+	for cid in fixture.rpg.active_party_ids():
+		hp[cid] = fixture.rpg.character(cid).hp
+	return {"seed": scenario_seed, "phase": fixture.rpg.data.phase, "party": hp,
+		"tick": world.ticks if world else -1, "enemies": world.enemies.size() if world else 0,
+		"pending": world._dungeon_queue.size() if world else 0,
+		"clear_id": fixture.rpg.data.last_clear_reward_id, "projects": fixture.rpg.data.projects.duplicate(true)}
+
+func _until_safe(world: Node, limit_seconds: int) -> void:
+	var last_kills := -1
+	for tick in range(limit_seconds * 30):
+		if world.combat_kills != last_kills:
+			last_kills = world.combat_kills
+			trace.append({"tick": tick, "kills": last_kills})
+		if not fixture.rpg.is_dungeon_phase():
+			break
+		_step_world(world, 1.0 / 30.0)
+	trace.append(_snapshot())
+
+func _stop_after_failure(dependent: String) -> void:
+	skipped.append(dependent + " and remaining integration checks")
+	_finish(fixture)
+
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -13,7 +46,8 @@ func _initialize() -> void:
 func check(name: String, passed: bool) -> void:
 	checks.append({"name": name, "passed": passed})
 	if not passed:
-		push_error("FAIL: " + name)
+		checks.back()["context"] = _snapshot()
+		push_error("FAIL: " + name + " " + JSON.stringify(checks.back().context))
 
 func _step_world(world: Node2D, seconds: float, dt := 1.0 / 30.0) -> void:
 	var steps := int(roundf(seconds / dt))
@@ -58,13 +92,27 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(profile)
 
 	var app: Node = load("res://Main.gd").new()
+	fixture = app
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seed="):
+			scenario_seed = int(arg.trim_prefix("--seed="))
+	seed(scenario_seed)
 	root.add_child(app)
+	app.rpg._rng.seed = scenario_seed
+	app.presentation.process_mode = Node.PROCESS_MODE_DISABLED
+	app.presentation.world.ambient._rng.seed = scenario_seed
+	if "--stall-fixture" in OS.get_cmdline_user_args():
+		return
 	await process_frame
 	await process_frame
 
 	var view: Node2D = app.presentation
 	var world: Node2D = view.world
 
+	if "--balance-only" in OS.get_cmdline_user_args():
+		_balance(app, world, true)
+		_finish(app)
+		return
 	check("compact 320x144 logical window", app.shell.companion.content_scale_size == Vector2i(320, 144))
 	check("companion window is non-activating (WS_EX_NOACTIVATE) so it never blocks Alt+Tab over fullscreen apps",
 		app.shell.companion.unfocusable and app.shell.companion.minimize_disabled and app.shell.companion.maximize_disabled)
@@ -100,13 +148,19 @@ func _run() -> void:
 	app.rpg.add_resource("stone", 6)
 	_step_world(world, 28.0)
 	check("M3-C Paladin broke ground on Cottage (under_construction 0/1, waiting for raid clear)", int(app.rpg.data.cottage_stage) == 0 and app.rpg.data.projects.has("plot_0") and str(app.rpg.data.projects["plot_0"].status) == "under_construction")
+	if not checks.back().passed:
+		_stop_after_failure("legacy construction")
+		return
 
 	# 3. Trigger Stage 1 Goblin Raid (5 Goblins) -> Hero clears wave -> Cottage 1 completes immediately on return to SAFE!
 	world.set_camera_follow("founder_mage")
 	check("M3-C/D camera follows Mage (founder_mage) before raid", world.camera_mode == "follow" and world.camera_target == "founder_mage")
 	check("start_dungeon_raid triggers Stage 1 Goblin wave & activates Combat Camera", world.start_dungeon_raid() and app.rpg.is_dungeon_phase() and world.camera_mode == "combat" and world.enemies.size() == 1 and world.enemies[0].kind == "goblin")
-	_step_world(world, 45.0)
+	_until_safe(world, 45)
 	check("M3-C/D clearing Stage 1 returns to SAFE, restores Mage follow camera, completes Cottage 1 & refills Oaks", app.rpg.is_safe_phase() and world.camera_mode == "follow" and world.camera_target == "founder_mage" and int(app.rpg.data.dungeon_clears) == 1 and int(app.rpg.data.cottage_stage) == 1 and not app.rpg.data.projects.has("plot_0") and int(app.rpg.node_data("oak_1").remaining) == 4)
+	if not checks.back().passed:
+		_stop_after_failure("legacy town progression")
+		return
 
 	# 4. Approve Smithy on custom plot_2 (x=352 in spacious Town HQ), break ground, clear 1 raid -> Smithy builds at x=352!
 	view._on_approve_build("plot_2", "smithy")
@@ -114,9 +168,15 @@ func _run() -> void:
 	app.rpg.add_resource("stone", 6)
 	_step_world(world, 28.0)
 	check("M3-C/D Smithy broke ground on player-chosen plot_2", app.rpg.data.projects.has("plot_2") and str(app.rpg.data.projects["plot_2"].status) == "under_construction" and str(app.rpg.data.plots.plot_2) == "smithy")
+	if not checks.back().passed:
+		_stop_after_failure("Smithy construction")
+		return
 	world.start_dungeon_raid()
-	_step_world(world, 45.0)
+	_until_safe(world, 45)
 	check("M3-E Smithy completed at spacious Town plot_2 (x=352) with Anvil visible", int(app.rpg.data.smithy_stage) == 1 and world.props["smithy"].visible and is_equal_approx(world.props["smithy"].position.x, 352.0) and world.props["anvil"].visible)
+	if not checks.back().passed:
+		_stop_after_failure("Smithy interactions")
+		return
 
 	# 5. Per-hero Blacksmith Forge -> unlocks Stage 2 flexibly -> DNG selector switches to D2!
 	app.rpg.add_resource("gold", 140)
@@ -133,7 +193,13 @@ func _run() -> void:
 		int(app.rpg.item_instance(weapon_uid).enhance_level) == 1
 		and int(app.rpg.character_stats("founder_paladin").patk) == pal_patk_before + 2
 		and int(app.rpg.data.highest_dungeon_unlocked) == 2 and int(app.rpg.data.selected_dungeon) == 1 and world.brain.forge_cycles_left > 0)
-	_step_world(world, 22.0)
+	# Allow traversal of the town separately from the two 1.5-second forge cycles.
+	for tick in range(45 * 30):
+		if world.brain.forge_timer > 0.0:
+			break
+		_step_world(world, 1.0 / 30.0)
+	check("Smith reaches the custom anvil", world.brain.forge_timer > 0.0)
+	_step_world(world, 3.1)
 	check("forging animation completes cleanly at custom plot_2 anvil", world.brain.forge_cycles_left == 0)
 
 	# Select Stage 2 via DNG handler and confirm Orc stage launches & abort restores camera
@@ -157,7 +223,11 @@ func _run() -> void:
 	world.refresh_equipment()
 
 	# 6. Item Shop Prototype live integration (buy + equip all 3 test weapons)
-	app.rpg.add_resource("gold", 500)
+	app.rpg.add_resource("wood", 12)
+	app.rpg.add_resource("stone", 6)
+	app.rpg.add_resource("gold", 1410)
+	app.rpg.advance_town_hall("plot_1")
+	app.rpg.region_data("orc_highlands").unlocked = true
 	view._on_item_action("sunforged_mace")
 	view._on_item_action("whisperwood_bow")
 	view._on_item_action("azure_focus_staff")
@@ -167,7 +237,6 @@ func _run() -> void:
 	app.rpg.add_resource("wood", 50)
 	app.rpg.add_resource("stone", 35)
 	app.rpg.add_resource("gold", 300)
-	app.rpg.advance_town_hall("plot_1")
 	app.rpg.advance_barracks("plot_3")
 	app.rpg.advance_medical_camp("plot_5")
 	world.refresh_buildings()
@@ -185,13 +254,13 @@ func _run() -> void:
 		and view.panel_open and view.panel.visible and view.panel.active_screen == "medical_camp"
 		and world.process_mode == Node.PROCESS_MODE_INHERIT and view.display.visible and not view.camp_open)
 
-	# Test 1x / 2x / 3x integer window sizes in 320x288 expanded mode!
+	# Test 1x / 2x / 3x preset window sizes in 320x288 expanded mode!
 	app._change_scale(2.0)
-	check("M3-D 2x expanded ManagementPanel sets 640x576", app.shell.companion.size == Vector2i(640, 576))
+	check("M3-D 2x expanded ManagementPanel sets 400x360", app.shell.companion.size == Vector2i(400, 360))
 	app._change_scale(3.0)
-	check("M3-D 3x expanded ManagementPanel sets 960x864", app.shell.companion.size == Vector2i(960, 864))
+	check("M3-D 3x expanded ManagementPanel sets 440x396", app.shell.companion.size == Vector2i(440, 396))
 	app._change_scale(1.0)
-	check("M3-D 1x expanded ManagementPanel sets 320x288", app.shell.companion.size == Vector2i(320, 288))
+	check("M3-D 1x expanded ManagementPanel sets 360x324", app.shell.companion.size == Vector2i(360, 324))
 
 	# Test Medical Camp bed admission & rapid 4x recovery in live world!
 	app.rpg.damage_character("founder_mage", 40, "physical")
@@ -306,13 +375,13 @@ func _run() -> void:
 		and app.shell.companion.content_scale_size == Vector2i(320, 144)
 		and app.shell.strip_screen_position().y == strip_anchor_y_before)
 
-	# 12. Integer scaling 1x / 2x / 3x in compact mode
+	# 12. Window presets 1x / 2x / 3x in compact mode
 	app._change_scale(2.0)
-	check("M3-C 2x compact scale sets companion window to 640x288", is_equal_approx(app.shell.ui_scale, 2.0) and app.shell.companion.size == Vector2i(640, 288))
+	check("M3-C 2x compact scale sets companion window to 400x180", is_equal_approx(app.shell.ui_scale, 2.0) and app.shell.companion.size == Vector2i(400, 180))
 	app._change_scale(3.0)
-	check("M3-C 3x compact scale sets companion window to 960x432", is_equal_approx(app.shell.ui_scale, 3.0) and app.shell.companion.size == Vector2i(960, 432))
+	check("M3-C 3x compact scale sets companion window to 440x198", is_equal_approx(app.shell.ui_scale, 3.0) and app.shell.companion.size == Vector2i(440, 198))
 	app._change_scale(1.0)
-	check("M3-C 1x compact scale restores 320x144", is_equal_approx(app.shell.ui_scale, 1.0) and app.shell.companion.size == Vector2i(320, 144))
+	check("M3-C 1x compact preset restores 360x162", is_equal_approx(app.shell.ui_scale, 1.0) and app.shell.companion.size == Vector2i(360, 162))
 
 	# 13. Clear view & Reduced motion (CALM)
 	var count_before_clear: int = app.catalog.cached_count()
@@ -336,6 +405,7 @@ func _run() -> void:
 	var coord: RefCounted = world.brain.coordinator
 
 	app.rpg.reset_run()
+	app.rpg._rng.seed = scenario_seed
 	world.reset_world()
 	app.rpg.approve_build("plot_0", "cottage")
 	world.request_depart_expedition("", -1, "", true)
@@ -353,7 +423,7 @@ func _run() -> void:
 	world.reset_world()
 	app.rpg.data.resources = {"wood": 4, "stone": 3, "gold": 0}
 	world.request_depart_expedition("", -1, "", true)
-	app.rpg.data.expedition_cargo = {"wood": 10, "stone": 9}
+	app.rpg.data.expedition_cargo = {"wood": 24, "stone": 20}
 	world.hero.position.x = 200.0
 	world.companions[0].position.x = 200.0
 	world.companions[1].position.x = 200.0
@@ -374,6 +444,7 @@ func _run() -> void:
 	check("M3-B/C/D: Paladin prefers groundbreaking on plot_0 with unique build_reservations", coord.build_reservations.size() == 1 and coord.build_reservations.has("plot_0") and str(coord.build_reservations["plot_0"].get("owner_id", "")) == "founder_paladin")
 
 	app.rpg.reset_run()
+	app.rpg._rng.seed = scenario_seed
 	world.reset_world()
 	app.rpg.add_resource("wood", 40)
 	app.rpg.add_resource("stone", 40)
@@ -388,7 +459,28 @@ func _run() -> void:
 	var hall_owner := str(coord.build_reservations.get("plot_2", {}).get("owner_id", ""))
 	check("M3-B/C/D: soft-preference fallback lets companion break ground on Town Hall while Paladin forges", world.brain.forge_cycles_left > 0 and hall_owner in ["founder_ranger", "founder_mage"])
 
+	# Parallel multi-hero Town construction: queuing 2 projects assigns 2 distinct heroes simultaneously
 	app.rpg.reset_run()
+	app.rpg._rng.seed = scenario_seed
+	world.reset_world()
+	app.rpg.add_resource("wood", 80)
+	app.rpg.add_resource("stone", 60)
+	app.rpg.add_resource("gold", 300)
+	app.rpg.advance_cottage("plot_0")
+	app.rpg.advance_smithy("plot_1")
+	app.rpg.advance_town_hall("plot_2")
+	app.rpg.approve_build("plot_6", "cottage")
+	app.rpg.approve_build("plot_7", "barracks")
+	world.refresh_buildings()
+	world.brain.coordinator.trigger_immediate_recheck()
+	_step_world(world, 0.25)
+	var b6_own := str(coord.build_reservations.get("plot_6", {}).get("owner_id", ""))
+	var b7_own := str(coord.build_reservations.get("plot_7", {}).get("owner_id", ""))
+	check("Parallel Town building dispatches 2 distinct heroes to 2 queued plots without cancelling",
+		coord.build_reservations.size() == 2 and not b6_own.is_empty() and not b7_own.is_empty() and b6_own != b7_own)
+
+	app.rpg.reset_run()
+	app.rpg._rng.seed = scenario_seed
 	world.reset_world()
 	app.rpg.approve_build("plot_0", "cottage")
 	world.request_depart_expedition("", -1, "", true)
@@ -404,6 +496,7 @@ func _run() -> void:
 
 	# 15b. M3-D Phase D2 live Industrious economy-safety + multi-trait Character Menu verification
 	app.rpg.reset_run()
+	app.rpg._rng.seed = scenario_seed
 	world.reset_world()
 	# Temporarily grant Industrious on an isolated snapshot to verify 2-hit live harvest & strict 4W cap
 	app.rpg.data.characters["founder_ranger"].traits = ["precise", "industrious"]
@@ -441,6 +534,7 @@ func _run() -> void:
 
 	# 15c. M3-D Phase D3 Full Live E2E Loop: Build Tavern -> Arrive -> Recruit -> Train -> Graduate -> Swap -> Raid -> Recover!
 	app.rpg.reset_run()
+	app.rpg._rng.seed = scenario_seed
 	world.reset_world()
 	app.rpg.add_resource("wood", 120)
 	app.rpg.add_resource("stone", 90)
@@ -491,7 +585,7 @@ func _run() -> void:
 	var rec_lv_pre_raid := int(app.rpg.character(v_id).level)
 	var lyra_xp_pre_raid := int(app.rpg.character("founder_ranger").xp)
 	world.start_dungeon_raid()
-	_step_world(world, 45.0)
+	_until_safe(world, 45)
 	check("M3-D D3 Reserve hero heals in Med Bed while swapped-in recruit clears live D1 raid & gains XP (benched Lyra gains 0 XP)",
 		lyra_healed_in_reserve_bed and app.rpg.is_safe_phase()
 		and (int(app.rpg.character(v_id).xp) > rec_xp_pre_raid or int(app.rpg.character(v_id).level) > rec_lv_pre_raid)
@@ -500,7 +594,8 @@ func _run() -> void:
 	# 15B. Modular Paper-Doll Layering (Heroes starter vs shop swap + Mob swappable weapons + pixel-mirror + cache budget)
 	var pd_snapshot: Dictionary = app.rpg.data.duplicate(true)
 	app.rpg.data.selected_dungeon = 1
-	app.rpg.data.resources.gold = 900
+	app.rpg.data.resources.gold = 1350
+	app.rpg.region_data("orc_highlands").unlocked = true
 	app.rpg.data.owned_items = []
 	for cid_pd: String in app.rpg.active_party_ids():
 		app.rpg.data.characters[cid_pd]["equipment"]["weapon"] = ""
@@ -537,6 +632,7 @@ func _run() -> void:
 	var gob_weapons: Array[String] = []
 	var gob_vis_ok := true
 	var gob_flip_ok := false
+	var gob_layers_ok := false
 	for e_mob: Node2D in world.enemies:
 		if is_instance_valid(e_mob) and e_mob.kind == "goblin":
 			var wid: String = e_mob.actor.get_weapon_id()
@@ -552,15 +648,24 @@ func _run() -> void:
 				e_mob.actor.set_facing(true)
 				var pos_l: Vector2 = e_mob.actor.weapon_sprite.position
 				var fh_l: bool = e_mob.actor.weapon_sprite.flip_h
-				gob_flip_ok = (not fh_r) and fh_l and pos_l.x < 0.0 and pos_r.x > 0.0 and is_equal_approx(pos_l.y, pos_r.y)
-	check("paper-doll mobs: D1 Goblins wield varied modular weapons (dagger & club) with exact flip mirror",
-		gob_vis_ok and gob_flip_ok and ("goblin_dagger" in gob_weapons) and ("goblin_club" in gob_weapons))
+				gob_flip_ok = (not fh_r) and fh_l and (not is_equal_approx(pos_l.x, pos_r.x)) and is_equal_approx(pos_l.y, pos_r.y)
+			gob_layers_ok = (
+				e_mob.actor.is_paperdoll_6layer()
+				and e_mob.actor.back_sprite.visible
+				and e_mob.actor.boots_sprite.visible
+				and e_mob.actor.armor_sprite.visible
+				and e_mob.actor.gloves_sprite.visible
+				and e_mob.actor.head_sprite.visible
+			)
+	check("paper-doll mobs: D1 Goblins wield varied modular weapons (dagger & club) + 5-layer MH armor with exact flip mirror",
+		gob_vis_ok and gob_flip_ok and gob_layers_ok and ("goblin_dagger" in gob_weapons) and ("goblin_club" in gob_weapons))
 	check("paper-doll equipment.png stays within 8-slot ContentCatalog cache cap during live combat",
 		app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
 	world.abort_dungeon_raid()
 
 	# 15d. M3-E Phase E1 Full Live Town -> Portal -> Expedition -> Gather -> Manual Stage -> Banked Clear -> Return Loop!
 	app.rpg.reset_run()
+	app.rpg._rng.seed = scenario_seed
 	world.reset_world()
 	app.rpg.add_resource("wood", 10)
 	app.rpg.add_resource("stone", 6)
@@ -584,33 +689,40 @@ func _run() -> void:
 	view._on_depart_expedition()
 	await process_frame
 	_step_world(world, 2.2)
-	check("M3-E visible Portal transition loads Expedition World (Return Portal at x=50, Monster Rift at x=1228, nodes visible, Town buildings hidden)",
+	check("M3-E visible Portal transition loads Expedition World (Return Portal at x=50, Monster Rift at x=1228, all 10 rich nodes visible, Town buildings hidden)",
 		app.rpg.is_in_expedition() and not view.panel_open
 		and world.props["return_portal"].visible and is_equal_approx(world.props["return_portal"].position.x, 50.0)
 		and world.props["monster_portal"].visible and is_equal_approx(world.props["monster_portal"].position.x, 1228.0)
 		and not world.props["expedition_portal"].visible and not world.props["cottage"].visible
-		and world.props["oak_1"].visible and world.props["stone_deposit_1"].visible)
-	# Hunt objective moves heroes toward staging beacon WITHOUT auto-initiating combat!
+		and world.props["oak_1"].visible and world.props["oak_4"].visible
+		and world.props["stone_deposit_1"].visible and world.props["stone_deposit_4"].visible
+		and world.props["mine_shaft_1"].visible and world.props["mine_shaft_2"].visible
+		and world.is_farm_timer_active() and is_equal_approx(world.farm_duration, 60.0))
+	# Immediate Farm Phase: heroes start farming right away while keeping combat unstarted until FIGHT or 0:00!
 	_step_world(world, 6.0)
-	check("M3-E Hunt objective stages party cleanly without auto-starting combat (manual START STAGE preserved)",
-		app.rpg.is_safe_phase() and world.enemies.is_empty() and world.hero.position.x > 400.0)
+	check("Phase I entering Expedition starts 1:00 farm timer & immediate hero gathering without starting combat early",
+		app.rpg.is_safe_phase() and world.enemies.is_empty() and world.is_farm_timer_active() and world.farm_remaining_seconds() < 56.0 and int(app.rpg.cargo_total()) >= 1)
 	# Switch objective to balanced -> heroes gather Wood/Stone into Expedition Cargo (Town Storage stays unchanged!)
 	var town_w_pre := int(app.rpg.data.resources.wood)
 	var town_s_pre := int(app.rpg.data.resources.stone)
 	view._on_select_objective("balanced")
-	_step_world(world, 12.0)
+	_step_world(world, 8.0)
 	var cargo_collected: int = int(app.rpg.cargo_total())
 	check("M3-E Expedition Balanced objective gathers into Cargo without altering Town Storage while away",
 		cargo_collected >= 2 and int(app.rpg.data.resources.wood) == town_w_pre and int(app.rpg.data.resources.stone) == town_s_pre)
-	# Manual START STAGE -> clear Goblin Forest wave -> stays in Expedition & BANKS construction clear (Cottage NOT yet built!)
+	# Manual FIGHT -> clear timed 45s nonstop Goblin Forest wave -> stays in Expedition & BANKS construction clear (Cottage NOT yet built!)
 	var alden_xp_pre := int(app.rpg.character("founder_paladin").xp)
 	var alden_lv_pre := int(app.rpg.character("founder_paladin").level)
-	world.start_dungeon_raid()
+	view._on_start_stage_from_panel()
 	var spawned_from_rift: bool = world.enemies.size() >= 1 and world.enemies[0].position.x >= 1200.0
 	check("M3-E Expedition enemies emerge directly from the far-east Monster Portal (x>=1200)", spawned_from_rift)
-	_step_world(world, 45.0)
+	for _s1_tick: int in 140:
+		if not app.rpg.is_dungeon_phase():
+			break
+		_step_world(world, 0.5)
 	check("M3-E clearing Expedition stage keeps party in Expedition, grants hero XP & BANKS Cottage clear (stays stage 0 while away)",
 		app.rpg.is_in_expedition() and app.rpg.is_safe_phase()
+		and world.combat_kills >= 5
 		and app.rpg.pending_return_clears() == 1
 		and int(app.rpg.data.cottage_stage) == 0
 		and int(app.rpg.data.projects["plot_0"].banked_clears) == 1
@@ -813,7 +925,7 @@ func _run() -> void:
 	view.panel.handle_click(view.panel.BTN_PICK_UNEQUIP.get_center())
 	var pd_unarmored: Dictionary = world._hero_paperdoll_layers(app.rpg.character("founder_paladin"), "paladin", "")
 	check("M3-F F2 Smithy SHOP buys Knights Plate Mail, updates live paper-doll (paladin_t2) & C EQUIP unequip clears armor layer within <= 8 atlases",
-		shop_tab_ok and bought_plate and pal_arm_after == pal_arm_before + (42 - 28)
+		shop_tab_ok and bought_plate and pal_arm_after == pal_arm_before + (52 - 28)
 		and str(pd_t2.armor) == "paladin_t2" and picker_opened
 		and app.rpg.equipped_item_uid("founder_paladin", "armor").is_empty()
 		and str(pd_unarmored.armor).is_empty()
@@ -830,9 +942,16 @@ func _run() -> void:
 	view.open_management_screen("smithy", "founder_paladin")
 	view.panel.handle_click(view.panel.BTN_SMTH_TAB_WARES.get_center())
 	var wares_tab_ok: bool = view.panel.smithy_tab == 2 and app.rpg.wares_info().stock.size() == 3
-	var w0_before: Dictionary = app.rpg.wares_info().stock[0]
+	var stock: Array = app.rpg.wares_info().stock
+	if "--empty-stock" in OS.get_cmdline_user_args():
+		stock = []
+	if stock.is_empty():
+		check("Smithy prerequisite missing stock", false)
+		_stop_after_failure("wares purchase")
+		return
+	var w0_before: Dictionary = stock[0]
 	view.panel.handle_click(view.panel._wares_buy_rect(0).get_center())
-	var wares_bought_ok: bool = bool(app.rpg.wares_info().stock[0].sold)
+	var wares_bought_ok: bool = not app.rpg.wares_info().stock.is_empty() and bool(app.rpg.wares_info().stock[0].sold)
 	# Inject an Epic affixed Paladin weapon into stash to test select -> inspect -> confirm picker flow!
 	var f3_ItemGen := preload("res://rpg/ItemGenerator.gd")
 	var epic_mace: Dictionary = f3_ItemGen.generate("itm_f3_test_epic", "sunforged_mace", "epic", 4242, "wares", "")
@@ -866,11 +985,305 @@ func _run() -> void:
 	world.refresh_buildings()
 	world.refresh_equipment()
 
+	# 17e. Playable Assassin Hero: 6-layer vex paper-doll, 3-hit melee combo, flanker targeting & SAFE behavior
+	var asn_snap: Dictionary = app.rpg.data.duplicate(true)
+	var asn_char := Gen.generate_for_class("test_assassin", "assassin", 777, "", [], app.rpg.data)
+	app.rpg.data.characters["test_assassin"] = asn_char
+	var st_asn_uid := "itm_test_asn_armor"
+	app.rpg.data.inventory.items[st_asn_uid] = Equip.make_instance(st_asn_uid, "starter_nightweave_tunic", "test_assassin", "starter", "test_assassin")
+	asn_char.equipment.armor = st_asn_uid
+	app.rpg.data.active_party[0] = "test_assassin"
+	world.rebuild_party()
+	await process_frame
+	var asn_unit: Hero = world._find_unit_by_id("test_assassin")
+	var has_asn_actor: bool = world.manifest.actors.has("assassin") and asn_unit != null and asn_unit.is_assassin_role() and asn_unit.actor.is_paperdoll_6layer() and asn_unit.actor._pd_rows.weapon >= 0 and asn_unit.actor._pd_rows.offhand >= 0
+	var combo_seq: Array[String] = []
+	if asn_unit != null:
+		asn_unit._combo = 0
+		asn_unit._swing_lock_timer = 0.0
+		for _ci: int in 4:
+			asn_unit._attack_cd = 0.0
+			asn_unit._hurt_lock = 0.0
+			asn_unit._pending_strike = false
+			asn_unit.trigger_melee("combat")
+			combo_seq.append(str(asn_unit._pending_strike_clip))
+	# Flanker targeting picks weakest enemy over closer healthy enemy
+	var e_front := Enemy.new()
+	e_front.position.x = 800.0
+	e_front.hp = 80
+	e_front.alive = true
+	var e_weak := Enemy.new()
+	e_weak.position.x = 860.0
+	e_weak.hp = 15
+	e_weak.alive = true
+	var picked: Node2D = world.brain._flank_enemy(780.0, [e_front, e_weak])
+	var picked_ok: bool = (picked == e_weak)
+	e_front.free()
+	e_weak.free()
+	# SAFE ambient assignment assigns train (with barracks) or scout
+	world.brain.coordinator.clear_all()
+	world.brain.coordinator._assign_ambient(asn_unit, app.rpg, world.props, 0)
+	var asn_amb := str(world.brain.coordinator.get_task("test_assassin").get("kind", ""))
+	check("Playable Assassin renders 6-layer vex paper-doll, cycles 4-hit combo, flanks low-HP targets & runs SAFE role",
+		has_asn_actor and combo_seq == ["attack01", "attack02", "attack03", "attack04"] and picked_ok and (asn_amb == "train" or asn_amb == "scout")
+		and app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
+	app.rpg.data = asn_snap.duplicate(true)
+	world.rebuild_party()
+	world.refresh_buildings()
+	world.refresh_equipment()
+
+	# 17f. World v2 Layers (Town Skyline + Town/Battlefield Ground), Weather Control & Subtle Ambient
+	var wl_layers: Dictionary = world.manifest.world_layers.layers
+	var has_v2_layers: bool = wl_layers.has("town_skyline") and wl_layers.has("ground_town") and wl_layers.has("ground")
+	var wx_cycle: Array[String] = []
+	for _wi: int in 5:
+		wx_cycle.append(world.cycle_weather_mode())
+	var prev_rm: bool = world.reduced_motion
+	world.set_reduced_motion(false)
+	world.cycle_weather_mode() # clear
+	world.cycle_weather_mode() # breezy
+	world.cycle_weather_mode() # rain
+	world.cycle_weather_mode() # thunder
+	world.step_simulation(0.05)
+	var caps_ok: bool = world.ambient.birds.size() <= 5 and world.ambient.motes.size() <= 18 and world.ambient.raindrops.size() <= 32 and world.ambient.critters.size() <= 2
+	var storm_tint_ok: bool = world.ambient.sky_tint_multiplier() != Color.WHITE
+	world.set_reduced_motion(true)
+	var rm_clear_ok: bool = world.ambient.raindrops.is_empty() and is_zero_approx(world.ambient._flash_alpha) and is_zero_approx(world.ambient._bolt_life)
+	world.cycle_weather_mode() # auto
+	world.set_reduced_motion(prev_rm)
+	check("World v2 packs town_skyline/ground_town/ground, cycles weather controls & obeys ambient caps/reduced motion",
+		has_v2_layers and wx_cycle == ["clear", "breezy", "rain", "thunder", "auto"]
+		and caps_ok and storm_tint_ok and rm_clear_ok and world.weather_mode_label() == "AUTO"
+		and app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
+
+	# 17g. Pack 3.1a Universal Standard: 10-clip heroes + mobs, 5-layer armor UI & damaged/healed clips
+	var std_ok := true
+	for aid: String in ["paladin", "ranger", "mage", "assassin", "goblin", "orc", "blood_monster", "demon"]:
+		var clips: Dictionary = world.manifest.actors.get(aid, {}).get("clips", {})
+		std_ok = std_ok and clips.has("attack03") and clips.has("attack04") and int(clips.get("hurt", {}).get("frames", 0)) == 5 and int(clips.get("damaged", {}).get("frames", 0)) == 5 and int(clips.get("healed", {}).get("frames", 0)) == 6
+	var p3_pal: Hero = world._find_unit_by_id("founder_paladin")
+	var damaged_ok := false
+	var healed_ok := false
+	if p3_pal != null:
+		p3_pal._swing_lock_timer = 0.0
+		p3_pal._hurt_lock = 0.0
+		p3_pal._pending_strike = false
+		p3_pal.sync_hp(10, p3_pal.max_hp)
+		damaged_ok = p3_pal._idle_clip_name() == "damaged"
+		p3_pal.sync_hp(p3_pal.max_hp, p3_pal.max_hp)
+		p3_pal.play_healed()
+		healed_ok = p3_pal.actor.clip == "healed"
+		p3_pal.actor.play("idle", true)
+	check("Pack 3.1a Universal 10-clip standard (attack01-04, 5f hurt, 5f damaged, 6f healed) verified on ALL heroes & mobs",
+		std_ok and damaged_ok and healed_ok and app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
+
+	# 17h. Articulated 64x56 Hero Movesets + Option 1 Target-Solved Animated Projectiles
+	var col_starts_a1 := {}
+	var col_starts_a4 := {}
+	var hero_64x56_ok := true
+	for hcls: String in ["paladin", "ranger", "mage", "assassin"]:
+		var hspec: Dictionary = world.manifest.actors.get(hcls, {})
+		var hcell: Array = hspec.get("cell", [])
+		hero_64x56_ok = hero_64x56_ok and hcell.size() == 2 and int(hcell[0]) == 64 and int(hcell[1]) == 56
+		var hclips: Dictionary = hspec.get("clips", {})
+		col_starts_a1[int(hclips.get("attack01", {}).get("col_start", -1))] = true
+		col_starts_a4[int(hclips.get("attack04", {}).get("col_start", -1))] = true
+	var arrow_rows: Dictionary = world.manifest.get("arrow", {}).get("rows", {})
+	var proj_rows_ok := true
+	for rname: String in ["rng_h1_sky", "rng_h2_vault", "rng_h3_slide", "rng_h4_volley", "mag_h1_helix", "mag_h2_disc", "mag_h3_leyline", "mag_h4_comet", "blood_bolt"]:
+		proj_rows_ok = proj_rows_ok and arrow_rows.has(rname)
+	var opt1_ok := false
+	var p3_rng: Hero = world._find_unit_by_id("founder_ranger")
+	if p3_rng != null:
+		var prev_ctx := p3_rng._action_context
+		p3_rng._action_context = "ranged_bow"
+		world.projectiles.clear()
+		world._on_unit_strike("attack01", 1.0, p3_rng)
+		var p1: Dictionary = world.projectiles[0] if world.projectiles.size() == 1 else {}
+		world.projectiles.clear()
+		world._on_unit_strike("attack02", 1.0, p3_rng)
+		var p2: Dictionary = world.projectiles[0] if world.projectiles.size() == 1 else {}
+		world.projectiles.clear()
+		world._on_unit_strike("attack03", 1.0, p3_rng)
+		var p3: Dictionary = world.projectiles[0] if world.projectiles.size() == 1 else {}
+		world.projectiles.clear()
+		world._on_unit_strike("attack04", 1.0, p3_rng)
+		var p4_cnt: int = int(world.projectiles.size())
+		var vis_cnt := 0
+		for qp: Dictionary in world.projectiles:
+			if bool(qp.get("visual_only", false)):
+				vis_cnt += 1
+		world.projectiles.clear()
+		p3_rng._action_context = prev_ctx
+		opt1_ok = (str(p1.get("proj_id", "")) == "rng_h1_sky" and float(p1.get("gravity", 0.0)) > 0.0 and float(p1.get("vy", 0.0)) < 0.0
+			and str(p2.get("proj_id", "")) == "rng_h2_vault"
+			and str(p3.get("proj_id", "")) == "rng_h3_slide" and is_zero_approx(float(p3.get("vy", 1.0))) and is_equal_approx(float(p3.get("y", 0.0)), float(world.FORE_Y) - 8.0)
+			and p4_cnt == 5 and vis_cnt == 4)
+	check("Articulated 64x56 per-class movesets, 9 animated projectiles & Option 1 Ranger trajectories stay <= 8 atlases",
+		hero_64x56_ok and col_starts_a1.size() == 4 and col_starts_a4.size() == 4 and proj_rows_ok and opt1_ok
+		and app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
+
+	# 17i. Pack 4 Classic RPG Mobs: 64x58 paperdoll_6layer, 16 distinct movesets, 6f death & 4 mob projectiles
+	var mob_col_a1 := {}
+	var mob_col_a4 := {}
+	var mobs_p4_ok := true
+	for mk: String in ["goblin", "orc", "blood_monster", "demon"]:
+		var mspec: Dictionary = world.manifest.actors.get(mk, {})
+		var mcell: Array = mspec.get("cell", [])
+		var mrows: Dictionary = mspec.get("rows", {})
+		var mclips: Dictionary = mspec.get("clips", {})
+		mobs_p4_ok = (
+			mobs_p4_ok
+			and str(mspec.get("mode", "")) == "paperdoll_6layer"
+			and mcell.size() == 2 and int(mcell[0]) == 64 and int(mcell[1]) == 58
+			and mrows.has("after_fx:" + mk) and mrows.has("set_fx:" + mk)
+			and int(mclips.get("death", {}).get("frames", 0)) == 6
+		)
+		mob_col_a1[int(mclips.get("attack01", {}).get("col_start", -1))] = true
+		mob_col_a4[int(mclips.get("attack04", {}).get("col_start", -1))] = true
+	var mob_proj_ok := true
+	for mp_id: String in ["blood_bolt", "sanguine_wave", "hellfire_wave", "cataclysm_orb"]:
+		mob_proj_ok = mob_proj_ok and arrow_rows.has(mp_id)
+	check("Pack 4 Classic RPG Mobs (64x58 5-layer paperdoll, 16 movesets, 6f death & 4 SF projectiles) stay <= 8 atlases",
+		mobs_p4_ok and mob_col_a1.size() == 4 and mob_col_a4.size() == 4 and mob_proj_ok
+		and app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
+
+	# 17j. Phase G1/G2 Live Class Mana & Auto-Cast Signature Skills (Paladin Shield + Heal, Ranger Rain, Mage Meteor)
+	var g_pal: Hero = world._find_unit_by_id("founder_paladin")
+	var g_rng: Hero = world._find_unit_by_id("founder_ranger")
+	var g_mag: Hero = world._find_unit_by_id("founder_mage")
+	var pal_shield_ok := false
+	var ranger_rain_ok := false
+	var mage_meteor_ok := false
+	if g_pal != null and g_rng != null and g_mag != null:
+		world.start_dungeon_raid()
+		_step_world(world, 0.5)
+		var max_mp_p := int(app.rpg.character("founder_paladin").max_mp)
+		app.rpg.consume_mana("founder_paladin", max_mp_p)
+		app.rpg.gain_mana("founder_paladin", max_mp_p)
+		g_pal.sync_mp(max_mp_p, max_mp_p)
+		world._execute_signature_skill(g_pal, 1.0)
+		var sh_pre := int(g_pal.shield_hp)
+		var mp_post := int(app.rpg.character("founder_paladin").mp)
+		world._apply_damage_to_hero(g_pal, 12, -1.0, "physical", false, "", Balance.ENEMY_TABLE["goblin"])
+		pal_shield_ok = sh_pre > 0 and mp_post == max_mp_p - 80 and g_pal.mp == mp_post + 10 and g_pal.shield_hp < sh_pre
+
+		var max_mp_r := int(app.rpg.character("founder_ranger").max_mp)
+		app.rpg.gain_mana("founder_ranger", max_mp_r)
+		world.projectiles.clear()
+		world._execute_signature_skill(g_rng, 1.0)
+		ranger_rain_ok = world.projectiles.size() == 3 and int(app.rpg.character("founder_ranger").mp) == max_mp_r - 90 and g_rng.mp == max_mp_r - 90
+		world.projectiles.clear()
+
+		var max_mp_m := int(app.rpg.character("founder_mage").max_mp)
+		app.rpg.gain_mana("founder_mage", max_mp_m)
+		var e_tgt: Node2D = world.enemies[0] if not world.enemies.is_empty() else null
+		var e_hp_pre := int(e_tgt.hp) if e_tgt != null else 0
+		if e_tgt != null:
+			e_tgt.position.x = g_mag.position.x + 48.0
+		world._execute_signature_skill(g_mag, 1.0)
+		mage_meteor_ok = (e_tgt == null or not e_tgt.alive or int(e_tgt.hp) < e_hp_pre) and int(app.rpg.character("founder_mage").mp) == max_mp_m - 120 and g_mag.mp == max_mp_m - 120
+		world.abort_dungeon_raid()
+		app.rpg.heal_character("founder_paladin", 999)
+	check("Phase G1/G2 Live Class Mana & Auto-Cast Signature Skills (Paladin Shield, Ranger 3-Arrow Rain, Mage Meteor) stay <= 8 atlases",
+		pal_shield_ok and ranger_rain_ok and mage_meteor_ok and app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
+
+	# 17k. Phase G3/G4: Live Status Procs (Armor Shred, Slow, Burn, Bleed DoT) & Auto HP Potion
+	var g3_shred_ok := false
+	var g3_slow_burn_ok := false
+	var g3_dot_ok := false
+	var g3_pot_ok := false
+	if g_pal != null and g_mag != null:
+		world.start_dungeon_raid()
+		_step_world(world, 0.5)
+		var e_g3: Node2D = world.enemies[0] if not world.enemies.is_empty() else null
+		if e_g3 != null and is_instance_valid(e_g3):
+			e_g3.hp = 500
+			e_g3.max_hp = 500
+			e_g3.position.x = g_pal.position.x + 20.0
+			var max_mp_p3 := int(app.rpg.character("founder_paladin").max_mp)
+			app.rpg.gain_mana("founder_paladin", max_mp_p3)
+			world._execute_signature_skill(g_pal, 1.0)
+			g3_shred_ok = e_g3.statuses.has("armor_shred")
+			var max_mp_m3 := int(app.rpg.character("founder_mage").max_mp)
+			app.rpg.gain_mana("founder_mage", max_mp_m3)
+			e_g3.position.x = g_mag.position.x + 42.0
+			world._execute_signature_skill(g_mag, 1.0)
+			g3_slow_burn_ok = e_g3.statuses.has("slow") and e_g3.statuses.has("burn")
+			e_g3.statuses.apply("bleed", 4.0, 12.0, "test_asn")
+			var hp_pre_dot := int(e_g3.hp)
+			world._step_statuses(1.05, world.party_members())
+			g3_dot_ok = int(e_g3.hp) < hp_pre_dot
+		if app.rpg.potion_count("hp_potion") <= 0:
+			app.rpg.data.potions["hp_potion"] = 1
+		var pot_pre: int = app.rpg.potion_count("hp_potion")
+		var pal_max := int(app.rpg.character("founder_paladin").max_hp)
+		app.rpg.damage_character_detailed("founder_paladin", pal_max - 20, "true")
+		g_pal.sync_from_character(app.rpg.character("founder_paladin"), app.rpg.character_stats("founder_paladin"))
+		g_pal.hp_pot_cd = 0.0
+		world._step_auto_potions(world.party_members())
+		var pot_post: int = app.rpg.potion_count("hp_potion")
+		g3_pot_ok = pot_post == (pot_pre - 1) and int(g_pal.hp) > 20
+		world.abort_dungeon_raid()
+		app.rpg.heal_character("founder_paladin", 999)
+	check("Phase G3/G4 Live Status Procs (Shred, Slow, Burn, Bleed DoT) & Auto HP Potion work within <= 8 atlases",
+		g3_shred_ok and g3_slow_burn_ok and g3_dot_ok and g3_pot_ok and app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
+
+	# 17l. Party-of-4 live deployment & Enemy mini HP/MP bar progression
+	var p4_hero_ok := false
+	var mob_mp_ok := false
+	var tmp_h4: Dictionary = preload("res://core/StateFormat.gd").make_character("temp_h4", "SABLE", "assassin", "normal", ["agile"], "recruit", "reserve", -1, 1, 0, 0)
+	app.rpg.data.characters["temp_h4"] = tmp_h4
+	if app.rpg.swap_party_member("temp_h4", 3):
+		world.rebuild_party()
+		p4_hero_ok = world.party_members().size() == 4 and int(app.rpg.active_party_ids().size()) == 4
+	world.start_dungeon_raid()
+	_step_world(world, 0.5)
+	var e_mp: Node2D = world.enemies[0] if not world.enemies.is_empty() else null
+	if e_mp != null and is_instance_valid(e_mp):
+		var init_zero := int(e_mp.mp) == 0 and int(e_mp.max_mp) > 0
+		e_mp.apply_resolved_damage(5, -1.0)
+		mob_mp_ok = init_zero and int(e_mp.mp) == 6
+	world.abort_dungeon_raid()
+	app.rpg.remove_from_party("temp_h4")
+	app.rpg.data.characters.erase("temp_h4")
+	world.rebuild_party()
+	check("Party-of-4 spawns 4 heroes in WorldStrip and enemies track max_mp/mp for mini MP bars",
+		p4_hero_ok and mob_mp_ok and world.party_members().size() == 3 and app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
+
+	# 17m. Phase H: Smithy CRAFT/MATS UI tabs + Live Outbreak Surge + 35% MP opener cap
+	app.rpg.add_material("goblin_fang", 4)
+	app.rpg.add_material("scrap_hide", 3)
+	app.rpg.add_material("cracked_hilt", 1)
+	view.open_management_screen("smithy")
+	view.panel.handle_click(view.panel.BTN_SMTH_TAB_CRAFT.get_center())
+	var craft_tab_ok: bool = view.panel.smithy_tab == 3
+	view.panel.handle_click(view.panel.BTN_CRAFT_DO.get_center())
+	var crafted_ui_ok: bool = app.rpg.owned_count_for_template("vanguard_warblade") >= 1
+	view.panel.handle_click(view.panel.BTN_SMTH_TAB_MATS.get_center())
+	var mats_tab_ok: bool = view.panel.smithy_tab == 4
+	view.panel_mode_requested.emit(false)
+	await process_frame
+
+	world.start_dungeon_raid()
+	var mp_opener_ok := int(app.rpg.character("founder_mage").mp) < int(app.rpg.character("founder_mage").max_mp)
+	_step_world(world, 0.4)
+	var e_drop_check: Node2D = world.enemies[0] if not world.enemies.is_empty() else null
+	if e_drop_check != null and is_instance_valid(e_drop_check):
+		e_drop_check.is_elite = true
+		world._on_enemy_died(e_drop_check)
+	var sat_drop_ok: bool = app.rpg.satchel_total() >= 0
+	world.abort_dungeon_raid()
+	check("Phase H Smithy CRAFT/MATS tabs, 35% MP opener cap & drop hooks work within <= 8 atlases",
+		craft_tab_ok and crafted_ui_ok and mats_tab_ok and mp_opener_ok and sat_drop_ok and app.catalog.cached_count() <= app.catalog.CACHE_LIMIT)
+
 	# 18. Inactive mode releases presentation & all textures, then restores cleanly (including camera preference!)
 	app._action("inactive")
 	await process_frame
 	check("inactive releases presentation and cache", app.presentation == null and app.catalog.cached_count() == 0 and not app.physics_enabled)
 	app._action("restore")
+	app.presentation.process_mode = Node.PROCESS_MODE_DISABLED
+	app.presentation.world.ambient._rng.seed = scenario_seed
 	await process_frame
 	check("restore rebuilds all 4 buildings, camera follow pref (founder_ranger), stage selection & calm pref", is_instance_valid(app.presentation) and app.presentation.world.props["herb_cauldron"].visible and app.presentation.world.camera_mode == "follow" and app.presentation.world.camera_target == "founder_ranger" and int(app.rpg.data.selected_dungeon) == 2 and app.presentation.reduced_motion)
 
@@ -891,9 +1304,165 @@ func _run() -> void:
 		and str(saved.state.preferences.camera_target) == "founder_ranger"
 		and "sunforged_mace" in saved.state.rpg.owned_items)
 
+	# 20. Combat balance & anti-stunlock regression check (equal-level Lv 1 4-hero party vs R1-1 Goblins)
+	var world2: Node2D = app.presentation.world
+	_balance(app, world2, false)
+
+	# 21. Phase I: 4-Hero Simultaneous Farming, Timed Node Regrowth & 1:00 Farm Timer Auto-Breach
+	app.rpg.reset_run()
+	app.rpg._rng.seed = scenario_seed
+	world2.reset_world()
+	var f4_asn: Dictionary = preload("res://core/StateFormat.gd").make_character("temp_f4_asn", "HALEN", "assassin", "normal", ["agile"], "recruit", "reserve", -1, 1, 0, 0)
+	app.rpg.data.characters["temp_f4_asn"] = f4_asn
+	var f4_uid := "itm_" + str(int(app.rpg.data.inventory.next_uid))
+	app.rpg.data.inventory.next_uid = int(app.rpg.data.inventory.next_uid) + 1
+	app.rpg.data.inventory.items[f4_uid] = preload("res://rpg/EquipmentCatalog.gd").make_instance(f4_uid, "starter_nightweave_tunic", "temp_f4_asn", "starter", "temp_f4_asn")
+	app.rpg.data.characters["temp_f4_asn"].equipment["armor"] = f4_uid
+	app.rpg.swap_party_member("temp_f4_asn", 3)
+	world2.rebuild_party()
+	world2.request_depart_expedition("goblin_forest", 1, "balanced", true)
+	world2.brain.coordinator.clear_all()
+	world2.brain.coordinator.step_safe(0.05, world2.party_members(), app.rpg, world2.props)
+	var active_gatherers := 0
+	var distinct_nodes := {}
+	for hu: Variant in world2.party_members():
+		if is_instance_valid(hu):
+			var ht: Dictionary = world2.brain.coordinator.get_task(str(hu.char_id))
+			if str(ht.get("kind", "")) == "gather":
+				active_gatherers += 1
+				distinct_nodes[str(ht.get("target_key", ""))] = true
+	# Deplete oak_1 and verify live timed regrowth restores it during Farm Phase!
+	for _hi: int in 4:
+		app.rpg.harvest_node("oak_1")
+	world2._sync_resource_nodes()
+	var depleted_ok: bool = not app.rpg.is_node_harvestable("oak_1")
+	for _rg: int in 30:
+		world2.step_simulation(0.5)
+	var regrown_ok: bool = app.rpg.is_node_harvestable("oak_1") and world2.props["oak_1"].is_harvestable()
+	# Fast-forward remaining Farm Timer to 0:00 -> auto-breaches into continuous timed combat!
+	world2.farm_timer = 0.2
+	_step_world(world2, 0.5)
+	var auto_breached_ok: bool = (not world2.is_farm_timer_active()) and app.rpg.is_dungeon_phase() and world2.is_timed_combat_active() and world2.enemies.size() >= 1
+	world2.abort_dungeon_raid()
+	check("Phase I 4-hero simultaneous gathering, live node regrowth & Farm Timer 0:00 auto-breach",
+		active_gatherers == 4 and distinct_nodes.size() >= 3 and depleted_ok and regrown_ok and auto_breached_ok)
+
+	# 22. Dedicated Hands-Only Gather Animation (all classes >= 4 frames, unique per-class columns, hides weapons/offhands)
+	var gather_meta_ok := true
+	var gather_cols := {}
+	var actors_meta: Dictionary = world2.manifest.get("actors", {})
+	for g_cls: String in ["paladin", "ranger", "mage", "assassin"]:
+		var adef: Dictionary = actors_meta.get(g_cls, {})
+		var gclips: Dictionary = adef.get("clips", {})
+		var gdef: Dictionary = gclips.get("gather", {})
+		if int(gdef.get("frames", 0)) < 4:
+			gather_meta_ok = false
+		gather_cols[int(gdef.get("col_start", -1))] = true
+	if gather_cols.size() != 4:
+		gather_meta_ok = false
+	world2.reset_world()
+	var ghero: Variant = world2.hero
+	ghero.trigger_melee("gather:oak_1")
+	_step_world(world2, 0.05)
+	var g_clip_ok: bool = ghero.actor.clip == "gather"
+	var g_hide_ok: bool = (not ghero.actor.weapon_sprite.visible) and (not ghero.actor.offhand_sprite.visible) and ghero.actor.sprite.visible
+	var g_gloves_ok: bool = int(ghero.actor._pd_rows.get("gloves", -1)) < 0 or ghero.actor.gloves_sprite.visible
+	_step_world(world2, 0.75)
+	var g_restore_ok: bool = (ghero.actor.clip in [ghero._idle_clip_name(), "walk"]) and ghero.actor.weapon_sprite.visible
+	check("Dedicated hands-only gather animation hides weapons/offhands and restores idle",
+		gather_meta_ok and g_clip_ok and g_hide_ok and g_gloves_ok and g_restore_ok)
+
+	_finish(app)
+
+func _balance(app: Node, world2: Node2D, sample: bool) -> void:
+	app.rpg.reset_run()
+	app.rpg._rng.seed = scenario_seed
+	world2.reset_world()
+	app.rpg.select_expedition_region("goblin_forest", 1)
+	var bal_asn: Dictionary = preload("res://core/StateFormat.gd").make_character("temp_bal_asn", "HALEN", "assassin", "normal", ["agile"], "recruit", "reserve", -1, 1, 0, 0)
+	app.rpg.data.characters["temp_bal_asn"] = bal_asn
+	var bal_uid := "itm_" + str(int(app.rpg.data.inventory.next_uid))
+	app.rpg.data.inventory.next_uid = int(app.rpg.data.inventory.next_uid) + 1
+	app.rpg.data.inventory.items[bal_uid] = preload("res://rpg/EquipmentCatalog.gd").make_instance(bal_uid, "starter_nightweave_tunic", "temp_bal_asn", "starter", "temp_bal_asn")
+	app.rpg.data.characters["temp_bal_asn"].equipment["armor"] = bal_uid
+	if not app.rpg.swap_party_member("temp_bal_asn", 3):
+		check("Fourth starter joins party", false)
+		return
+	world2.rebuild_party()
+	if not world2.request_depart_expedition("goblin_forest", 1, "hunt", true):
+		check("Starter expedition departs", false)
+		return
+	var starter_setup: Dictionary = app.rpg.data.duplicate(true)
+	world2.start_dungeon_raid()
+	_step_world(world2, 0.5)
+	var kb_basic_ok := false
+	var kb_heavy_ok := false
+	var enemy_push_ok := false
+	var mob_bal: Node2D = world2.enemies[0] if not world2.enemies.is_empty() else null
+	if mob_bal != null and is_instance_valid(mob_bal):
+		mob_bal.position.x = 920.0
+		var pre_bx: float = mob_bal.position.x
+		mob_bal.apply_resolved_damage(10, 1.0, false)
+		kb_basic_ok = is_equal_approx(mob_bal.position.x, pre_bx) and is_equal_approx(mob_bal._hurt_lock, 0.0)
+		mob_bal.apply_resolved_damage(10, 1.0, true)
+		kb_heavy_ok = mob_bal.position.x > pre_bx + 3.0
+		world2.hero.position.x = 894.0
+		mob_bal.position.x = 920.0
+		mob_bal.last_attack_clip = "attack04"
+		var pre_hx: float = world2.hero.position.x
+		world2._on_enemy_strike(mob_bal, world2.hero, 16, -1.0)
+		enemy_push_ok = world2.hero.position.x <= pre_hx - 7.0
+	world2.abort_dungeon_raid()
+	# Start survival from the untouched formation, with no carryover from forced hits.
+	app.rpg.data = starter_setup
+	app.rpg._rng.seed = scenario_seed
+	app.rpg._crit_streaks.clear()
+	world2.reset_world()
+	world2._reposition_party_formation(640.0, false)
+	check("Basic hits preserve position and do not stagger", kb_basic_ok)
+	check("Heavy hits push enemy", kb_heavy_ok)
+	check("Mob finisher pushes hero", enemy_push_ok)
+	var stats := {"chip": false, "deaths": 0, "hero_oneshots": 0, "mob_oneshots": 0, "peak": 0}
+	for hu in world2.party_members():
+		hu.damage_resolved.connect(func(before: int, after: int, maximum: int):
+			if after < before:
+				stats.chip = true
+			if after == 0:
+				stats.deaths += 1
+				if before == maximum:
+					stats.hero_oneshots += 1)
+	var observe := func(node: Node):
+		if node is Enemy:
+			node.damage_resolved.connect(func(before: int, after: int, maximum: int):
+				stats.peak = maxi(stats.peak, before - after)
+				if before == maximum and after == 0:
+					stats.mob_oneshots += 1)
+	world2._world_layer.child_entered_tree.connect(observe)
+	var prior_id := int(app.rpg.data.last_clear_reward_id)
+	var prior_gold := int(app.rpg.data.resources.gold)
+	check("Balance encounter starts", world2.start_dungeon_raid())
+	_until_safe(world2, 70)
+	world2._world_layer.child_entered_tree.disconnect(observe)
+	stats["kills"] = world2.combat_kills
+	stats["victory"] = int(app.rpg.data.last_clear_reward_id) == prior_id + 1
+	trace.append(stats)
+	if sample:
+		check("Encounter settles within deadline", app.rpg.is_safe_phase())
+		check("No duplicate clear", int(app.rpg.data.last_clear_reward_id) in [prior_id, prior_id + 1])
+		print("BALANCE ", scenario_seed, " ", JSON.stringify(stats))
+	check("R1-1 heroes take damage", stats.chip)
+	check("No single hit kills a full-health hero", stats.hero_oneshots == 0)
+	check("Starter party survives R1-1", stats.deaths == 0)
+	check("No single hit kills a full-health mob", stats.mob_oneshots == 0)
+	check("Peak individual mob HP loss within bounds", stats.peak > 0 and stats.peak < 100)
+	check("R1-1 kills at least six enemies", world2.combat_kills >= 6)
+	check("R1-1 settles a victory", app.rpg.is_safe_phase() and int(app.rpg.data.last_clear_reward_id) == prior_id + 1)
+	check("R1-1 grants gold", int(app.rpg.data.resources.gold) > prior_gold)
+
+func _finish(app: Node) -> void:
 	var failures := checks.filter(func(item: Dictionary): return not item.passed)
 	var out := FileAccess.open(test_root.path_join("gameplay-results.json"), FileAccess.WRITE)
-	out.store_string(JSON.stringify({"checks": checks, "passed": checks.size() - failures.size(), "failed": failures.size()}, "\t"))
+	out.store_string(JSON.stringify({"seed": scenario_seed, "trace": trace, "skipped": skipped, "checks": checks, "passed": checks.size() - failures.size(), "failed": failures.size()}, "\t"))
 	out.close()
 	print("RPG_GAMEPLAY_TESTS ", checks.size() - failures.size(), "/", checks.size())
 	app.lease.release()

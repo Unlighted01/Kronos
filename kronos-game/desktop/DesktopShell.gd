@@ -5,6 +5,8 @@ signal game_input(event: InputEvent)
 signal controls_released
 signal position_changed
 
+# The three saved preset IDs select compact, evenly spaced desktop sizes.
+const SIZE_FACTORS := [1.125, 1.25, 1.375]
 const STRIP_SIZE := Vector2i(320, 144)
 var companion: Window
 var stage: Control
@@ -73,10 +75,26 @@ func build() -> void:
 
 	status = Label.new()
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# Keep the warning outside the size-negotiating column. Shrinking the stage
+	# clips the fixed-height HUD and the Save/Quit row during a write failure.
+	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status.add_theme_font_size_override("font_size", 12)
+	status.add_theme_color_override("font_color", Color("ffdfad"))
+	var warning := StyleBoxFlat.new()
+	warning.bg_color = Color("291617f5")
+	warning.set_content_margin_all(3.0)
+	status.add_theme_stylebox_override("normal", warning)
 	status.hide()
-	column.add_child(status)
+	companion.add_child(status)
 
 	_setup_tray()
+	if DisplayServer.get_name() != "headless":
+		var app_tex := ResourceLoader.load("res://content/app_icon.png") as Texture2D
+		if app_tex != null:
+			var app_img := app_tex.get_image()
+			if app_img != null and not app_img.is_empty():
+				DisplayServer.set_icon(app_img)
 	var bounds_timer := Timer.new()
 	bounds_timer.wait_time = 2.0
 	bounds_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -92,7 +110,7 @@ func _setup_tray() -> void:
 	tray_menu.name = "TrayMenu"
 	tray_menu.prefer_native_menu = true
 	tray_menu.add_item("Show Kronos", 0)
-	tray_menu.add_item("Town Panel (320x288)", 1)
+	tray_menu.add_item("Town Panel", 1)
 	tray_menu.add_item("Settings (F1)", 4)
 	tray_menu.add_check_item("Always on top", 2)
 	tray_menu.add_separator()
@@ -110,11 +128,15 @@ func _setup_tray() -> void:
 
 	tray = StatusIndicator.new()
 	tray.name = "Tray"
-	var image := Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
-	image.fill(Color("35404a"))
-	image.fill_rect(Rect2i(3, 3, 10, 10), Color("c49767"))
-	image.fill_rect(Rect2i(6, 5, 4, 6), Color("f0ead8"))
-	tray.icon = ImageTexture.create_from_image(image)
+	var tray_tex := ResourceLoader.load("res://content/app_icon_16.png") as Texture2D
+	if tray_tex != null:
+		tray.icon = tray_tex
+	else:
+		var image := Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
+		image.fill(Color("35404a"))
+		image.fill_rect(Rect2i(3, 3, 10, 10), Color("c49767"))
+		image.fill_rect(Rect2i(6, 5, 4, 6), Color("f0ead8"))
+		tray.icon = ImageTexture.create_from_image(image)
 	tray.tooltip = "Kronos RPG"
 	add_child(tray)
 	if NativeMenu.has_feature(NativeMenu.FEATURE_POPUP_MENU):
@@ -137,8 +159,11 @@ static func choose_dropup(strip_top: int, phys_strip_h: int, phys_menu_h: int, u
 func strip_offset_logical_y() -> int:
 	return _strip_offset_y
 
+func _size_factor() -> float:
+	return SIZE_FACTORS[roundi(ui_scale) - 1]
+
 func strip_screen_offset_y() -> int:
-	return _strip_offset_y * clampi(int(roundf(ui_scale)), 1, 3)
+	return roundi(_strip_offset_y * _size_factor())
 
 func strip_screen_position() -> Vector2i:
 	if companion == null:
@@ -148,10 +173,9 @@ func strip_screen_position() -> Vector2i:
 func will_drop_up(preview_menu_h := 96) -> bool:
 	if companion == null or DisplayServer.get_name() == "headless":
 		return false
-	var int_scale := clampi(int(roundf(ui_scale)), 1, 3)
 	var usable := DisplayServer.screen_get_usable_rect(companion.current_screen)
-	var strip_top := companion.position.y + _strip_offset_y * int_scale
-	return choose_dropup(strip_top, compact_size.y * int_scale, preview_menu_h * int_scale, usable)
+	var strip_top := companion.position.y + strip_screen_offset_y()
+	return choose_dropup(strip_top, roundi(compact_size.y * _size_factor()), roundi(preview_menu_h * _size_factor()), usable)
 
 func set_layout(is_expanded: bool, scale_value: float) -> void:
 	var mh := maxi(0, expanded_size.y - compact_size.y) if is_expanded else 0
@@ -159,24 +183,22 @@ func set_layout(is_expanded: bool, scale_value: float) -> void:
 
 func set_panel_layout(target_menu_height: int, scale_value: float, force_above := -1) -> void:
 	var was_visible := companion.visible
-	var prev_scale := clampi(int(roundf(ui_scale)), 1, 3)
-	var strip_top := companion.position.y + _strip_offset_y * prev_scale
+	var strip_top := companion.position.y + strip_screen_offset_y()
 	menu_height = maxi(0, target_menu_height)
 	expanded = menu_height >= 144
 
-	var int_scale := clampi(int(roundf(scale_value)), 1, 3)
+	ui_scale = float(clampi(roundi(scale_value), 1, SIZE_FACTORS.size()))
 	var logical := Vector2i(compact_size.x, compact_size.y + menu_height)
 	companion.content_scale_size = logical
 	_last_dpi = DisplayServer.screen_get_dpi(companion.current_screen)
 
-	var target_size := Vector2i(logical.x * int_scale, logical.y * int_scale)
+	var target_size := Vector2i(Vector2(logical) * _size_factor())
 	var usable := Rect2i(0, 0, 1920, 1080)
 	if DisplayServer.get_name() != "headless":
 		usable = DisplayServer.screen_get_usable_rect(companion.current_screen)
-		while int_scale > 1 and (target_size.x > usable.size.x or target_size.y > usable.size.y):
-			int_scale -= 1
-			target_size = Vector2i(logical.x * int_scale, logical.y * int_scale)
-	ui_scale = float(int_scale)
+		while ui_scale > 1 and (target_size.x > usable.size.x or target_size.y > usable.size.y):
+			ui_scale -= 1.0
+			target_size = Vector2i(Vector2(logical) * _size_factor())
 
 	if menu_height <= 0:
 		menu_above = false
@@ -185,13 +207,15 @@ func set_panel_layout(target_menu_height: int, scale_value: float, force_above :
 	elif force_above == 0:
 		menu_above = false
 	elif DisplayServer.get_name() != "headless":
-		menu_above = choose_dropup(strip_top, compact_size.y * int_scale, menu_height * int_scale, usable)
+		menu_above = choose_dropup(strip_top, roundi(compact_size.y * _size_factor()), roundi(menu_height * _size_factor()), usable)
 	else:
 		menu_above = false
 
 	_strip_offset_y = menu_height if menu_above else 0
+	status.position = Vector2(4, _strip_offset_y + 26)
+	status.size = Vector2(logical.x - 8, 0)
 	companion.size = target_size
-	var new_y := strip_top - _strip_offset_y * int_scale
+	var new_y := strip_top - strip_screen_offset_y()
 	companion.position = Vector2i(companion.position.x, new_y)
 	clamp_to_display()
 	if was_visible and not companion.visible:
@@ -263,6 +287,7 @@ func hide_companion() -> void:
 
 func set_error(message: String) -> void:
 	status.text = message
+	status.size.y = 0
 	status.visible = not message.is_empty()
 	if tray != null:
 		tray.tooltip = "Kronos RPG" if message.is_empty() else "Kronos RPG — save needs attention"

@@ -17,6 +17,7 @@ var clears_since_depleted := 0
 var replenish_clears := 1
 var respawn_timer := 0.0
 var respawn_duration := Balance.NODE_RESPAWN_SECONDS
+var regrowth_ratio := 0.0
 var _shake := 0.0
 var _spark := 0.0
 var _anim_time := 0.0
@@ -163,15 +164,22 @@ func sync_node_state(node_dict: Dictionary) -> void:
 	if remaining_yield > 0 and prev_rem <= 0:
 		hits_left = max_hits
 		hits_done = 0
+		regrowth_ratio = 0.0
 	if sprite != null:
 		sprite.modulate = Color.WHITE if remaining_yield > 0 else Color(0.55, 0.58, 0.55, 0.55)
 	queue_redraw()
 
+func set_regrowth_ratio(r: float) -> void:
+	var clamped := clampf(r, 0.0, 1.0)
+	if not is_equal_approx(regrowth_ratio, clamped):
+		regrowth_ratio = clamped
+		queue_redraw()
+
 func is_harvestable() -> bool:
-	return kind in ["oak", "stone_deposit"] and remaining_yield > 0
+	return kind in ["oak", "stone_deposit", "mine_entrance"] and remaining_yield > 0
 
 func resource_type() -> String:
-	return "wood" if kind == "oak" else "stone" if kind == "stone_deposit" else ""
+	return "wood" if kind == "oak" else ("stone" if kind in ["stone_deposit", "mine_entrance"] else "")
 
 func strike_harvest(required_hits := Balance.NODE_MAX_HITS) -> bool:
 	if not is_harvestable():
@@ -244,19 +252,26 @@ func _draw() -> void:
 		draw_rect(Rect2(-4, -18, 2, 2), color)
 		draw_rect(Rect2(4, -22, 2, 2), color)
 		draw_rect(Rect2(1, -14, 1, 2), Color("fff0bc"))
-	if kind in ["oak", "stone_deposit"]:
+	if kind in ["oak", "stone_deposit", "mine_entrance"]:
 		if remaining_yield <= 0:
-			# Dungeon-clear replenishment pips (amber = clears remaining; bright green = ready)
-			var pip_w := 5
-			var total_w := replenish_clears * (pip_w + 2) + 2
-			var x0 := -int(total_w / 2)
-			draw_rect(Rect2(x0, -5, total_w, 4), Color(0.12, 0.14, 0.18, 0.88))
-			for i: int in replenish_clears:
-				var filled := i < clears_since_depleted
-				draw_rect(Rect2(x0 + 2 + i * (pip_w + 2), -4, pip_w, 2), Color("ffd866") if filled else Color("4a545e"))
+			if regrowth_ratio > 0.0:
+				var rg_w := 18
+				draw_rect(Rect2(-9, -4, rg_w, 3), Color(0.10, 0.14, 0.18, 0.88))
+				var rg_fill := maxi(1, int(roundf(float(rg_w - 2) * regrowth_ratio)))
+				draw_rect(Rect2(-8, -3, rg_fill, 1), Color("7be8ff") if kind == "mine_entrance" else Color("8cf0a4"))
+			else:
+				# Dungeon-clear replenishment pips (amber = clears remaining; bright green = ready)
+				var pip_w := 5
+				var total_w := replenish_clears * (pip_w + 2) + 2
+				var x0 := -int(total_w / 2)
+				draw_rect(Rect2(x0, -5, total_w, 4), Color(0.12, 0.14, 0.18, 0.88))
+				for i: int in replenish_clears:
+					var filled := i < clears_since_depleted
+					draw_rect(Rect2(x0 + 2 + i * (pip_w + 2), -4, pip_w, 2), Color("ffd866") if filled else Color("4a545e"))
 		elif remaining_yield < max_yield:
 			# Subtle remaining-yield pips while partially harvested
 			var bar_w := 18
 			draw_rect(Rect2(-9, -4, bar_w, 3), Color(0.12, 0.14, 0.18, 0.78))
 			var fill_w := int(roundf(float(bar_w - 2) * float(remaining_yield) / float(max_yield)))
-			draw_rect(Rect2(-8, -3, fill_w, 1), Color("a8bf6e") if kind == "oak" else Color("c8d4e0"))
+			var bar_col := Color("a8bf6e") if kind == "oak" else (Color("ffd866") if kind == "mine_entrance" else Color("c8d4e0"))
+			draw_rect(Rect2(-8, -3, fill_w, 1), bar_col)

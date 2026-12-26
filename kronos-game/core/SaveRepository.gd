@@ -4,6 +4,8 @@ const MAX_SAVE_BYTES := 1024 * 1024
 var directory: String
 var read_only := false
 var rollback_source := ""
+const Lease = preload("res://core/ProfileLease.gd")
+var lease: Lease
 
 func _init(root: String = "user://kronos-rpg") -> void:
 	directory = ProjectSettings.globalize_path(root)
@@ -23,78 +25,47 @@ func _read(path: String) -> Dictionary:
 	if parser.parse(file.get_as_text()) != OK or not parser.data is Dictionary:
 		return {"ok": false, "error": "corrupt"}
 	var data: Dictionary = parser.data
-	if not (data.get("schema_version") is float or data.get("schema_version") is int):
+	var version: Variant = data.get("schema_version")
+	if not (version is float or version is int) or not is_finite(float(version)) or version < 1 or floor(float(version)) != version:
 		return {"ok": false, "error": "schema"}
-	if int(data.schema_version) == 1:
-		if not data.get("state") is Dictionary:
-			return {"ok": false, "error": "invalid_state"}
-		var migrated_v1: Dictionary = Format.migrate_v1(data.state)
-		if migrated_v1.is_empty():
-			return {"ok": false, "error": "invalid_state"}
-		return {"ok": true, "state": migrated_v1, "migrated": true}
-	if int(data.schema_version) == 2:
-		if not data.get("state") is Dictionary:
-			return {"ok": false, "error": "invalid_state"}
-		var migrated_v2: Dictionary = Format.migrate_v2(data.state)
-		if migrated_v2.is_empty():
-			return {"ok": false, "error": "invalid_state"}
-		return {"ok": true, "state": migrated_v2, "migrated": true}
-	if int(data.schema_version) == 3:
-		if not data.get("state") is Dictionary:
-			return {"ok": false, "error": "invalid_state"}
-		var migrated_v3: Dictionary = Format.migrate_v3(data.state)
-		if migrated_v3.is_empty():
-			return {"ok": false, "error": "invalid_state"}
-		return {"ok": true, "state": migrated_v3, "migrated": true}
-	if int(data.schema_version) == 4:
-		if not data.get("state") is Dictionary:
-			return {"ok": false, "error": "invalid_state"}
-		var migrated_v4: Dictionary = Format.migrate_v4(data.state)
-		if migrated_v4.is_empty():
-			return {"ok": false, "error": "invalid_state"}
-		return {"ok": true, "state": migrated_v4, "migrated": true}
-	if int(data.schema_version) == 5:
-		if not data.get("state") is Dictionary:
-			return {"ok": false, "error": "invalid_state"}
-		var migrated_v5: Dictionary = Format.migrate_v5(data.state)
-		if migrated_v5.is_empty():
-			return {"ok": false, "error": "invalid_state"}
-		return {"ok": true, "state": migrated_v5, "migrated": true}
-	if int(data.schema_version) == 6:
-		if not data.get("state") is Dictionary:
-			return {"ok": false, "error": "invalid_state"}
-		var migrated_v6: Dictionary = Format.migrate_v6(data.state)
-		if migrated_v6.is_empty():
-			return {"ok": false, "error": "invalid_state"}
-		return {"ok": true, "state": migrated_v6, "migrated": true}
-	if int(data.schema_version) == 7:
-		if not data.get("state") is Dictionary:
-			return {"ok": false, "error": "invalid_state"}
-		var migrated_v7: Dictionary = Format.migrate_v7(data.state)
-		if migrated_v7.is_empty():
-			return {"ok": false, "error": "invalid_state"}
-		return {"ok": true, "state": migrated_v7, "migrated": true}
-	if int(data.schema_version) == 8:
-		if not data.get("state") is Dictionary:
-			return {"ok": false, "error": "invalid_state"}
-		var migrated_v8: Dictionary = Format.migrate_v8(data.state)
-		if migrated_v8.is_empty():
-			return {"ok": false, "error": "invalid_state"}
-		return {"ok": true, "state": migrated_v8, "migrated": true}
-	var from_v9 := int(data.schema_version) == 9
-	if from_v9:
-		if not data.get("state") is Dictionary or not data.state.get("rpg") is Dictionary or int(data.state.rpg.get("version", 0)) != 9:
-			return {"ok": false, "error": "migration_review"}
-		var converted := Format.migrate_v9(data.state)
-		if converted.is_empty():
-			return {"ok": false, "error": "migration_review"}
-		data.state = converted
-		data.schema_version = Format.VERSION
-	if int(data.schema_version) != Format.VERSION:
-		return {"ok": false, "error": "newer_schema" if float(data.schema_version) > Format.VERSION else "schema"}
-	if not data.get("state") is Dictionary or not Format.valid(data.state):
-		return {"ok": false, "error": "invalid_state"}
-	var loaded: Dictionary = data.state.duplicate(true)
+	if version > Format.VERSION:
+		return {"ok": false, "error": "newer_schema"}
+	var from_v9 := int(version) == 9
+	var invalid := {"ok": false, "error": "migration_review" if from_v9 else "invalid_state"}
+	if not data.get("state") is Dictionary:
+		return invalid
+	var state: Dictionary = data.state
+	if from_v9 and (not state.get("rpg") is Dictionary or not Format._is_int(state.rpg.get("version"), 9, 9)):
+		return invalid
+	match int(version):
+		1: state = Format.migrate_v1(state)
+		2: state = Format.migrate_v2(state)
+		3: state = Format.migrate_v3(state)
+		4: state = Format.migrate_v4(state)
+		5: state = Format.migrate_v5(state)
+		6: state = Format.migrate_v6(state)
+		7: state = Format.migrate_v7(state)
+		8: state = Format.migrate_v8(state)
+		9: state = Format.migrate_v9(state)
+		Format.VERSION: Format.backfill_nodes_inplace(state)
+		_: return invalid
+	if not Format.valid(state):
+		return invalid
+	if version < 9:
+		return {"ok": true, "state": state, "migrated": true}
+	var loaded: Dictionary = state.duplicate(true)
+	# Keep an unresolved defeat intact until the normal return transaction commits.
+	if loaded.rpg.world.active_world == "expedition":
+		var survivor := false
+		for cid in loaded.rpg.active_party:
+			var hero: Dictionary = loaded.rpg.characters[cid]
+			if int(hero.hp) > 0 and not bool(hero.status.get("incapacitated", false)):
+				survivor = true
+				break
+		if not survivor:
+			return {"ok": true, "state": loaded, "rollback": path if from_v9 else ""}
+		if loaded.rpg.get("outbreak") is Dictionary:
+			loaded.rpg.outbreak.active = false
 	loaded.rpg.phase = "safe"
 	if loaded.rpg.get("world") is Dictionary:
 		var aw := str(loaded.rpg.world.get("active_world", "town"))
@@ -116,23 +87,25 @@ func _read(path: String) -> Dictionary:
 	return {"ok": true, "state": loaded, "rollback": path if from_v9 else ""}
 
 func load_state(now: int) -> Dictionary:
-	read_only = false
-	var primary := _read(_path("state.json"))
-	if primary.ok:
-		rollback_source = primary.get("rollback", "")
-		return {"ok": true, "state": primary.state, "source": "primary"}
-	if primary.error in ["newer_schema", "migration_review"]:
-		read_only = true
-		return {"ok": false, "error": "newer_schema", "state": Format.fresh(now)}
-	for name: String in ["state.previous.json", "state.pending.json"]:
+	read_only = lease != null and not lease.owns(directory)
+	rollback_source = ""
+	var chosen := {}
+	var all_missing := true
+	# Keep recovery priority, but do not rotate over an unsupported backup.
+	for name: String in ["state.json", "state.previous.json", "state.pending.json"]:
 		var candidate := _read(_path(name))
-		if candidate.ok:
-			rollback_source = candidate.get("rollback", "")
-			return {"ok": true, "state": candidate.state, "source": name}
-		if candidate.error in ["newer_schema", "migration_review"]:
+		if candidate.get("error") == "missing":
+			continue
+		all_missing = false
+		if candidate.get("error") in ["newer_schema", "migration_review", "unreadable"]:
 			read_only = true
-			return {"ok": false, "error": "newer_schema", "state": Format.fresh(now)}
-	if primary.error == "missing" and not FileAccess.file_exists(_path("state.previous.json")) and not FileAccess.file_exists(_path("state.pending.json")):
+			return {"ok": false, "error": candidate.error, "state": Format.fresh(now)}
+		if candidate.ok and chosen.is_empty():
+			rollback_source = candidate.get("rollback", "")
+			chosen = {"ok": true, "state": candidate.state, "source": "primary" if name == "state.json" else name}
+	if not chosen.is_empty():
+		return chosen
+	if all_missing:
 		return {"ok": true, "state": Format.fresh(now), "source": "fresh"}
 	read_only = true
 	return {"ok": false, "error": "recovery_required", "state": Format.fresh(now)}
@@ -140,9 +113,24 @@ func load_state(now: int) -> Dictionary:
 func save_state(state: Dictionary) -> Error:
 	if read_only:
 		return ERR_UNAUTHORIZED
+	if lease != null:
+		if not lease.owns(directory):
+			read_only = true
+			return ERR_UNAUTHORIZED
+		return _save_owned(state)
+	# Standalone tools also need an exclusive writer, even if they skip load_state.
+	var temporary := Lease.new()
+	if not temporary.acquire(directory):
+		return ERR_UNAUTHORIZED
+	var current := load_state(0)
+	var result := _save_owned(state) if current.ok else ERR_UNAUTHORIZED
+	temporary.release()
+	return result
+
+func _save_owned(state: Dictionary) -> Error:
 	if not Format.valid(state):
 		return ERR_INVALID_DATA
-	var err := DirAccess.make_dir_recursive_absolute(directory)
+	var err := _prepare_directory()
 	if err != OK:
 		return err
 	if not rollback_source.is_empty():
@@ -158,26 +146,45 @@ func save_state(state: Dictionary) -> Error:
 		if FileAccess.get_sha256(backup) != FileAccess.get_sha256(rollback_source):
 			return ERR_FILE_CORRUPT
 		rollback_source = ""
-	var pending := _path("state.pending.json")
-	var file := FileAccess.open(pending, FileAccess.WRITE)
-	if file == null:
-		return FileAccess.get_open_error()
-	file.store_string(JSON.stringify({"schema_version": Format.VERSION, "state": state}))
-	file.flush()
-	err = file.get_error()
-	file.close()
+	# A previous crash may have left the only good snapshot at state.pending.json.
+	# Never open a recovery candidate for writing.
+	var pending := _path("state.staging.json")
+	err = _write_staged(pending, JSON.stringify({"schema_version": Format.VERSION, "state": state}))
 	if err != OK:
 		return err
 	if not _read(pending).ok:
 		return ERR_FILE_CORRUPT
-	if _read(_path("state.json")).ok:
+	var primary := _read(_path("state.json"))
+	if primary.get("error") in ["newer_schema", "migration_review", "unreadable"]:
+		read_only = true
+		return ERR_UNAUTHORIZED
+	if primary.ok:
 		err = DirAccess.copy_absolute(_path("state.json"), _path("state.previous.pending.json"))
 		if err != OK:
 			return err
 		err = _replace(_path("state.previous.pending.json"), _path("state.previous.json"))
 		if err != OK:
 			return err
+	# Keep first-save crash recovery while leaving an existing pending copy intact.
+	if not FileAccess.file_exists(_path("state.pending.json")):
+		err = _replace(pending, _path("state.pending.json"))
+		if err != OK:
+			return err
+		pending = _path("state.pending.json")
 	return _replace(pending, _path("state.json"))
+
+func _prepare_directory() -> Error:
+	return DirAccess.make_dir_recursive_absolute(directory)
+
+func _write_staged(path: String, payload: String) -> Error:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return FileAccess.get_open_error()
+	file.store_string(payload)
+	file.flush()
+	var err := file.get_error()
+	file.close()
+	return err
 
 func _replace(source: String, target: String) -> Error:
 	return DirAccess.rename_absolute(source, target)

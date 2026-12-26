@@ -5,6 +5,7 @@ extends RefCounted
 ##         while healthy heroes stay free to gather/build; light background SAFE regen heals minor scratches automatically!
 ## Tier 2: Manual Anvil Forge (lead hero lock; companions stay free)
 ## Tier 3-5: SAFE PartyCoordinator (keyed by unique char_id, scored by class_id)
+const Balance = preload("res://rpg/RpgBalance.gd")
 const Coordinator = preload("res://rpg/PartyCoordinator.gd")
 
 const COTTAGE_X := Coordinator.COTTAGE_X
@@ -14,7 +15,7 @@ const BARRACKS_X := Coordinator.BARRACKS_X
 const DUMMY_STAND_X := Coordinator.DUMMY_STAND_X
 const MEDICAL_CAMP_X := Coordinator.MEDICAL_CAMP_X
 const SAFE_WATCH_X := Coordinator.SAFE_WATCH_X
-const DUNGEON_WATCH_X := 1070.0
+const DUNGEON_WATCH_X := 960.0
 const BUILD_SWINGS_REQUIRED := Coordinator.BUILD_SWINGS_REQUIRED
 
 var coordinator := Coordinator.new()
@@ -99,9 +100,11 @@ func step_party(delta: float, party: Array, state: RefCounted, props: Dictionary
 		_heal_accums.clear()
 		var living_any := false
 		var front_x := 690.0
+		var guarded := false
 		for u: Variant in party:
 			if is_instance_valid(u) and u.alive:
 				living_any = true
+				guarded = guarded or (u.holds_line and not u.incapacitated)
 				front_x = maxf(front_x, u.position.x)
 		if not living_any:
 			mode = "FALL"
@@ -115,12 +118,15 @@ func step_party(delta: float, party: Array, state: RefCounted, props: Dictionary
 			var tgt: Node2D = null
 			if idx == 0 and priority_kind == "enemy" and is_instance_valid(priority_enemy) and priority_enemy.alive:
 				tgt = priority_enemy
+			elif unit.is_assassin_role() and not unit.holds_line:
+				# Do not run past an enemy already in reach to chase a distant low-HP target.
+				tgt = _flank_enemy(unit.position.x, enemies, unit.MELEE_REACH if guarded else INF)
 			else:
 				tgt = _nearest_enemy(unit.position.x, enemies)
 			if tgt != null:
-				_do_role_combat(delta, unit, tgt)
+				_do_role_combat(delta, unit, tgt, state)
 			else:
-				var march_x := DUNGEON_WATCH_X if unit.is_melee_role() else clampf(front_x - (30.0 if str(unit.combat_role) == "ranged_bow" else 56.0), 690.0, DUNGEON_WATCH_X - 24.0)
+				var march_x := DUNGEON_WATCH_X if unit.is_melee_role() or unit.holds_line else clampf(front_x - (30.0 if str(unit.combat_role) == "ranged_bow" else 56.0), 690.0, DUNGEON_WATCH_X - 24.0)
 				if unit.move_toward_x(march_x, delta, 6.0):
 					unit.face_x(march_x + 30.0)
 		return
@@ -144,7 +150,8 @@ func step_party(delta: float, party: Array, state: RefCounted, props: Dictionary
 			var is_incap := bool(c.status.get("incapacitated", false))
 			var in_bed := bool(c.status.get("in_med_bed", false))
 			var was_rest := bool(_resting_ids.get(cid, false))
-			var must_rest := is_incap or in_bed or ratio < 0.30 or (was_rest and ratio < 0.92)
+			var pending_forge := forge_cycles_left > 0 and int(state.data.smithy_stage) >= 1 and cid == _forge_actor_id(state)
+			var must_rest := is_incap or in_bed or ((not pending_forge) and (ratio < 0.30 or (was_rest and ratio < 0.92)))
 			_resting_ids[cid] = must_rest
 
 			if must_rest:
@@ -255,19 +262,29 @@ func _sync_hud_mode(forging: bool, any_resting: bool, state: RefCounted) -> void
 		mode = "PATROL"
 	active_task = "%s:%s" % [str(lead_task.get("kind", "")), str(lead_task.get("target_key", ""))] if not lead_task.is_empty() else ""
 
-func _do_role_combat(delta: float, unit: Node2D, target: Node2D) -> void:
+func _do_role_combat(delta: float, unit: Node2D, target: Node2D, state: RefCounted = null) -> void:
 	var dist := absf(target.position.x - unit.position.x)
 	unit.face_x(target.position.x)
+	var skill_ready: bool = state != null and bool(state.can_cast_skill(str(unit.char_id)))
 	if unit.is_ranged_role():
 		var is_mage := str(unit.combat_role) == "ranged_magic"
 		var ideal_back := 66.0 if is_mage else 44.0
 		var min_safe := 46.0 if is_mage else 32.0
 		var max_range := 142.0 if is_mage else 118.0
-		if dist < min_safe:
-			var retreat_x := clampf(target.position.x - ideal_back if unit.position.x <= target.position.x else target.position.x + ideal_back, 640.0, 1220.0)
-			unit.move_toward_x(retreat_x, delta, 4.0)
-			return
+		if unit.holds_line:
+			ideal_back = 20.0
+			max_range = 35.0
+		elif dist < min_safe:
+			if skill_ready and state.data.get("cast_first", false) and unit.trigger_signature_skill():
+				return
+			var retreat_x := clampf(target.position.x - ideal_back if unit.position.x <= target.position.x else target.position.x + ideal_back, Balance.COMBAT_LEFT_X, Balance.COMBAT_RIGHT_X)
+			# At a wall there is no room to kite. Allow attacks while pinned.
+			if absf(retreat_x - unit.position.x) > 4.0:
+				unit.move_toward_x(retreat_x, delta, 4.0)
+				return
 		if dist <= max_range:
+			if skill_ready and unit.trigger_signature_skill():
+				return
 			if unit.can_shoot():
 				unit.trigger_ranged()
 			elif not unit.is_busy():
@@ -276,11 +293,16 @@ func _do_role_combat(delta: float, unit: Node2D, target: Node2D) -> void:
 		var stand_x := target.position.x - ideal_back if unit.position.x < target.position.x else target.position.x + ideal_back
 		unit.move_toward_x(stand_x, delta, 6.0)
 		return
-	if dist <= unit.MELEE_REACH:
+	var reach: float = unit.MELEE_REACH
+	if skill_ready:
+		var skill := Balance.Abilities.active(unit.class_id)
+		if dist <= float(skill.get("engage", reach)) and unit.trigger_signature_skill():
+			return
+	if dist <= reach:
 		unit.trigger_melee("combat")
 		return
-	var stop_x := target.position.x - 20.0 if unit.position.x < target.position.x else target.position.x + 20.0
-	unit.move_toward_x(stop_x, delta, 4.0)
+	var stop_x := clampf(target.position.x - 22.0 if unit.position.x < target.position.x else target.position.x + 22.0, Balance.COMBAT_LEFT_X, Balance.COMBAT_RIGHT_X)
+	unit.move_toward_x(stop_x, delta, unit.MELEE_REACH - 22.0)
 
 func _find_unit(party: Array, char_id: String) -> Node2D:
 	for u: Variant in party:
@@ -296,5 +318,25 @@ func _nearest_enemy(hero_x: float, enemies: Array) -> Node2D:
 			var d := absf(candidate.position.x - hero_x)
 			if d < best_dist:
 				best_dist = d
+				best = candidate
+	return best
+
+func _flank_enemy(hero_x: float, enemies: Array, prefer_within := INF) -> Node2D:
+	## Assassins prioritize the weakest living enemy (tie-breaking on backline furthest east).
+	var best: Node2D = null
+	var best_hp := 1_000_000_000
+	var best_x := -1.0e9
+	var best_dist := 1.0e9
+	for candidate: Variant in enemies:
+		if is_instance_valid(candidate) and candidate.alive:
+			var chp := int(candidate.hp)
+			var cx := float(candidate.position.x)
+			var dist := absf(cx - hero_x)
+			if best_dist <= prefer_within and dist > prefer_within:
+				continue
+			if (dist <= prefer_within and best_dist > prefer_within) or chp < best_hp or (chp == best_hp and (cx > best_x or (is_equal_approx(cx, best_x) and dist < best_dist))):
+				best_hp = chp
+				best_x = cx
+				best_dist = dist
 				best = candidate
 	return best

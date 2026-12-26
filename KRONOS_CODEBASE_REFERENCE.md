@@ -1,5 +1,7 @@
 # Kronos — Codebase & Gameplay Systems Reference
 
+> Historical reference. The original findings and version numbers below belong to this audit. [Current overview](PROJECT_SUMMARY.md) · [Handover](DEV_CONTEXT.md) · [Roadmap](ROADMAP.md#m4-f)
+
 **Audit Date:** 2026-12-08  
 **Engine & Target:** Godot 4.7.2 (`GL Compatibility` / ANGLE D3D11), Windows borderless transparent desktop widget  
 **Internal Resolution:** `320×144` logical viewport over a `1280×144` horizontal side-scrolling strip (`1×`, `2×`, `3×` nearest-neighbor integer window scaling)  

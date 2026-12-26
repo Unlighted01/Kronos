@@ -6,6 +6,26 @@ const Balance = preload("res://rpg/RpgBalance.gd")
 const Combat = preload("res://rpg/CombatResolver.gd")
 const Equip = preload("res://rpg/EquipmentCatalog.gd")
 
+# Per-rank bonuses. Keep the untrained choice identical to pre-specialization saves.
+const PATHS := {
+	"paladin": {"guard": ["BASTION", "armor", 4, "ARM"], "strike": ["CRUSADER", "patk", 2, "ATK"]},
+	"ranger": {"guard": ["SCOUT", "max_hp", 9, "HP"], "strike": ["SNIPER", "armor_pen", 0.02, "AP"]},
+	"mage": {"guard": ["WARDEN", "mres", 5, "MR"], "strike": ["SAGE", "mpow", 2, "MAG"]},
+	"dragoon": {"guard":["SENTINEL","armor",3,"ARM"],"strike":["LANCER","patk",2,"ATK"]},
+	"assassin": {"guard": ["DUELIST", "max_hp", 12, "HP"], "strike": ["REAPER", "crit_dmg", 0.04, "CD"]},
+}
+
+static func path_rank(level: int) -> int:
+	return int(level >= 5) + int(level >= 15) + int(level >= 25)
+
+static func path_label(c: Dictionary, path: String) -> String:
+	if path == "":
+		return "BASE"
+	var rule: Array = PATHS[c.class_id][path]
+	var amount := float(rule[2]) * maxi(1, path_rank(int(c.level)))
+	var pct: bool = rule[1] in ["armor_pen", "crit_dmg"]
+	return "%s +%d%s%s" % [rule[0], roundi(amount * (100 if pct else 1)), "%" if pct else "", rule[3]]
+
 static func compute(char_dict: Dictionary, rpg_data: Dictionary = {}) -> Dictionary:
 	var cls_id := str(char_dict.get("class_id", "paladin"))
 	var cls: Dictionary = Balance.CLASS_SPECS.get(cls_id, Balance.CLASS_SPECS["paladin"])
@@ -55,6 +75,7 @@ static func compute(char_dict: Dictionary, rpg_data: Dictionary = {}) -> Diction
 	if inv_v is Dictionary and inv_v.get("items") is Dictionary:
 		inv_items = inv_v.items
 	var eq_hp := 0
+	var eq_mp := 0
 	var eq_patk := 0
 	var eq_mpow := 0
 	var eq_arm := 0
@@ -65,7 +86,7 @@ static func compute(char_dict: Dictionary, rpg_data: Dictionary = {}) -> Diction
 	var eq_crit := 0.0
 	var eq_cdmg := 0.0
 	var signatures: Array[String] = []
-	for slot_key: String in ["weapon", "armor", "accessory"]:
+	for slot_key: String in Equip.SLOTS:
 		var ref_id := str(eq_dict.get(slot_key, ""))
 		if ref_id.is_empty():
 			continue
@@ -82,6 +103,7 @@ static func compute(char_dict: Dictionary, rpg_data: Dictionary = {}) -> Diction
 			st_src = Balance.ITEM_CATALOG[ref_id]
 		if not st_src.is_empty():
 			eq_hp += int(st_src.get("max_hp", 0))
+			eq_mp += int(st_src.get("max_mp", 0))
 			eq_patk += int(st_src.get("phys_atk", 0))
 			eq_mpow += int(st_src.get("magic_power", 0))
 			eq_arm += int(st_src.get("armor", 0))
@@ -91,6 +113,25 @@ static func compute(char_dict: Dictionary, rpg_data: Dictionary = {}) -> Diction
 			eq_mpen += float(st_src.get("magic_pen_pct", 0.0))
 			eq_crit += float(st_src.get("crit_add", 0.0))
 			eq_cdmg += float(st_src.get("crit_dmg_add", 0.0))
+
+	# Apply the highest earned threshold once. Only complete sets grant signatures.
+	var set_bonus: Dictionary = Equip.active_set_bonus(char_dict, rpg_data)
+	for sb_spec: Dictionary in [set_bonus.applied, set_bonus.get("synergy", {})]:
+		var sb_stats: Dictionary = sb_spec.get("stats", {})
+		eq_hp += int(sb_stats.get("max_hp", 0))
+		eq_mp += int(sb_stats.get("max_mp", 0))
+		eq_patk += int(sb_stats.get("phys_atk", 0))
+		eq_mpow += int(sb_stats.get("magic_power", 0))
+		eq_arm += int(sb_stats.get("armor", 0))
+		eq_mres += int(sb_stats.get("mres", 0))
+		eq_aspd += float(sb_stats.get("attack_speed_pct", 0.0))
+		eq_apen += float(sb_stats.get("armor_pen_pct", 0.0))
+		eq_mpen += float(sb_stats.get("magic_pen_pct", 0.0))
+		eq_crit += float(sb_stats.get("crit_add", 0.0))
+		eq_cdmg += float(sb_stats.get("crit_dmg_add", 0.0))
+		var sb_sig := str(sb_spec.get("signature", ""))
+		if not sb_sig.is_empty() and not (sb_sig in signatures):
+			signatures.append(sb_sig)
 
 	# F1 temporary armor bridge is RETIRED in F2 (replaced 1:1 by real T0 Starter Armor items).
 	# Zero invisible defensive bonuses when armor slot is empty.
@@ -108,12 +149,27 @@ static func compute(char_dict: Dictionary, rpg_data: Dictionary = {}) -> Diction
 	var med_st := int(rpg_data.get("medical_camp_stage", 0))
 	var town_hp := cot_st * 15 + (Balance.MEDICAL_MAX_HP_BONUS if med_st >= 1 else 0)
 
-	# Core 5 stats through strict bounded pipeline
+	# Core 5 stats + Level-scaling Mana through strict bounded pipeline
 	var max_hp := maxi(1, int(roundf(_layer_stat(float(cls.base_hp), float(cls.grow_hp), lv, float(pot.get("start_hp", 0.0)), float(pot.get("growth_hp", 0.0)), r_sig if "hp" in sig_stats else 0.0, t_hp))) + eq_hp + town_hp)
+	var max_mp := maxi(1, int(roundf(float(cls.get("base_mp", 60.0)) + float(lv - 1) * float(cls.get("grow_mp", 5.0)))) + eq_mp)
 	var patk := maxi(1, int(roundf(_layer_stat(float(cls.base_patk), float(cls.grow_patk), lv, float(pot.get("start_patk", 0.0)), float(pot.get("growth_patk", 0.0)), r_sig if "patk" in sig_stats else 0.0, t_patk))) + eq_patk + (0 if is_magic_cls else forge_off))
 	var mpow := maxi(0, int(roundf(_layer_stat(float(cls.base_mpow), float(cls.grow_mpow), lv, float(pot.get("start_mpow", 0.0)), float(pot.get("growth_mpow", 0.0)), r_sig if "mpow" in sig_stats else 0.0, t_mpow))) + eq_mpow + (forge_off if is_magic_cls else 0))
 	var armor := maxi(0, int(roundf(_layer_stat(float(cls.base_armor), float(cls.grow_armor), lv, float(pot.get("start_armor", 0.0)), float(pot.get("growth_armor", 0.0)), r_sig if "armor" in sig_stats else 0.0, t_arm))) + eq_arm + (0 if is_magic_cls else forge_def))
 	var mres := maxi(0, int(roundf(_layer_stat(float(cls.base_mres), float(cls.grow_mres), lv, float(pot.get("start_mres", 0.0)), float(pot.get("growth_mres", 0.0)), r_sig if "mres" in sig_stats else 0.0, t_mres))) + eq_mres + (forge_def if is_magic_cls else 0))
+
+	# Apply once after legacy conversion and before combat caps.
+	var path := str(char_dict.get("specialization", ""))
+	var rule: Array = PATHS.get(cls_id, {}).get(path, [])
+	if not rule.is_empty():
+		var extra := float(rule[2]) * path_rank(lv)
+		match rule[1]:
+			"armor": armor += int(extra)
+			"patk": patk += int(extra)
+			"max_hp": max_hp += int(extra)
+			"mres": mres += int(extra)
+			"mpow": mpow += int(extra)
+			"armor_pen": eq_apen += extra
+			"crit_dmg": eq_cdmg += extra
 
 	# Additive capped rate stats (caps owned authoritatively by CombatResolver)
 	var crit_chance := Combat.clamp_crit_chance(float(cls.base_crit) + t_crit + eq_crit)
@@ -134,6 +190,7 @@ static func compute(char_dict: Dictionary, rpg_data: Dictionary = {}) -> Diction
 
 	return {
 		"max_hp": max_hp,
+		"max_mp": max_mp,
 		"patk": patk,
 		"mpow": mpow,
 		"armor": armor,
@@ -143,7 +200,11 @@ static func compute(char_dict: Dictionary, rpg_data: Dictionary = {}) -> Diction
 		"attack_speed": attack_speed,
 		"armor_pen": armor_pen,
 		"magic_pen": magic_pen,
+		"mp_regen_combat": float(Balance.Abilities.passive(cls_id, "regen").get("rate", 0.0)),
+		"skill_id": Balance.Abilities.active_id(cls_id),
+		"skill_name": str(Balance.Abilities.active(cls_id).get("name", "")),
 		"signatures": signatures,
+		"set_bonus": set_bonus,
 		"f1_armor_bridge_active": false,
 		"equipment_off": eq_off, "equipment_def": eq_def,
 		"legacy_off": forge_off, "legacy_def": forge_def,
@@ -220,7 +281,7 @@ static func are_traits_compatible(traits: Array) -> bool:
 	return true
 
 static func best_fit_class_hint(traits: Array) -> String:
-	var scores := {"paladin": 0, "ranger": 0, "mage": 0}
+	var scores := {"paladin": 0, "ranger": 0, "mage": 0, "assassin": 0, "dragoon": 0}
 	var any_combat_fit := false
 	for tv: Variant in traits:
 		var tid := str(tv)
@@ -237,13 +298,13 @@ static func best_fit_class_hint(traits: Array) -> String:
 	if not any_combat_fit:
 		return "ANY"
 	var best_score := 0
-	for k: String in ["paladin", "ranger", "mage"]:
+	for k: String in scores:
 		best_score = maxi(best_score, int(scores[k]))
 	var winners: Array[String] = []
-	for k: String in ["paladin", "ranger", "mage"]:
+	for k: String in scores:
 		if int(scores[k]) == best_score:
 			winners.append(str(Balance.CLASS_SPECS[k].short))
-	if winners.size() == 3:
+	if winners.size() == scores.size():
 		return "ANY"
 	return "/".join(winners)
 

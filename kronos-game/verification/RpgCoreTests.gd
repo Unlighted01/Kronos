@@ -9,8 +9,10 @@ const RpgState = preload("res://rpg/RpgState.gd")
 const Balance = preload("res://rpg/RpgBalance.gd")
 const Stats = preload("res://rpg/CharacterStats.gd")
 const Combat = preload("res://rpg/CombatResolver.gd")
+const Statuses = preload("res://rpg/StatusSystem.gd")
 const Equip = preload("res://rpg/EquipmentCatalog.gd")
 const ItemGen = preload("res://rpg/ItemGenerator.gd")
+const Loot = preload("res://rpg/LootCatalog.gd")
 const Gen = preload("res://rpg/CharacterGenerator.gd")
 const Enemy = preload("res://rpg/EnemyUnit.gd")
 
@@ -188,7 +190,7 @@ func _run() -> void:
 	}
 	write(mig_v4_repo.directory.path_join("state.json"), JSON.stringify(v4_payload))
 	var mig4 := mig_v4_repo.load_state(3500)
-	check("v4 save migrates cleanly to v10 with 9 plots, 4 nodes & 3 founding heroes", mig4.ok and int(mig4.state.rpg.version) == 10 and mig4.state.rpg.nodes.size() == 4 and mig4.state.rpg.plots.size() == 9 and str(mig4.state.rpg.plots.plot_1) == "smithy" and str(mig4.state.preferences.camera_target) == "founder_paladin")
+	check("v4 save migrates cleanly to v10 with 9 plots, 10 nodes & 3 founding heroes", mig4.ok and int(mig4.state.rpg.version) == 10 and mig4.state.rpg.nodes.size() == 10 and mig4.state.rpg.plots.size() == 9 and str(mig4.state.rpg.plots.plot_1) == "smithy" and str(mig4.state.preferences.camera_target) == "founder_paladin")
 	check("migrated v4->v7 save persists cleanly", mig_v4_repo.save_state(mig4.state) == OK)
 
 	# Direct v5 -> v6 migration test (full M3-C save with equipped weapons, level 5, gear 4, ranger camera)
@@ -461,14 +463,20 @@ func _run() -> void:
 
 	# Item Shop Prototype & Physical Armor (def) vs Magic Resistance (mres) separation
 	var shop := RpgState.new()
-	shop.add_resource("gold", 500)
+	shop.add_resource("gold", 1560)
+	shop.add_resource("wood", 30)
+	shop.add_resource("stone", 30)
+	shop.advance_cottage()
+	shop.advance_smithy()
+	shop.advance_town_hall()
+	shop.region_data("orc_highlands").unlocked = true
 	var pal_atk0 := int(shop.character_stats("founder_paladin").patk)
 	var pal_arm0 := int(shop.character_stats("founder_paladin").armor)
 	var rng_atk0 := int(shop.character_stats("founder_ranger").patk)
 	var mag_mp0 := int(shop.character_stats("founder_mage").mpow)
-	check("M3-D/F2 Sunforged Mace purchase spends 150G, auto-equips Alden (+8 PATK / +18 K=100 ARM) & mints unique item_uid",
+	check("M3-D/F2 Sunforged Mace purchase spends 450G, auto-equips Alden (+8 PATK / +18 K=100 ARM) & mints unique item_uid",
 		shop.buy_item("sunforged_mace")
-		and int(shop.data.resources.gold) == 350
+		and int(shop.data.resources.gold) == 1050
 		and not shop.equipped_item_uid("founder_paladin", "weapon").is_empty()
 		and int(shop.character_stats("founder_paladin").patk) == pal_atk0 + 8
 		and int(shop.character_stats("founder_paladin").armor) == pal_arm0 + 18)
@@ -885,10 +893,10 @@ func _run() -> void:
 		and int(mig7.state.rpg.buildings.bldg_cottage_0.stage) == 3
 		and m7_brks_ok and mig_v7_repo.save_state(mig7.state) == OK)
 
-	# 2. Expedition Cargo (20-unit cap, 100% manual transfer, 0 duplication, 50% wipe floor salvage, 100% kill Gold)
+	# 2. Expedition Cargo (45 base cap + Town Hall bonus, 100% manual transfer, 0 duplication, 50% wipe floor salvage, 100% kill Gold)
 	var e1 := RpgState.new()
 	check("M3-E fresh game starts in Town with 0 cargo & Goblin Forest selected",
-		e1.is_in_town() and e1.cargo_total() == 0 and e1.cargo_capacity() == 20 and e1.selected_region_id() == "goblin_forest")
+		e1.is_in_town() and e1.cargo_total() == 0 and e1.cargo_capacity() == 45 and e1.selected_region_id() == "goblin_forest")
 	check("M3-E cannot enter locked region (Orc Highlands) before unlock",
 		not e1.select_expedition_region("orc_highlands") and not e1.can_enter_expedition("orc_highlands"))
 	check("M3-E enter_expedition transitions cleanly to Goblin Forest explore state",
@@ -903,11 +911,11 @@ func _run() -> void:
 		and h2.get("ok", false) and str(h2.get("dest", "")) == "cargo"
 		and e1.cargo_wood() == 1 and e1.cargo_stone() == 1
 		and int(e1.data.resources.wood) == 0 and int(e1.data.resources.stone) == 0)
-	# Enforce exact 20-unit cargo cap
-	e1.data.expedition_cargo = {"wood": 12, "stone": 8}
+	# Enforce exact 45-unit base cargo cap
+	e1.data.expedition_cargo = {"wood": 25, "stone": 20}
 	var h_full := e1.harvest_node("oak_1")
-	check("M3-E Expedition cargo enforces strict 20-unit shared cap (rejects harvest when full)",
-		not h_full.get("ok", false) and str(h_full.get("reason", "")) == "cargo_full" and e1.cargo_total() == 20)
+	check("M3-E Expedition cargo enforces strict 45-unit shared cap (rejects harvest when full)",
+		not h_full.get("ok", false) and str(h_full.get("reason", "")) == "cargo_full" and e1.cargo_total() == 45)
 	# Mid-expedition save/reload preserves Expedition + Cargo with zero duplication!
 	var e1_repo := Repo.new(test_root.path_join("e1_mid_exp"))
 	var e1_save := Format.fresh(6100)
@@ -916,19 +924,19 @@ func _run() -> void:
 	e1_save.rpg.world.substate = "expedition_combat"
 	check("M3-E mid-expedition combat save persists cleanly", e1_repo.save_state(e1_save) == OK)
 	var e1_reloaded := e1_repo.load_state(6100)
-	check("M3-E mid-expedition reload restores expedition_explore with exact Cargo (20) & 0 Town duplication",
+	check("M3-E mid-expedition reload restores expedition_explore with exact Cargo (45) & 0 Town duplication",
 		e1_reloaded.ok and str(e1_reloaded.state.rpg.world.active_world) == "expedition"
 		and str(e1_reloaded.state.rpg.world.substate) == "expedition_explore"
 		and str(e1_reloaded.state.rpg.phase) == "safe"
-		and int(e1_reloaded.state.rpg.expedition_cargo.wood) == 12
-		and int(e1_reloaded.state.rpg.expedition_cargo.stone) == 8
+		and int(e1_reloaded.state.rpg.expedition_cargo.wood) == 25
+		and int(e1_reloaded.state.rpg.expedition_cargo.stone) == 20
 		and int(e1_reloaded.state.rpg.resources.wood) == 0 and int(e1_reloaded.state.rpg.resources.stone) == 0)
 	# Manual return transfers 100% Cargo & zeroes atomically (re-calling cannot duplicate!)
 	var ret_ok := e1.return_to_town(false)
 	var ret_dup := e1.return_to_town(false)
-	check("M3-E manual return transfers 100% Cargo (12W, 8S), zeroes cargo atomically, and blocks duplicate transfer",
+	check("M3-E manual return transfers 100% Cargo (25W, 20S), zeroes cargo atomically, and blocks duplicate transfer",
 		ret_ok.get("ok", false) and not ret_dup.get("ok", false) and e1.is_in_town()
-		and int(e1.data.resources.wood) == 12 and int(e1.data.resources.stone) == 8
+		and int(e1.data.resources.wood) == 25 and int(e1.data.resources.stone) == 20
 		and e1.cargo_total() == 0)
 	# Party wipe salvages 50% rounded down per resource (5W, 3S -> +2W, +1S) and preserves 100% kill Gold!
 	e1.enter_expedition("goblin_forest", 1)
@@ -940,7 +948,7 @@ func _run() -> void:
 	check("M3-E party wipe salvages 50% rounded down per resource (+2W, +1S), keeps 100% kill Gold & returns to Town",
 		ret_wipe.get("ok", false) and e1.is_in_town()
 		and int(ret_wipe.transferred.wood) == 2 and int(ret_wipe.transferred.stone) == 1
-		and int(e1.data.resources.wood) == 14 and int(e1.data.resources.stone) == 9
+		and int(e1.data.resources.wood) == 27 and int(e1.data.resources.stone) == 21
 		and e1.cargo_total() == 0 and int(e1.data.resources.gold) == gold_after_kill and gold_after_kill > gold_pre_wipe)
 
 	# 3. Banked Clears Rule: Construction, Barracks Training & Tavern Visitors bank while away and apply ONLY on return!
@@ -996,8 +1004,8 @@ func _run() -> void:
 	bad_w.rpg.world.active_world = "moon"
 	check("M3-E v7 validator rejects invalid active_world", not Format.valid(bad_w))
 	var bad_c := Format.fresh(6200)
-	bad_c.rpg.expedition_cargo = {"wood": 15, "stone": 10}
-	check("M3-E v7 validator rejects expedition_cargo exceeding 20-unit cap", not Format.valid(bad_c))
+	bad_c.rpg.expedition_cargo = {"wood": 50, "stone": 40}
+	check("M3-E v7 validator rejects expedition_cargo exceeding max cargo cap", not Format.valid(bad_c))
 
 	# =========================================================================
 	# M3-F PHASE F1: AUTHORITATIVE COMBAT MATHEMATICS (K=100, PEN, CRIT, TRUE, ASPD)
@@ -1151,8 +1159,12 @@ func _run() -> void:
 	# 3. Multi-copy purchases, Town Hall gate, 0-Gold charge on failure, Bulwark Crest usable by all trained classes
 	var no_th := RpgState.new()
 	no_th.add_resource("gold", 500)
+	no_th.add_resource("wood", 30)
+	no_th.add_resource("stone", 30)
+	no_th.advance_cottage()
+	no_th.advance_smithy()
 	var fail_th := no_th.buy_equipment("bulwark_crest", "founder_mage")
-	var fail_gold := no_th.buy_equipment("sunforged_mace", "founder_paladin") # succeeds (150G -> 350G)
+	var fail_gold := no_th.buy_equipment("vanguard_warblade", "founder_paladin")
 	no_th.data.resources.gold = 10
 	var fail_broke := no_th.buy_equipment("vanguard_warblade", "founder_paladin")
 	check("M3-F F2 failed purchases (missing Town Hall / insufficient Gold) charge 0 Gold cleanly",
@@ -1172,6 +1184,7 @@ func _run() -> void:
 		and f2.owned_count_for_template("bulwark_crest") == 2)
 
 	# 4. Atomic direct cross-hero transfer (no duplicate ownership, no item loss!)
+	f2.region_data("orc_highlands").unlocked = true
 	var buy_plt := f2.buy_equipment("radiant_bastion_plate", "founder_paladin")
 	var plt_uid := str(buy_plt.get("uid", ""))
 	var xfer := f2.equip_item("civ_f2_grad", plt_uid)
@@ -1480,6 +1493,11 @@ func _run() -> void:
 		and not bool(w_info_new.stock[0].sold))
 
 	_test_workshop()
+	_test_assassin()
+	_test_pack_3_1a()
+	_test_phase_g1_g2()
+	_test_phase_g3_g4()
+	_test_phase_h()
 
 	# Catalog, bounds & lease
 	var catalog := Catalog.new()
@@ -1564,10 +1582,12 @@ func _test_workshop() -> void:
 	check("F4 actual-paid salvage 40G/2W/1S", salvage.salvage == {"gold": 40, "wood": 2, "stone": 1})
 	var sold := smith.workshop_confirm(salvage, true)
 	check("F4 salvage replay preserves currency and deletes UID once", sold.ok and smith.workshop_confirm(salvage, true) == sold and smith.item_instance(uid).is_empty() and int(smith.data.resources.gold) == int(wallet.gold) + 40)
+	smith.advance_town_hall()
+	smith.region_data("orc_highlands").unlocked = true
 	var rare_buy := smith.buy_equipment("sunforged_mace")
 	var rare_uid := str(rare_buy.uid)
 	var rare_salvage := smith.workshop_quote("dismantle", rare_uid)
-	check("F4 rare SHOP salvage requires explicit confirmation and returns 52G only", rare_salvage.salvage == {"gold": 52, "wood": 0, "stone": 0} and not smith.workshop_confirm(rare_salvage).ok)
+	check("F4 rare SHOP salvage requires explicit confirmation and returns 157G only", rare_salvage.salvage == {"gold": 157, "wood": 0, "stone": 0} and not smith.workshop_confirm(rare_salvage).ok)
 	smith.data.inventory.items[rare_uid].locked = true
 	check("F4 locked item must be unlocked separately", not smith.workshop_confirm(rare_salvage, true).ok and smith.workshop_confirm(smith.workshop_quote("unlock", rare_uid)).ok)
 	var failed := RpgState.new(smith.data, func(_candidate: Dictionary): return false)
@@ -1600,8 +1620,7 @@ func _test_workshop() -> void:
 	var corrupt := old.duplicate(true)
 	corrupt.rpg.characters.founder_paladin.equipment.weapon = "missing_uid"
 	check("F4 unresolved v9 ownership rejected", Format.migrate_v9(corrupt).is_empty())
-	smith.advance_town_hall()
-	smith.data.campaign.regions.goblin_forest.highest_stage_cleared = 1
+	smith.data.campaign.regions.goblin_forest.highest_stage_cleared = 5
 	var catalog_ok := true
 	for tid: String in Equip.SHOP_ORDER:
 		var craft_result := smith.workshop_confirm(smith.workshop_quote("craft", tid))
@@ -1616,4 +1635,294 @@ func _test_workshop() -> void:
 		for n in range(1, 2 * tier + 2):
 			var cost := Equip.enhance_cost(tier, n)
 			totals += Vector3i(cost.gold, cost.wood, cost.stone)
-		check("F4 tier %d enhancement budget" % tier, totals == [Vector3i(72,1,0), Vector3i(300,4,2), Vector3i(756,9,6), Vector3i(1512,16,12)][tier - 1])
+		check("F4 tier %d enhancement budget" % tier, totals == [Vector3i(72,1,0), Vector3i(1200,10,17), Vector3i(2436,21,34), Vector3i(4212,36,57)][tier - 1])
+
+func _test_assassin() -> void:
+	var asn_spec: Dictionary = Balance.CLASS_SPECS.get("assassin", {})
+	check("Assassin CLASS_SPECS defined with melee_assassin & high crit/speed",
+		str(asn_spec.get("combat_role", "")) == "melee_assassin"
+		and is_equal_approx(float(asn_spec.get("base_crit", 0.0)), 0.22)
+		and is_equal_approx(float(asn_spec.get("walk_speed", 0.0)), 66.0)
+		and asn_spec.get("sig_stats", []) == ["patk"])
+	check("CombatResolver assassin_melee_coeff supports 3-hit combo",
+		is_equal_approx(Combat.assassin_melee_coeff("attack01"), 1.00)
+		and is_equal_approx(Combat.assassin_melee_coeff("attack02"), 1.18)
+		and is_equal_approx(Combat.assassin_melee_coeff("attack03"), 1.10))
+
+	# Train a civilian to Assassin in Barracks & verify starter gear + T1/T2 paper-doll layers
+	var st := RpgState.new(Format.fresh(2000).rpg)
+	st.add_resource("wood", 100)
+	st.add_resource("stone", 100)
+	st.add_resource("gold", 2000)
+	st.advance_cottage()
+	st.advance_smithy()
+	st.advance_town_hall()
+	st.advance_barracks()
+	var civ := Gen.generate_civilian("civ_asn_1", 901, [], st.data)
+	civ.assignment = "reserve"
+	st.data.characters["civ_asn_1"] = civ
+	var bid := st.first_free_barracks_id()
+	check("Barracks accepts civilian training for Assassin",
+		not bid.is_empty() and st.can_start_training("civ_asn_1", "assassin", bid)
+		and st.start_training("civ_asn_1", "assassin", bid))
+	var r1 := st.start_dungeon()
+	st.complete_dungeon(int(r1.clear_id))
+	var grad := st.character("civ_asn_1")
+	var pd_t0 := Equip.paperdoll_layers(grad, st.data)
+	check("Assassin graduation grants starter_nightweave_tunic & T0 dual-wield paper-doll",
+		str(grad.get("class_id", "")) == "assassin"
+		and st.equipped_item_template_id("civ_asn_1", "armor") == "starter_nightweave_tunic"
+		and pd_t0.armor == "assassin_t1" and pd_t0.head == "assassin_t1" and pd_t0.back == "assassin_scarf"
+		and pd_t0.weapon == "iron_dirk" and pd_t0.offhand == "parry_dirk")
+
+	var buy_w := st.buy_equipment("crimson_kris", "civ_asn_1")
+	var buy_a := st.buy_equipment("duskstalker_vest", "civ_asn_1")
+	var pd_t1 := Equip.paperdoll_layers(st.character("civ_asn_1"), st.data)
+	check("Assassin T1 gear updates dual-wield & dusk shroud layers",
+		buy_w.ok and buy_a.ok
+		and pd_t1.armor == "assassin_t2" and pd_t1.head == "assassin_t2" and pd_t1.back == "dusk_shroud"
+		and pd_t1.weapon == "crimson_kris" and pd_t1.offhand == "crimson_offhand")
+
+	st.region_data("orc_highlands").unlocked = true
+	var buy_w2 := st.buy_equipment("eclipse_fang", "civ_asn_1")
+	var buy_a2 := st.buy_equipment("eclipse_phantom_shroud", "civ_asn_1")
+	var pd_t2 := Equip.paperdoll_layers(st.character("civ_asn_1"), st.data)
+	check("Assassin T2 gear updates eclipse veil & phantom fang layers",
+		buy_w2.ok and buy_a2.ok
+		and pd_t2.armor == "assassin_t3" and pd_t2.head == "assassin_t3" and pd_t2.back == "eclipse_veil"
+		and pd_t2.weapon == "eclipse_fang" and pd_t2.offhand == "eclipse_offhand")
+	var legal_w := Equip.legal_affixes("crimson_kris")
+	check("Assassin weapon affixes exclude magic affixes (zero dead rolls)",
+		("keen" in legal_w) and ("piercing" in legal_w) and not ("arcane" in legal_w) and not ("runebreaker" in legal_w))
+
+func _test_pack_3_1a() -> void:
+	check("CombatResolver hero & mob 4-hit combo coeffs scale highest on attack04 Finisher",
+		Combat.hero_combo_coeff("paladin", "attack04") > Combat.hero_combo_coeff("paladin", "attack03")
+		and Combat.hero_combo_coeff("ranger", "attack04") > Combat.hero_combo_coeff("ranger", "attack03")
+		and Combat.hero_combo_coeff("mage", "attack04") > Combat.hero_combo_coeff("mage", "attack03")
+		and Combat.hero_combo_coeff("assassin", "attack04") > Combat.hero_combo_coeff("assassin", "attack03")
+		and Combat.mob_combo_coeff("attack04") > Combat.mob_combo_coeff("attack03"))
+
+	var st := RpgState.new(Format.fresh(3000).rpg)
+	st.add_resource("gold", 5000)
+	st.add_resource("wood", 100)
+	st.add_resource("stone", 100)
+	st.advance_cottage()
+	st.advance_smithy()
+	st.advance_town_hall()
+	var arm_before := int(st.character_stats("founder_paladin").armor)
+	var b1 := st.buy_equipment("knights_plate_mail", "founder_paladin")
+	var b2 := st.buy_equipment("knights_helm", "founder_paladin")
+	var b3 := st.buy_equipment("knights_gauntlets", "founder_paladin")
+	var b4 := st.buy_equipment("knights_greaves", "founder_paladin")
+	var sb_4 := Equip.active_set_bonus(st.character("founder_paladin"), st.data)
+	var b5 := st.buy_equipment("knights_banner_cape", "founder_paladin")
+	var stats_5 := st.character_stats("founder_paladin")
+	var sb_5: Dictionary = stats_5.get("set_bonus", {})
+	var pd_5 := Equip.paperdoll_layers(st.character("founder_paladin"), st.data)
+	check("Pack 3.1a supports 5 independent armor slots & triggers 5/5 Set Bonus stats + set_fx layer",
+		b1.ok and b2.ok and b3.ok and b4.ok and b5.ok
+		and int(sb_4.count) == 4 and not bool(sb_4.active)
+		and int(sb_5.count) == 5 and bool(sb_5.active)
+		and str(pd_5.head) == "paladin_t2" and str(pd_5.gloves) == "paladin_t2"
+		and str(pd_5.boots) == "paladin_t2" and str(pd_5.back) == "knights_banner"
+		and str(pd_5.set_fx) == "paladin"
+		and int(stats_5.armor) == arm_before + (52 - 28) + 16 + 12 + 14 + 10 + 6)
+
+func _test_phase_g1_g2() -> void:
+	# 1. PRD Bad-Luck Protection, Finisher Bonus Crit & Crit Resist
+	var c0 := Combat.effective_crit_chance(0.20, 0, 0.0, 0.0)
+	var c4 := Combat.effective_crit_chance(0.20, 4, 0.0, 0.0)
+	var cfin := Combat.effective_crit_chance(0.20, 0, Combat.FINISHER_CRIT_BONUS, 0.0)
+	var ccap := Combat.effective_crit_chance(0.60, 5, 0.20, 0.0)
+	check("G1 PRD crit scales with miss streak, honors finisher bonus & clamps at 65%",
+		c0 > 0.0 and c0 < 0.20 and is_equal_approx(c4, 2.0 * c0) and c4 > 0.20
+		and cfin > c0 and is_equal_approx(cfin, Combat.effective_crit_chance(0.30)) and is_equal_approx(ccap, Combat.CRIT_CHANCE_CAP))
+
+	# 2. Flat Shred applies BEFORE % Penetration + Crit +10% Piercing + Enemy Crit Cap 1.35x
+	var sh_def := Combat.effective_defense_with_shred(100.0, 20.0, 0.25) # (100-20)*0.75 = 60.0
+	var crit_pen_hit := Combat.resolve_hit({
+		"attacker_stats": {"patk": 100, "crit_dmg": 1.50, "armor_pen": 0.45},
+		"defender_stats": {"armor": 100}, "damage_type": "physical", "flat_shred": 20.0, "force_crit": 1
+	})
+	var enemy_crit := Combat.resolve_hit({
+		"attacker_stats": {"patk": 100, "crit_chance": 1.0, "crit_dmg": 2.20},
+		"defender_stats": {"armor": 0}, "damage_type": "physical", "is_enemy_attack": true, "force_crit": 1
+	})
+	check("G1 Flat Shred applies pre-%Pen, Crit adds +10% Pen (capped at 50%) & Enemy Crit capped at 1.35x",
+		is_equal_approx(sh_def, 60.0)
+		and is_equal_approx(float(crit_pen_hit.flat_shred_used), 20.0)
+		and is_equal_approx(float(crit_pen_hit.penetration_used), 0.50)
+		and is_equal_approx(float(crit_pen_hit.effective_defense), 40.0)
+		and int(enemy_crit.final_damage) == 135)
+
+	# 3. Level-scaling Mana Pools, Level-up MP Burst, Paladin +10 MP on Hit & Skill Consumption
+	var g2 := RpgState.new(Format.fresh(3100).rpg)
+	var pal_lv1_mp := int(g2.character("founder_paladin").max_mp)
+	var mag_lv1_mp := int(g2.character("founder_mage").max_mp)
+	check("G2 all heroes initialize full max_mp with Mage higher pool than Paladin",
+		pal_lv1_mp == 80 and int(g2.character("founder_paladin").mp) == 80 and mag_lv1_mp == 120)
+
+	g2.consume_mana("founder_paladin", 80)
+	var atk_res := g2.damage_character_detailed("founder_paladin", 15, "physical", {"attacker_stats": Balance.ENEMY_TABLE["goblin"], "can_crit": true, "is_enemy_attack": true})
+	var mp_after_hit := int(g2.character("founder_paladin").mp)
+	g2.grant_combat_hit_mana("founder_paladin", false, true) # +8 hit + 6 finisher = +14 MP
+	var mp_after_fin := int(g2.character("founder_paladin").mp)
+	g2.award_kill("orc")
+	g2.award_kill("orc")
+	g2.award_kill("orc") # enough XP to push founders past Lv1 -> Lv2+
+	var pal_lv_now := int(g2.character("founder_paladin").level)
+	var pal_lv_mp_now := int(g2.character("founder_paladin").max_mp)
+	check("G2 Paladin gains +10 MP on hit, +14 MP on finisher & max_mp scales up with level",
+		atk_res.has("reduced") and mp_after_hit == 10 and mp_after_fin == 24
+		and pal_lv_now >= 2 and pal_lv_mp_now > pal_lv1_mp)
+
+func _test_phase_g3_g4() -> void:
+	# 1. StatusSystem bleed stacking cap (2), 1.0s DoT ticks, shred/slow/weaken multipliers & expiry
+	var ss := Statuses.new()
+	ss.apply("bleed", 2.5, 5.0, "asn_a")
+	ss.apply("bleed", 2.5, 5.0, "asn_a")
+	ss.apply("bleed", 2.5, 5.0, "asn_a")
+	var stacks_ok := ss.has("bleed") and int(ss.effects["bleed"].stacks) == 2
+	var ticks1: Array[Dictionary] = ss.step(1.0)
+	var tick_ok := ticks1.size() == 1 and int(ticks1[0].damage) == 10 and str(ticks1[0].damage_type) == "true"
+	ss.apply("armor_shred", 2.5, 15.0, "pal")
+	ss.apply("mres_shred", 2.5, 10.0, "mag")
+	ss.apply("marked", 2.5, 0.15, "rng")
+	ss.apply("slow", 2.5, 0.25, "mag")
+	ss.apply("weaken", 2.5, 0.15, "orc")
+	var mult_ok := (
+		is_equal_approx(ss.armor_shred(), 15.0)
+		and is_equal_approx(ss.mres_shred(), 10.0)
+		and is_equal_approx(ss.dmg_taken_mult(), 1.15)
+		and is_equal_approx(ss.attack_speed_mult(), 0.75)
+		and is_equal_approx(ss.damage_dealt_mult(), 0.85)
+		and ss.badge_colors().size() == 6
+	)
+	ss.step(3.0)
+	check("G3 StatusSystem enforces 2-stack bleed, 1.0s DoT ticks, shred/slow/weaken modifiers & expiry",
+		stacks_ok and tick_ok and mult_ok and ss.count() == 0)
+
+	# 2. Potion belt initialization, buy_potion gold/stack cap guards & consume_potion
+	var g3 := RpgState.new(Format.fresh(3200).rpg)
+	var hp_init: int = g3.potion_count("hp_potion")
+	var mp_init: int = g3.potion_count("mp_potion")
+	var cons_ok: bool = g3.consume_potion("hp_potion")
+	var hp_after_cons: int = g3.potion_count("hp_potion")
+	var fail_gold: Dictionary = g3.buy_potion("hp_potion")
+	g3.add_resource("gold", 300)
+	var bought_all := true
+	for _i: int in 7:
+		var r: Dictionary = g3.buy_potion("hp_potion")
+		if not bool(r.get("ok", false)):
+			bought_all = false
+	var gold_before_cap := int(g3.data.resources.gold)
+	var fail_cap: Dictionary = g3.buy_potion("hp_potion")
+	check("G3 Potion Belt initializes (3/3), consumes cleanly & enforces gold + max stack cap (9)",
+		hp_init == 3 and mp_init == 3 and cons_ok and hp_after_cons == 2
+		and not bool(fail_gold.get("ok", false))
+		and bought_all and g3.potion_count("hp_potion") == Balance.POTION_MAX_STACK
+		and not bool(fail_cap.get("ok", false)) and int(g3.data.resources.gold) == gold_before_cap)
+
+	# 3. Party-of-4 deployment capacity & schema validation
+	var p4_civ := Format.make_character("p4_asn", "SABLE", "assassin", "normal", ["agile"], "recruit", "reserve", -1, 1, 0, 0)
+	g3.data.characters["p4_asn"] = p4_civ
+	var deploy_4: bool = g3.swap_party_member("p4_asn", 3)
+	var reject_5: bool = not g3.can_swap_into_party("p4_asn", 4)
+	var p4_save := Format.fresh(3300)
+	p4_save.rpg = g3.data.duplicate(true)
+	check("Party-of-4 supports deploying a 4th trained hero into slot 3 and validates cleanly",
+		deploy_4 and g3.active_party_ids().size() == 4
+		and g3.active_party_ids()[3] == "p4_asn"
+		and reject_5 and Format.valid(p4_save))
+
+func _test_phase_h() -> void:
+	# 1. All Monster-Hunter recipes point to real EquipmentCatalog templates & LootCatalog materials
+	var all_recipes_valid := Loot.MONSTER_RECIPES.size() >= 48
+	for tid_v: Variant in Loot.MONSTER_RECIPES:
+		var tid := str(tid_v)
+		if not Equip.has_template(tid):
+			all_recipes_valid = false
+		var rec: Dictionary = Loot.recipe_for(tid)
+		for mid_v: Variant in rec.get("mats", {}):
+			if not Loot.MATERIALS.has(str(mid_v)):
+				all_recipes_valid = false
+	check("Phase H LootCatalog validates all 48 monster-part & 5-piece set recipes against EquipmentCatalog", all_recipes_valid)
+
+	# 2. 5-Stage ladder, Outbreak gauge (0->100%), satchel extraction (100% normal / 50% wipe) & Monster Crafting
+	var h := RpgState.new(Format.fresh(3400).rpg)
+	h.add_resource("gold", 500)
+	h.add_resource("wood", 50)
+	h.add_resource("stone", 50)
+	h.advance_cottage()
+	h.advance_smithy()
+	h.enter_expedition("goblin_forest", 1)
+	var cant_s2: bool = not h.select_expedition_stage(2)
+	for stg: int in [1, 2, 3, 4, 5]:
+		h.select_expedition_stage(stg)
+		var sd := h.start_dungeon()
+		h.award_kill("goblin", 1.0, stg >= 3, stg == 5)
+		h.complete_dungeon(int(sd.clear_id))
+	var ob_ready_ok: bool = h.is_outbreak_ready() and h.outbreak_gauge() == 100
+	var r2_unlocked_ok: bool = h.is_region_unlocked("orc_highlands") and h.highest_unlocked_stage_in_region("goblin_forest") == 5
+	var sat_pre_ret: int = h.satchel_total()
+	var ob_sd := h.start_dungeon(true)
+	var ob_started_ok: bool = bool(ob_sd.get("ok", false)) and h.is_outbreak_active() and h.outbreak_gauge() == 0
+	h.complete_dungeon(int(ob_sd.clear_id))
+	var ob_ret: Dictionary = h.return_to_town(false)
+	var ret_mats: Dictionary = ob_ret.get("transferred_materials", {})
+	var satchel_xfer_ok: bool = sat_pre_ret > 0 and h.satchel_total() == 0 and not ret_mats.is_empty()
+
+	# Wipe retains 50% of satchel cleanly
+	h.enter_expedition("goblin_forest", 1)
+	h.add_material("goblin_fang", 5, true)
+	h.return_to_town(true)
+	var wipe_kept_ok: bool = h.material_count("goblin_fang") >= 2
+
+	# Monster crafting deducts mats + gold and creates real item
+	h.add_material("goblin_fang", 4)
+	h.add_material("scrap_hide", 3)
+	h.add_material("cracked_hilt", 1)
+	var q_before: Dictionary = h.monster_craft_quote("vanguard_warblade", "founder_paladin")
+	var crafted: Dictionary = h.monster_craft_item("vanguard_warblade", "founder_paladin")
+	var craft_ok: bool = bool(q_before.get("ok", false)) and bool(crafted.get("ok", false)) and h.equipped_item_template_id("founder_paladin", "weapon") == "vanguard_warblade"
+	check("Phase H 5-stage progression, Outbreak surge, satchel extraction (100%/50% wipe) & Monster Crafting work end-to-end",
+		cant_s2 and ob_ready_ok and r2_unlocked_ok and ob_started_ok and satchel_xfer_ok and wipe_kept_ok and craft_ok)
+
+	# 3. Phase I: 10 Resource Nodes (Trees + Stone + Mine Shafts), Class Gathering Perks, Cargo Scaling, Legacy 4-node Backfill & Timed Stage Specs
+	var pi := RpgState.new(Format.fresh(3500).rpg)
+	var cap0: int = pi.cargo_capacity()
+	pi.add_resource("wood", 60); pi.add_resource("stone", 60); pi.add_resource("gold", 500)
+	pi.advance_cottage(); pi.advance_smithy(); pi.advance_town_hall("plot_2")
+	var cap1: int = pi.cargo_capacity()
+	pi.enter_expedition("goblin_forest", 1)
+	var mine_hit: Dictionary = pi.harvest_node("mine_shaft_1", "founder_paladin")
+	var mine_ok: bool = bool(mine_hit.get("ok", false)) and int(mine_hit.get("bonus_gold", 0)) >= 4 and not str(mine_hit.get("bonus_mat", "")).is_empty()
+	var perks_ok: bool = (
+		pi.gather_hits_for("founder_paladin", "mine_shaft_1") < pi.gather_hits_for("founder_ranger", "mine_shaft_1")
+		and pi.gather_hits_for("founder_ranger", "oak_1") < pi.gather_hits_for("founder_paladin", "oak_1")
+		and pi.gather_hits_for("founder_mage", "stone_deposit_1") < pi.gather_hits_for("founder_ranger", "stone_deposit_1")
+	)
+	pi.refill_node("mine_shaft_1")
+	var refill_ok: bool = int(pi.node_data("mine_shaft_1").remaining) == 4
+	var exp_cat := preload("res://rpg/ExpeditionCatalog.gd")
+	var s1_sp: Dictionary = exp_cat.stage_spec("goblin_forest", 1)
+	var s5_sp: Dictionary = exp_cat.stage_spec("goblin_forest", 5)
+	var ob_sp: Dictionary = exp_cat.stage_spec("goblin_forest", 1, 0, true)
+	var timed_specs_ok: bool = (
+		bool(s1_sp.get("timed_mode", false)) and is_equal_approx(float(s1_sp.get("farm_duration", 0.0)), 60.0)
+		and is_equal_approx(float(s1_sp.get("combat_duration", 0.0)), 45.0) and int(s1_sp.get("max_concurrent", 0)) == 3
+		and bool(s5_sp.get("spawns_boss_at_end", false)) and is_equal_approx(float(s5_sp.get("combat_duration", 0.0)), 90.0)
+		and is_equal_approx(float(ob_sp.get("farm_duration", 0.0)), 30.0) and is_equal_approx(float(ob_sp.get("combat_duration", 0.0)), 120.0)
+	)
+	var leg_save := Format.fresh(3501)
+	leg_save.rpg.nodes = {
+		"oak_1": {"remaining": 2, "max_yield": 4, "clears_since_depleted": 0, "replenish_clears": 1},
+		"oak_2": {"remaining": 4, "max_yield": 4, "clears_since_depleted": 0, "replenish_clears": 1},
+		"stone_deposit_1": {"remaining": 3, "max_yield": 3, "clears_since_depleted": 0, "replenish_clears": 2},
+		"stone_deposit_2": {"remaining": 3, "max_yield": 3, "clears_since_depleted": 0, "replenish_clears": 2}
+	}
+	Format.backfill_nodes_inplace(leg_save)
+	var backfill_ok: bool = Format.valid(leg_save) and leg_save.rpg.nodes.size() == 10 and int(leg_save.rpg.nodes.oak_1.remaining) == 2 and leg_save.rpg.nodes.has("mine_shaft_2")
+	check("Phase I 10 resource nodes, mine shafts, class gathering perks, Town Hall cargo bonus, legacy backfill & timed stage specs",
+		Format.NODE_KEYS.size() == 10 and cap0 == 45 and cap1 == 55 and mine_ok and perks_ok and refill_ok and timed_specs_ok and backfill_ok)
